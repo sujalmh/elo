@@ -17,6 +17,7 @@ import type {
   ShareCardData,
 } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
+import { unionDaysOfWeek } from '@/lib/domain/skills';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
 import { getCrewSummary } from '@/lib/services/crews';
@@ -73,6 +74,7 @@ interface ProfileLite {
   id: string;
   display_name: string;
   avatar_color: string;
+  active_skill_id?: string | null;
 }
 
 interface MemberRow {
@@ -88,8 +90,7 @@ interface SkillLite {
 }
 
 interface PlanLite {
-  id: string;
-  user_id: string;
+  skill_id: string;
   days_of_week: boolean[];
   minutes_target: number;
 }
@@ -157,37 +158,71 @@ export async function getCrewOverview(
   const empty = { data: [], error: null };
 
   const [{ data: profilesData }, { data: skillsData }] = await Promise.all([
-    admin.from('profiles').select('id, display_name, avatar_color').in('id', memberIds),
-    admin.from('skills').select('id, user_id, name').in('user_id', memberIds).eq('active', true),
+    admin.from('profiles').select('id, display_name, avatar_color, active_skill_id').in('id', memberIds),
+    admin
+      .from('skills')
+      .select('id, user_id, name')
+      .in('user_id', memberIds)
+      .eq('active', true)
+      .order('created_at', { ascending: true }),
   ]);
   const profileById = new Map<string, ProfileLite>();
   for (const row of (profilesData ?? []) as ProfileLite[]) profileById.set(row.id, row);
 
   const skills = (skillsData ?? []) as SkillLite[];
-  const skillByUser = new Map<string, SkillLite>();
-  for (const skill of skills) skillByUser.set(skill.user_id, skill);
+  const skillById = new Map<string, SkillLite>();
+  const skillsByUser = new Map<string, SkillLite[]>();
+  for (const skill of skills) {
+    skillById.set(skill.id, skill);
+    const list = skillsByUser.get(skill.user_id) ?? [];
+    list.push(skill);
+    skillsByUser.set(skill.user_id, list);
+  }
   const skillIds = skills.map((skill) => skill.id);
 
   const { data: plansData } = skillIds.length
     ? await admin
         .from('habit_plans')
-        .select('id, user_id, days_of_week, minutes_target')
+        .select('skill_id, days_of_week, minutes_target')
         .in('skill_id', skillIds)
     : empty;
-  const planByUser = new Map<string, { daysOfWeek: boolean[]; minutesTarget: number }>();
+  const planBySkill = new Map<string, { daysOfWeek: boolean[]; minutesTarget: number }>();
+  const plansByUser = new Map<string, Array<{ daysOfWeek: boolean[]; minutesTarget: number }>>();
   for (const row of (plansData ?? []) as PlanLite[]) {
-    const activeSkill = skillByUser.get(row.user_id);
-    if (activeSkill && activeSkill.id) {
-      // skill_id filtered above; one plan per active skill.
-      planByUser.set(row.user_id, {
-        daysOfWeek: Array.isArray(row.days_of_week) ? row.days_of_week.map(Boolean) : [...DEFAULT_DAYS],
-        minutesTarget: Number(row.minutes_target) || 20,
-      });
-    }
+    const skill = skillById.get(row.skill_id);
+    if (!skill) continue;
+    const plan = {
+      daysOfWeek: Array.isArray(row.days_of_week) ? row.days_of_week.map(Boolean) : [...DEFAULT_DAYS],
+      minutesTarget: Number(row.minutes_target) || 20,
+    };
+    planBySkill.set(row.skill_id, plan);
+    const list = plansByUser.get(skill.user_id) ?? [];
+    list.push(plan);
+    plansByUser.set(skill.user_id, list);
+  }
+  // Multi-skill: member-level schedule is the union of their active shelf plans.
+  const planByUser = new Map<string, { daysOfWeek: boolean[]; minutesTarget: number }>();
+  for (const [userId, plans] of plansByUser) {
+    planByUser.set(userId, {
+      daysOfWeek: unionDaysOfWeek(plans),
+      minutesTarget: Math.max(...plans.map((p) => p.minutesTarget)),
+    });
   }
   const planFor = (userId: string) =>
     planByUser.get(userId) ?? { daysOfWeek: [...DEFAULT_DAYS], minutesTarget: 20 };
-  const skillNameFor = (userId: string): string | null => skillByUser.get(userId)?.name ?? null;
+  const planForCheckin = (userId: string, checkin: CheckinRow | null) =>
+    (checkin?.skill_id ? planBySkill.get(checkin.skill_id) : null) ?? planFor(userId);
+  const skillNameFor = (userId: string): string | null => {
+    const profile = profileById.get(userId);
+    const userSkills = skillsByUser.get(userId) ?? [];
+    if (userSkills.length === 0) return null;
+    const selected = profile?.active_skill_id
+      ? userSkills.find((s) => s.id === profile.active_skill_id) ?? userSkills[0]
+      : userSkills[0];
+    return selected?.name ?? null;
+  };
+  const skillNameForCheckin = (checkin: CheckinRow | null): string | null =>
+    (checkin?.skill_id ? skillById.get(checkin.skill_id)?.name : null) ?? null;
   const profileFor = (userId: string): ProfileLite =>
     profileById.get(userId) ?? { id: userId, display_name: 'Crewmate', avatar_color: 'marigold' };
 
@@ -269,13 +304,13 @@ export async function getCrewOverview(
   const growthByUser = new Map<string, ReturnType<typeof growthTilesForProofs>>();
   for (const id of memberIds) growthByUser.set(id, growthTilesForProofs(seasonProofsByUser.get(id) ?? []));
 
-  const memberBase = (userId: string): BoardMemberBase => {
+  const memberBase = (userId: string, checkin?: CheckinRow | null): BoardMemberBase => {
     const profile = profileFor(userId);
     return {
       userId,
       displayName: profile.display_name,
       avatarColor: avatarColor(profile.avatar_color),
-      skillName: skillNameFor(userId),
+      skillName: skillNameForCheckin(checkin ?? null) ?? skillNameFor(userId),
       isMe: userId === viewerId,
     };
   };
@@ -289,13 +324,13 @@ export async function getCrewOverview(
     if (!proof) throw AppError.internal('We could not load today’s board.');
     const checkin = checkinById.get(proof.checkin_id) ?? null;
     const checks = mapChecksFromRow(proof);
-    const plan = planFor(entry.memberId);
+    const plan = planForCheckin(entry.memberId, checkin);
     const growth = growthFor(entry.memberId, proof);
     const grid =
       buildProofGrid(proof, checkin, plan, checks, growth) ??
       ({ showUp: 0, evidence: entry.evidence, explain: entry.explain, struggle: 0, growth: 1 } as ProofGrid);
     return {
-      ...memberBase(entry.memberId),
+      ...memberBase(entry.memberId, checkin),
       proofId: entry.proofId,
       rank: entry.rank,
       proofScore: entry.proofScore,
@@ -324,14 +359,21 @@ export async function getCrewOverview(
     if (rankedUsers.has(userId) && !unplaced) continue;
     let proofScore: number | null = null;
     let grid: ProofGrid | null = null;
+    let baselineCheckin: CheckinRow | null = null;
     if (baselineIsToday && baselineProof) {
       const checkin = checkinById.get(baselineProof.checkin_id) ?? null;
+      baselineCheckin = checkin;
       const checks = mapChecksFromRow(baselineProof);
       const growth = growthFor(userId, baselineProof);
-      grid = buildProofGrid(baselineProof, checkin, planFor(userId), checks, growth);
+      grid = buildProofGrid(baselineProof, checkin, planForCheckin(userId, checkin), checks, growth);
       proofScore = numeric(baselineProof.performance_score);
     }
-    baselineToday.push({ ...memberBase(userId), proofScore, grid, isBaselineToday: baselineIsToday });
+    baselineToday.push({
+      ...memberBase(userId, baselineCheckin),
+      proofScore,
+      grid,
+      isBaselineToday: baselineIsToday,
+    });
     baselineTodayUsers.add(userId);
   }
 
@@ -349,9 +391,9 @@ export async function getCrewOverview(
     const checkin = checkinById.get(rescueProof.checkin_id) ?? null;
     const checks = mapChecksFromRow(rescueProof);
     const growth = growthFor(userId, rescueProof);
-    const grid = buildProofGrid(rescueProof, checkin, planFor(userId), checks, growth);
+    const grid = buildProofGrid(rescueProof, checkin, planForCheckin(userId, checkin), checks, growth);
     rescues.push({
-      ...memberBase(userId),
+      ...memberBase(userId, checkin),
       proofScore: numeric(rescueProof.performance_score),
       grid,
     });
@@ -522,7 +564,9 @@ export async function getCrewOverview(
       const growth = growthFor(row.user_id, row);
       const proofScore = row.status === 'scored' ? numeric(row.performance_score) : null;
       const grid =
-        row.status === 'scored' ? buildProofGrid(row, checkin, planFor(row.user_id), checks, growth) : null;
+        row.status === 'scored'
+          ? buildProofGrid(row, checkin, planForCheckin(row.user_id, checkin), checks, growth)
+          : null;
       const myWitness = witnesses.find((w) => w.proof_id === row.id && w.user_id === viewerId)?.action ?? null;
       const proofCheers = reactions.filter((r) => r.proof_id === row.id);
       const vouchedById = row.vouched_by;
@@ -531,7 +575,7 @@ export async function getCrewOverview(
         userId: row.user_id,
         displayName: profile.display_name,
         avatarColor: avatarColor(profile.avatar_color),
-        skillName: skillNameFor(row.user_id),
+        skillName: skillNameForCheckin(checkin) ?? skillNameFor(row.user_id),
         isMe,
         proofDate: row.proof_date,
         issueNo: row.issue_no,

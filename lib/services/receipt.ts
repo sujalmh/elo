@@ -24,7 +24,8 @@ import { buildShareCardText } from '@/lib/domain/shareCard';
 import { AppError } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getActiveSkillAndPlan } from '@/lib/services/profiles';
+import { getActiveSkillAndPlan, getSkillAndPlanById } from '@/lib/services/profiles';
+import { signPracticePhoto } from '@/lib/services/photos';
 import { loadStreakSummaryForUser } from '@/lib/services/streakView';
 import { fallbackFeedback } from '@/lib/services/feedback';
 import { cutoffAt, seasonDayFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
@@ -77,9 +78,12 @@ export interface ReceiptProofRow {
 
 interface CheckinLite {
   id: string;
+  skill_id?: string | null;
   mode: 'full' | 'rescue';
   is_bonus: boolean;
   logged_minutes: number;
+  log_note?: string | null;
+  photo_path?: string | null;
 }
 
 interface ShareCardLite {
@@ -317,13 +321,18 @@ export async function buildReceipt(
 
   const { data: checkinData } = await admin
     .from('checkins')
-    .select('id, mode, is_bonus, logged_minutes')
+    .select('id, skill_id, mode, is_bonus, logged_minutes, log_note, photo_path')
     .eq('id', row.checkin_id)
     .maybeSingle();
   const checkin = (checkinData as CheckinLite | null) ?? null;
 
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
+  // Receipt thresholds + skill label always come from the proof's own check-in skill.
+  const checkinSkill = checkin?.skill_id ? await getSkillAndPlanById(userId, checkin.skill_id, admin) : null;
+  const fallback = checkinSkill ? null : await getActiveSkillAndPlan(userId, admin);
+  const skill = checkinSkill?.skill ?? fallback?.skill ?? null;
+  const plan = checkinSkill?.plan ?? fallback?.plan ?? null;
   const targetMinutes = plan?.minutesTarget ?? 20;
+  const practicePhotoUrl = await signPracticePhoto(admin, checkin?.photo_path ?? null);
 
   // Season peers for derived Growth.
   const seasonDates = seasonProofDatesFor(row.proof_date);
@@ -433,6 +442,9 @@ export async function buildReceipt(
       notebook,
     },
     share: { candidates, card },
+    skillName: skill?.name ?? null,
+    practicePhotoUrl,
+    checkinNote: checkin?.log_note ?? null,
     next: {
       todayPath: PAGES.today,
       ...(card ? { shareCardPath: PAGES.share(card.cardId) } : {}),

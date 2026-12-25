@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppError } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
+import { getActiveSkillAndPlan } from '@/lib/services/profiles';
 
 export const REMINDER_TIMEZONE = 'Asia/Kolkata';
 export const REMINDER_FILENAME = 'elo-reminder.ics';
@@ -248,11 +249,6 @@ export function buildReminderIcs(input: ReminderIcsInput): ReminderIcsResult {
 /* DB loader                                                            */
 /* ------------------------------------------------------------------ */
 
-interface ActiveSkillRow {
-  id: string;
-  name: string;
-}
-
 interface PlanRow {
   days_of_week: unknown;
   minutes_target: unknown;
@@ -262,7 +258,7 @@ interface PlanRow {
 const NO_PLAN_MESSAGE = 'Finish onboarding with a skill and practice plan before downloading a reminder.';
 
 /**
- * Build the reminder `.ics` for a user's active skill + plan.
+ * Build the reminder `.ics` for the selected shelf skill + its plan.
  * Throws `not_found` (404) when there is no active skill/plan, `internal_error` on DB failure.
  */
 export async function getReminderIcs(
@@ -270,34 +266,15 @@ export async function getReminderIcs(
   admin: SupabaseClient,
   now: Date = new Date(),
 ): Promise<ReminderIcsResult> {
-  const { data: skillData, error: skillError } = await admin
-    .from('skills')
-    .select('id, name')
-    .eq('user_id', userId)
-    .eq('active', true)
-    .maybeSingle();
+  // Multi-skill: the reminder follows the currently selected shelf skill (earliest if unset).
+  const { skill, plan: mappedPlan } = await getActiveSkillAndPlan(userId, admin);
+  if (!skill || !mappedPlan) throw AppError.notFound(NO_PLAN_MESSAGE);
 
-  if (skillError) {
-    console.error('[ics] active skill lookup failed', { code: skillError.code });
-    throw AppError.internal('We could not build your reminder. Please try again.');
-  }
-  if (!skillData) throw AppError.notFound(NO_PLAN_MESSAGE);
-
-  const skill = skillData as ActiveSkillRow;
-
-  const { data: planData, error: planError } = await admin
-    .from('habit_plans')
-    .select('days_of_week, minutes_target, preferred_time')
-    .eq('skill_id', skill.id)
-    .maybeSingle();
-
-  if (planError) {
-    console.error('[ics] habit plan lookup failed', { code: planError.code });
-    throw AppError.internal('We could not build your reminder. Please try again.');
-  }
-  if (!planData) throw AppError.notFound(NO_PLAN_MESSAGE);
-
-  const plan = planData as PlanRow;
+  const plan = {
+    days_of_week: mappedPlan.daysOfWeek,
+    minutes_target: mappedPlan.minutesTarget,
+    preferred_time: mappedPlan.preferredTime,
+  } satisfies PlanRow;
   const days = Array.isArray(plan.days_of_week)
     ? plan.days_of_week.map((day) => day === true)
     : null;

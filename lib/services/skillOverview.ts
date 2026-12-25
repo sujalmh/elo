@@ -1,9 +1,9 @@
-// Skill tracker overview (product-spec F2 / §5.11; contracts SkillOverviewResponse).
-// Server-only read model: stats, per-day practice log, Notebook and the 2-minute plan.
+// Skill tracker overview (multi-skill): stats, weekly bar data, practice log with optional
+// photos/notes, Ollie's Notebook and the 2-minute plan for ONE shelf skill (selected by default
+// or `?skillId=`). Server-only read model; derived on every read from stored rows.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  EVENT_LABEL,
   PAGES,
   type EventType,
   type HabitPlan,
@@ -11,23 +11,22 @@ import {
   type NotebookStatus,
   type PracticeLogEntry,
   type PracticeLogStatus,
-  type ProofSummary,
   type Skill,
   type SkillOverviewResponse,
   type SkillStats,
+  type SkillWeeklySummary,
 } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActiveSkillAndPlan } from '@/lib/services/profiles';
 import { buildTwoMinPlan } from '@/lib/services/plan';
+import { signPracticePhotos } from '@/lib/services/photos';
 import {
-  CHECKIN_COLUMNS,
   PROOF_COLUMNS,
   asRecord,
   bestQuote,
   buildProofGrid,
-  checksTuple as _checksTuple,
   growthTilesForProofs,
   isRescueCapped,
   mapChecksFromRow,
@@ -35,10 +34,10 @@ import {
   mapUncertainFromRow,
   numeric,
   proofModeOf,
-  type CheckinRow,
   type ProofRow,
 } from '@/lib/services/readModel';
 import {
+  addDays,
   eventForProofDate,
   isProofDateClosed,
   isScheduledOn,
@@ -49,7 +48,26 @@ import {
 import { computeSeasonLeague, type LeagueMemberInput } from '@/lib/scoring/league';
 import { countsForStreak, evaluateUserStreakState, type StreakDayInput } from '@/lib/scoring/streak';
 
-const EVERY_DAY: readonly boolean[] = [true, true, true, true, true, true, true];
+const CHECKIN_COLUMNS_FULL =
+  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, re_record_used, created_at';
+
+interface CheckinRowFull {
+  id: string;
+  user_id: string;
+  skill_id: string;
+  proof_date: string;
+  mode: 'full' | 'rescue';
+  is_bonus: boolean;
+  logged_minutes: number;
+  log_note: string | null;
+  photo_path: string | null;
+  re_record_used: boolean;
+  created_at: string;
+}
+
+/** Proof states that never hold / count as today's ranked activity. */
+const RANKED_SLOT_FREE = ['void', 'rejected', 'failed', 'draft'] as const;
+const IN_FLIGHT_STATUSES = ['uploaded', 'transcribing', 'phase_a', 'awaiting_answer', 'scoring'] as const;
 
 function roundTo(value: number, digits: number): number {
   const f = 10 ** digits;
@@ -61,12 +79,43 @@ function dbFail(scope: string, error: { code?: string } | null): never {
   throw AppError.internal('We could not load your skill right now. Please try again.');
 }
 
+function weekdayFor(date: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+function emptyLogEntry(date: string, status: PracticeLogStatus): PracticeLogEntry {
+  return {
+    proofId: null,
+    proofDate: date,
+    issueNo: issueNoFor(date),
+    event: eventForProofDate(date),
+    dayStatus: status,
+    loggedMinutes: null,
+    note: null,
+    photoUrl: null,
+    isRescue: false,
+    isBonus: false,
+    isBaseline: false,
+    proofScore: null,
+    capped: false,
+    grid: null,
+    checks: null,
+    uncertain: null,
+    transcript: null,
+    feedback: null,
+    audio: { available: false, seconds: null },
+    shareCard: null,
+  };
+}
+
 export async function getSkillOverview(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
+  requestedSkillId?: string | null,
 ): Promise<SkillOverviewResponse> {
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
+  const { skill, plan } = await getActiveSkillAndPlan(userId, admin, requestedSkillId);
   if (!skill || !plan) {
     throw new AppError('conflict', 'Finish onboarding before opening your skill tracker.');
   }
@@ -79,26 +128,33 @@ export async function getSkillOverview(
   const seasonStart = seasonDates[0];
   const seasonEnd = seasonDates[seasonDates.length - 1];
 
-  const { data: proofsData, error: proofsError } = await admin
-    .from('proofs')
-    .select(PROOF_COLUMNS)
-    .eq('user_id', userId)
-    .order('created_at', { ascending: true });
-  if (proofsError) dbFail('proofs', proofsError);
-  const allProofs = (proofsData ?? []) as ProofRow[];
-  const seasonProofs = allProofs.filter((p) => seasonSet.has(p.proof_date));
-
+  // Every practice log for THIS skill (any date up to today, so all-time totals work).
   const { data: checkinsData, error: checkinsError } = await admin
     .from('checkins')
-    .select(CHECKIN_COLUMNS)
+    .select(CHECKIN_COLUMNS_FULL)
     .eq('user_id', userId)
-    .gte('proof_date', seasonStart)
-    .lte('proof_date', seasonEnd);
+    .eq('skill_id', skill.id)
+    .lte('proof_date', proofDate)
+    .order('proof_date', { ascending: true });
   if (checkinsError) dbFail('checkins', checkinsError);
-  const checkins = (checkinsData ?? []) as CheckinRow[];
+  const checkins = (checkinsData ?? []) as CheckinRowFull[];
   const checkinById = new Map(checkins.map((c) => [c.id, c]));
   const checkinByDate = new Map(checkins.map((c) => [c.proof_date, c]));
+  const checkinIds = checkins.map((c) => c.id);
 
+  // Every proof belonging to THIS skill's check-ins.
+  let allProofs: ProofRow[] = [];
+  if (checkinIds.length > 0) {
+    const { data: proofsData, error: proofsError } = await admin
+      .from('proofs')
+      .select(PROOF_COLUMNS)
+      .eq('user_id', userId)
+      .in('checkin_id', checkinIds)
+      .order('created_at', { ascending: true });
+    if (proofsError) dbFail('proofs', proofsError);
+    allProofs = (proofsData ?? []) as ProofRow[];
+  }
+  const seasonProofs = allProofs.filter((p) => seasonSet.has(p.proof_date));
   const growthByProof = growthTilesForProofs(seasonProofs);
 
   /* ---------------- Stats (independent recompute via scoring engine) ---------------- */
@@ -113,7 +169,11 @@ export async function getSkillOverview(
       status: row.status,
       mode: proofModeOf(row, checkin),
       score: numeric(row.performance_score) ?? 0,
-      checks: checksTupleOf(checks),
+      checks: [
+        checks?.evidence.value ?? 0,
+        checks?.explain.value ?? 0,
+        checks?.struggle.value ?? 0,
+      ] as [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2],
       minutes: Number(checkin?.logged_minutes ?? 0),
     };
   });
@@ -152,20 +212,47 @@ export async function getSkillOverview(
   });
 
   const includeAsOfDay = isProofDateClosed(proofDate, now);
-  const endDate = includeAsOfDay ? proofDate : addDaysLocal(proofDate, -1);
+  const endDate = includeAsOfDay ? proofDate : addDays(proofDate, -1);
   const plannedEnded = seasonDates.filter((d) => d <= endDate && isScheduledOn(d, mappedPlan.daysOfWeek)).length;
+  const seasonCheckins = checkins.filter((c) => c.proof_date >= seasonStart && c.proof_date <= seasonEnd);
 
   const stats: SkillStats = {
     proofQuality,
     growthIndex: member.anchor === null ? null : roundTo(member.growthIndex, 4),
     consistency: plannedEnded === 0 ? null : roundTo(member.consistency, 4),
-    totalMinutes: scoredSeasonProofs.reduce((sum, p) => {
-      const c = checkinById.get(p.checkin_id) ?? checkinByDate.get(p.proof_date) ?? null;
-      return sum + Number(c?.logged_minutes ?? 0);
-    }, 0),
+    totalMinutes: seasonCheckins.reduce((sum, c) => sum + Number(c.logged_minutes ?? 0), 0),
     proofsFull: scoredSeasonProofs.filter((p) => proofModeOf(p, checkinById.get(p.checkin_id) ?? null) === 'full').length,
     proofsRescue: scoredSeasonProofs.filter((p) => proofModeOf(p, checkinById.get(p.checkin_id) ?? null) === 'rescue').length,
     currentStreak: streakResult.currentStreak,
+  };
+
+  /* ---------------- Weekly bar data (last 7 Proof Days, oldest first) ---------------- */
+
+  const weekDates = Array.from({ length: 7 }, (_, i) => addDays(proofDate, i - 6));
+  const proofDatesWithActivity = new Set(
+    allProofs
+      .filter((p) => p.is_bonus !== true && !(RANKED_SLOT_FREE as readonly string[]).includes(p.status))
+      .map((p) => p.proof_date),
+  );
+  const weeklyDays = weekDates.map((date) => ({
+    date,
+    weekday: weekdayFor(date),
+    minutes: checkins
+      .filter((c) => c.proof_date === date)
+      .reduce((sum, c) => sum + Number(c.logged_minutes ?? 0), 0),
+    scheduled: isScheduledOn(date, mappedPlan.daysOfWeek),
+    hasProof: proofDatesWithActivity.has(date),
+  }));
+  const weekly: SkillWeeklySummary = {
+    days: weeklyDays,
+    totalMinutes: weeklyDays.reduce((sum, day) => sum + day.minutes, 0),
+    targetMinutes:
+      mappedPlan.minutesTarget * weekDates.filter((date) => isScheduledOn(date, mappedPlan.daysOfWeek)).length,
+    daysLogged: weeklyDays.filter((day) => day.minutes > 0).length,
+    latestProofScore:
+      scoredSeasonProofs.length > 0
+        ? numeric(scoredSeasonProofs[scoredSeasonProofs.length - 1].performance_score)
+        : null,
   };
 
   /* ---------------- Practice log (Season days up to today, newest first) ---------------- */
@@ -186,6 +273,11 @@ export async function getSkillOverview(
     cardByProof.set(card.proof_id, { cardId: card.id, url: `${getEnv().appUrl}${PAGES.share(card.id)}` });
   }
 
+  const signedPhotos = await signPracticePhotos(
+    admin,
+    checkins.filter((c) => c.proof_date >= seasonStart).map((c) => c.photo_path),
+  );
+
   const logDates = seasonDates.filter((d) => d <= proofDate).sort((a, b) => (a < b ? 1 : -1));
   const practiceLog: PracticeLogEntry[] = logDates.map((date) => {
     const rows = proofsByDate.get(date) ?? [];
@@ -195,47 +287,39 @@ export async function getSkillOverview(
     const voidRow = rows.find((r) => r.status === 'void') ?? null;
     const rejected = rows.find((r) => r.status === 'rejected') ?? null;
     const techPending = rows.find((r) => r.status === 'failed' && r.error_code !== 'discarded_take') ?? null;
-    const inFlight = rows.find((r) => ['uploaded', 'transcribing', 'phase_a', 'awaiting_answer', 'scoring'].includes(r.status)) ?? null;
+    const inFlight =
+      rows.find((r) => (IN_FLIGHT_STATUSES as readonly string[]).includes(r.status)) ?? null;
 
-    let row: ProofRow | null = scored ?? needsWitness ?? voidRow ?? rejected ?? techPending ?? inFlight;
-    let status: PracticeLogStatus;
-    if (row) {
-      if (row.status === 'scored') status = 'scored';
-      else if (row.status === 'needs_witness') status = 'needs_witness';
-      else if (row.status === 'void') status = 'void';
-      else if (row.status === 'rejected') status = 'rejected';
-      else if (row.status === 'failed') status = 'technical_pending';
-      else status = 'pending';
-    } else if (!isScheduledOn(date, mappedPlan.daysOfWeek)) {
-      status = 'rest';
-    } else if (date === proofDate) {
-      status = 'pending';
-    } else {
-      status = 'missed';
-    }
+    const row: ProofRow | null = scored ?? needsWitness ?? voidRow ?? rejected ?? techPending ?? inFlight;
+    const photoUrl = checkin?.photo_path ? signedPhotos.get(checkin.photo_path) ?? null : null;
 
     if (!row) {
-      return {
-        proofId: null,
-        proofDate: date,
-        issueNo: issueNoFor(date),
-        event: eventForProofDate(date),
-        dayStatus: status,
-        loggedMinutes: null,
-        isRescue: false,
-        isBonus: false,
-        isBaseline: false,
-        proofScore: null,
-        capped: false,
-        grid: null,
-        checks: null,
-        uncertain: null,
-        transcript: null,
-        feedback: null,
-        audio: { available: false, seconds: null },
-        shareCard: null,
-      };
+      if (checkin) {
+        // Practice logged (with optional photo/note) without a proof — e.g. extra practice.
+        return {
+          ...emptyLogEntry(date, 'logged'),
+          loggedMinutes: Number(checkin.logged_minutes),
+          note: checkin.log_note,
+          photoUrl,
+          isBonus: checkin.is_bonus === true,
+          isRescue: checkin.mode === 'rescue',
+        };
+      }
+      const status: PracticeLogStatus = !isScheduledOn(date, mappedPlan.daysOfWeek)
+        ? 'rest'
+        : date === proofDate
+          ? 'pending'
+          : 'missed';
+      return emptyLogEntry(date, status);
     }
+
+    let status: PracticeLogStatus;
+    if (row.status === 'scored') status = 'scored';
+    else if (row.status === 'needs_witness') status = 'needs_witness';
+    else if (row.status === 'void') status = 'void';
+    else if (row.status === 'rejected') status = 'rejected';
+    else if (row.status === 'failed') status = 'technical_pending';
+    else status = 'pending';
 
     const proofCheckin = checkinById.get(row.checkin_id) ?? checkin;
     const mode = proofModeOf(row, proofCheckin);
@@ -252,6 +336,8 @@ export async function getSkillOverview(
       event: row.event_type,
       dayStatus: status,
       loggedMinutes: proofCheckin ? Number(proofCheckin.logged_minutes) : null,
+      note: proofCheckin?.log_note ?? null,
+      photoUrl: proofCheckin?.photo_path ? signedPhotos.get(proofCheckin.photo_path) ?? null : null,
       isRescue: mode === 'rescue',
       isBonus: mode === 'bonus',
       isBaseline: row.is_baseline === true && row.status === 'scored',
@@ -270,7 +356,7 @@ export async function getSkillOverview(
     };
   });
 
-  /* ---------------- Notebook ---------------- */
+  /* ---------------- Notebook (only this skill's proofs) ---------------- */
 
   const { data: notebookData, error: notebookError } = await admin
     .from('notebook_entries')
@@ -288,22 +374,11 @@ export async function getSkillOverview(
     updated_at: string;
     created_at: string;
   }[];
-  const notebookProofIds = notebookRows.map((n) => n.proof_id);
-  let notebookProofs = new Map<string, { event_type: EventType; proof_date: string }>();
-  if (notebookProofIds.length > 0) {
-    const { data: nbProofs } = await admin
-      .from('proofs')
-      .select('id, event_type, proof_date')
-      .in('id', notebookProofIds);
-    notebookProofs = new Map(
-      ((nbProofs ?? []) as { id: string; event_type: EventType; proof_date: string }[]).map((p) => [
-        p.id,
-        { event_type: p.event_type, proof_date: p.proof_date },
-      ]),
-    );
-  }
+  const proofMetaById = new Map(
+    allProofs.map((p) => [p.id, { event_type: p.event_type as EventType, proof_date: p.proof_date }]),
+  );
   const notebook: NotebookEntry[] = notebookRows.flatMap((entry) => {
-    const proof = notebookProofs.get(entry.proof_id);
+    const proof = proofMetaById.get(entry.proof_id);
     if (!proof) return [];
     return [
       {
@@ -320,9 +395,18 @@ export async function getSkillOverview(
 
   /* ---------------- 2-minute plan ---------------- */
 
-  const latestScored = [...seasonProofs]
-    .filter((p) => p.status === 'scored' && !p.is_bonus)
-    .sort((a, b) => (a.proof_date === b.proof_date ? (a.created_at < b.created_at ? 1 : -1) : a.proof_date < b.proof_date ? 1 : -1))[0] ??
+  const latestScored =
+    [...seasonProofs]
+      .filter((p) => p.status === 'scored' && !p.is_bonus)
+      .sort((a, b) =>
+        a.proof_date === b.proof_date
+          ? a.created_at < b.created_at
+            ? 1
+            : -1
+          : a.proof_date < b.proof_date
+            ? 1
+            : -1,
+      )[0] ??
     [...allProofs]
       .filter((p) => p.status === 'scored' && !p.is_bonus)
       .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0] ??
@@ -353,26 +437,13 @@ export async function getSkillOverview(
       : null,
   );
 
-  void EVENT_LABEL;
-  void _checksTuple;
-  void EVERY_DAY;
-  void (null as unknown as ProofSummary);
-
   return {
     skill: mappedSkill,
     plan: mappedPlan,
     stats,
+    weekly,
     practiceLog,
     notebook,
     twoMinPlan,
   };
-}
-
-function checksTupleOf(checks: ReturnType<typeof mapChecksFromRow>): [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2] {
-  return [checks?.evidence.value ?? 0, checks?.explain.value ?? 0, checks?.struggle.value ?? 0];
-}
-
-function addDaysLocal(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }

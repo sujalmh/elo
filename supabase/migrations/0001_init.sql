@@ -1,4 +1,4 @@
--- Elo / Proofday — 0001 initial schema
+-- Elo — 0001 initial schema
 -- Apply order: 0001_init.sql -> 0002_rls.sql -> 0003_functions.sql
 --
 -- Conventions

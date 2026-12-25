@@ -6,6 +6,7 @@ import type { EventType, ProofGrid, ShareCardData, UncertainFlags } from '@/lib/
 import { CHECK_KEYS } from '@/lib/contracts';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { asRecord, numeric, toTier } from '@/lib/services/readModel';
+import { signPracticePhoto } from '@/lib/services/photos';
 
 export const SHARE_CARD_ID_PATTERN = /^[A-Za-z0-9_-]{12,32}$/;
 
@@ -54,7 +55,7 @@ export function mapShareCardGrid(gridJson: unknown): ProofGrid {
 }
 
 /** Snapshot row → public ShareCardData (never includes user/proof ids or contact data). */
-export function mapShareCardRow(row: ShareCardRow): ShareCardData {
+export function mapShareCardRow(row: ShareCardRow, practicePhotoUrl: string | null = null): ShareCardData {
   const score = numeric(row.proof_score) ?? 0;
   const beatK = row.beat_k === null || row.beat_k === undefined ? null : Number(row.beat_k);
   const beatOf = row.beat_of === null || row.beat_of === undefined ? null : Number(row.beat_of);
@@ -73,9 +74,39 @@ export function mapShareCardRow(row: ShareCardRow): ShareCardData {
     sharerName: row.sharer_name,
     skillName: row.skill_name ?? null,
     beat: beatK !== null && beatOf !== null ? { k: beatK, of: beatOf } : null,
-    practicePhotoUrl: null,
+    practicePhotoUrl,
     createdAt: row.created_at,
   };
+}
+
+/**
+ * Resolve the optional practice photo attached to the card's proof check-in. The photo lives in
+ * the private `practice-photos` bucket, so the public card only gets a short-lived signed URL.
+ */
+async function practicePhotoUrlForProof(
+  proofId: string,
+  admin: SupabaseClient,
+): Promise<string | null> {
+  try {
+    const { data: proofRow, error: proofError } = await admin
+      .from('proofs')
+      .select('checkin_id')
+      .eq('id', proofId)
+      .maybeSingle();
+    if (proofError || !proofRow) return null;
+    const checkinId = (proofRow as { checkin_id?: string | null }).checkin_id;
+    if (!checkinId) return null;
+    const { data: checkinRow, error: checkinError } = await admin
+      .from('checkins')
+      .select('photo_path')
+      .eq('id', checkinId)
+      .maybeSingle();
+    if (checkinError || !checkinRow) return null;
+    const photoPath = (checkinRow as { photo_path?: string | null }).photo_path ?? null;
+    return await signPracticePhoto(admin, photoPath);
+  } catch {
+    return null;
+  }
 }
 
 /** Read one card snapshot for the public landing. Never throws for not-found/invalid. */
@@ -94,5 +125,7 @@ export async function getPublicShareCard(
     return null;
   }
   if (!data) return null;
-  return mapShareCardRow(data as ShareCardRow);
+  const row = data as ShareCardRow;
+  const practicePhotoUrl = await practicePhotoUrlForProof(row.proof_id, admin);
+  return mapShareCardRow(row, practicePhotoUrl);
 }

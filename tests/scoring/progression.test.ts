@@ -33,12 +33,12 @@ describe('Notebook entries', () => {
     ];
     const result = deriveNotebookEntries(entries, []);
     expect(result.map((e) => e.proofId)).toEqual(['p1', 'p2', 'p3']);
-    expect(result[0].title).toBe('Teach It (2026-12-25)');
+    expect(result[0].title).toBe('Practice update (2026-12-25)');
     expect(result[1].title).toBe('My tricky bit title');
-    expect(result[2].title).toBe('Remix (2026-12-27)');
+    expect(result[2].title).toBe('Try it another way (2026-12-27)');
     expect(result.every((e) => e.status === 'learned')).toBe(true);
     expect(resolveNotebookTitle('before_after', '2026-12-29', undefined)).toBe(
-      'Before & After (2026-12-29)',
+      'Then and now (2026-12-29)',
     );
   });
 

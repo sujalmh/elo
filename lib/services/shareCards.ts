@@ -19,9 +19,11 @@ import {
   type UncertainFlags,
 } from '@/lib/contracts';
 import { buildShareCardText } from '@/lib/domain/shareCard';
+import { unionDaysOfWeek } from '@/lib/domain/skills';
 import { getEnv } from '@/lib/env';
 import { AppError } from '@/lib/domain/errors';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getActiveSkillAndPlan, getSkillAndPlanById, getSkillsWithPlans } from '@/lib/services/profiles';
 import {
   cutoffAt,
   seasonProofDatesFor,
@@ -254,26 +256,38 @@ async function computeBeat(
     .select('id, user_id')
     .in('user_id', memberIds)
     .eq('active', true);
-  const skillIdByUser = new Map<string, string>();
-  for (const row of (skillsData ?? []) as { id: string; user_id: string }[]) skillIdByUser.set(row.user_id, row.id);
-  const skillIds = [...skillIdByUser.values()];
+  const userIdBySkill = new Map<string, string>();
+  for (const row of (skillsData ?? []) as { id: string; user_id: string }[]) userIdBySkill.set(row.id, row.user_id);
+  const skillIds = [...userIdBySkill.keys()];
 
   let plansData: unknown[] = [];
   if (skillIds.length) {
     const { data } = await admin
       .from('habit_plans')
-      .select('skill_id, user_id, days_of_week, minutes_target')
+      .select('skill_id, days_of_week, minutes_target')
       .in('skill_id', skillIds);
     plansData = data ?? [];
   }
+  // Multi-skill: a member's schedule is the union of every active shelf skill's plan.
+  const plansByUser = new Map<string, Array<{ daysOfWeek: boolean[]; minutesTarget: number }>>();
+  for (const row of plansData as { skill_id: string; days_of_week: boolean[]; minutes_target: number }[]) {
+    const userId = userIdBySkill.get(row.skill_id);
+    if (!userId) continue;
+    const list = plansByUser.get(userId) ?? [];
+    list.push({
+      daysOfWeek: Array.isArray(row.days_of_week)
+        ? row.days_of_week.map(Boolean)
+        : [false, true, true, true, true, true, false],
+      minutesTarget: Number(row.minutes_target) || 20,
+    });
+    plansByUser.set(userId, list);
+  }
   const planByUser = new Map<string, { daysOfWeek: boolean[]; minutesTarget: number }>();
-  for (const row of plansData as { skill_id: string; user_id: string; days_of_week: boolean[]; minutes_target: number }[]) {
-    if (skillIdByUser.get(row.user_id) === row.skill_id) {
-      planByUser.set(row.user_id, {
-        daysOfWeek: Array.isArray(row.days_of_week) ? row.days_of_week.map(Boolean) : [false, true, true, true, true, true, false],
-        minutesTarget: Number(row.minutes_target) || 20,
-      });
-    }
+  for (const [userId, plans] of plansByUser) {
+    planByUser.set(userId, {
+      daysOfWeek: unionDaysOfWeek(plans),
+      minutesTarget: Math.max(...plans.map((p) => p.minutesTarget)),
+    });
   }
 
   const { data: crewProofsData, error: proofsError } = await admin
@@ -364,27 +378,25 @@ export async function createShareCard(
     .maybeSingle();
   const checkin = (checkinData as CheckinRow | null) ?? null;
 
-  const { data: skillData } = await admin
-    .from('skills')
-    .select('id, name')
-    .eq('user_id', userId)
-    .eq('active', true)
-    .maybeSingle();
-  const activeSkill = (skillData as { id: string; name: string } | null) ?? null;
-
-  let plan: { daysOfWeek: boolean[]; minutesTarget: number } | null = null;
-  if (activeSkill) {
-    const { data: planData } = await admin
-      .from('habit_plans')
-      .select('days_of_week, minutes_target')
-      .eq('skill_id', activeSkill.id)
-      .maybeSingle();
-    if (planData) {
-      const p = planData as { days_of_week: boolean[]; minutes_target: number };
-      plan = { daysOfWeek: p.days_of_week.map(Boolean), minutesTarget: Number(p.minutes_target) };
+  // Multi-skill: the proof's own check-in skill + plan drive the grid; the streak on that day
+  // follows the union schedule of the user's whole active shelf.
+  const proofSkillEntry = checkin?.skill_id
+    ? await getSkillAndPlanById(userId, checkin.skill_id, admin)
+    : null;
+  const fallbackEntry = proofSkillEntry ? null : await getActiveSkillAndPlan(userId, admin);
+  const proofSkill = proofSkillEntry?.skill ?? fallbackEntry?.skill ?? null;
+  const proofPlan =
+    proofSkillEntry?.plan ??
+    fallbackEntry?.plan ?? { daysOfWeek: [false, true, true, true, true, true, false], minutesTarget: 20 };
+  let plan = proofPlan;
+  try {
+    const shelf = await getSkillsWithPlans(userId, admin);
+    if (shelf.length > 0) {
+      plan = { ...proofPlan, daysOfWeek: unionDaysOfWeek(shelf.map((entry) => entry.plan)) };
     }
+  } catch {
+    plan = proofPlan;
   }
-  if (!plan) plan = { daysOfWeek: [false, true, true, true, true, true, false], minutesTarget: 20 };
 
   const { data: profileData } = await admin
     .from('profiles')
@@ -407,7 +419,7 @@ export async function createShareCard(
   const growthMap = growthTilesForProofs(seasonProofs);
   const checks = mapChecksFromRow(proof);
   const growth = growthMap.get(proof.id);
-  const grid = buildProofGrid(proof, checkin, plan, checks, growth);
+  const grid = buildProofGrid(proof, checkin, proofPlan, checks, growth);
   if (!grid) {
     throw AppError.conflict('conflict', 'This proof is not ready for a Proof Card yet.');
   }
@@ -457,7 +469,7 @@ export async function createShareCard(
   const streak = countsForStreak(proof.status, mode) ? Math.max(streakResult.currentStreak, 1) : streakResult.currentStreak;
 
   const beat = isBaseline || isRescue ? null : await computeBeat(admin, proof, userId);
-  const skillName = data.skillVisible ? activeSkill?.name ?? null : null;
+  const skillName = data.skillVisible ? proofSkill?.name ?? null : null;
 
   const snapshot = {
     issue_no: proof.issue_no,

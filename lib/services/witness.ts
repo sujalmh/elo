@@ -19,7 +19,7 @@ import {
 import { AppError } from '@/lib/domain/errors';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
-import { getActiveSkillAndPlan } from '@/lib/services/profiles';
+import { getSkillAndPlanById } from '@/lib/services/profiles';
 import { buildFeedback } from '@/lib/services/feedback';
 import { resolveNotebookTitle } from '@/lib/scoring/progression';
 import { seasonProofDatesFor } from '@/lib/scoring/calendar';
@@ -37,6 +37,7 @@ import {
 
 interface CheckinLite {
   id: string;
+  skill_id?: string | null;
   mode: 'full' | 'rescue';
   is_bonus: boolean;
   logged_minutes: number;
@@ -95,7 +96,7 @@ async function loadProof(admin: SupabaseClient, proofId: string): Promise<ProofR
 async function loadCheckin(admin: SupabaseClient, checkinId: string): Promise<CheckinLite | null> {
   const { data, error } = await admin
     .from('checkins')
-    .select('id, mode, is_bonus, logged_minutes')
+    .select('id, skill_id, mode, is_bonus, logged_minutes')
     .eq('id', checkinId)
     .maybeSingle();
   if (error) dbFail('checkin read', error);
@@ -158,15 +159,19 @@ export async function vouchProof(
   }
 
   const tiers = parseTiers(proof.prism_json);
-  const mode = modeOf(proof, await loadCheckin(admin, proof.checkin_id));
+  const checkin = await loadCheckin(admin, proof.checkin_id);
+  const mode = modeOf(proof, checkin);
   const scored = tiers ? vouchResult({ rescue: mode === 'rescue', tiers }) : null;
   if (!tiers || !scored) {
     throw new AppError('vouch_unavailable', "This proof can't be auto-scored yet. We couldn't verify it. Try again later.");
   }
 
-  const checkin = await loadCheckin(admin, proof.checkin_id);
-  const { skill, plan } = await getActiveSkillAndPlan(proof.user_id, admin);
-  const daysOfWeek = plan?.daysOfWeek ?? [false, true, true, true, true, true, false];
+  // Multi-skill: grid threshold, feedback and Notebook title come from the proof's own skill.
+  const skillEntry = checkin?.skill_id
+    ? await getSkillAndPlanById(proof.user_id, checkin.skill_id, admin)
+    : null;
+  const skill = skillEntry?.skill ?? null;
+  const plan = skillEntry?.plan ?? null;
   const minutesTarget = plan?.minutesTarget ?? 20;
   const skillName = skill?.name ?? 'your skill';
 

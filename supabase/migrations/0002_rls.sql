@@ -1,4 +1,4 @@
--- Elo / Proofday — 0002 deny-all RLS + privilege lockdown (second fence)
+-- Elo — 0002 deny-all RLS + privilege lockdown (second fence)
 --
 -- ACCESS MODEL (BFF): the browser never queries PostgREST tables. It talks to Next.js route
 -- handlers / server components only; Supabase Auth (GoTrue) issues the httpOnly session cookie

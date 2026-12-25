@@ -1,9 +1,9 @@
-// Server-only Today / bootstrap read model.
+// Server-only Today / bootstrap read model (multi-skill shelf).
 //
 // One call assembles everything the app shell + Today screen need: profile, active Crew,
-// onboarding gate, today's check-in/proof state, the five-day Season Trail (streak), the
-// next event, upload countdown and deterministic 2-minute plan. Derived values (streak,
-// rescue cap, Show Up, CTA) are recomputed from raw rows on every read — never stored.
+// onboarding gate, the learner's skill shelf with weekly stats, today's selected-skill
+// practice/proof state, the five-day Season Trail (union schedule), recent practice
+// sessions with optional photos, and the deterministic 2-minute plan.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -25,16 +25,24 @@ import {
   type ProofSummary,
   type SeasonDayState,
   type Skill,
+  type SkillSummary,
   type StreakSummary,
   type TodayCta,
+  type TodayRecentSession,
   type TodayState,
   type TwoMinPlan,
   type UncertainFlags,
 } from '@/lib/contracts';
+import { skillVisualFor, unionDaysOfWeek } from '@/lib/domain/skills';
 import { AppError } from '@/lib/domain/errors';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getCrewSummary } from '@/lib/services/crews';
-import { getOnboardingStatus } from '@/lib/services/profiles';
+import {
+  buildSkillSummaries,
+  getOnboardingStatus,
+  type SkillWithPlan,
+} from '@/lib/services/profiles';
+import { signPracticePhotos } from '@/lib/services/photos';
 import {
   addDays,
   cutoffAt,
@@ -63,6 +71,7 @@ interface CheckinRow {
   is_bonus: boolean;
   logged_minutes: number;
   log_note: string | null;
+  photo_path?: string | null;
   re_record_used: boolean;
   created_at: string;
 }
@@ -94,8 +103,11 @@ interface ProofRow {
 const PROOF_COLUMNS =
   'id, checkin_id, user_id, crew_id, issue_no, proof_date, event_type, is_baseline, is_bonus, is_rescue, attempt_no, re_record_used, status, error_code, transcript, performance_score, checks_json, grid_json, uncertain_json, created_at, scored_at';
 const CHECKIN_COLUMNS =
-  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, re_record_used, created_at';
+  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, re_record_used, created_at';
 const IST_OFFSET_MS = 330 * 60_000;
+/** States that never use or occupy today's ranked proof slot. */
+const RANKED_SLOT_FREE = ['void', 'rejected', 'failed', 'draft'] as const;
+const IN_FLIGHT_STATUSES = ['uploaded', 'transcribing', 'phase_a', 'scoring'] as const;
 
 /* ------------------------------------------------------------------ */
 /* Small mappers                                                        */
@@ -123,7 +135,7 @@ function proofModeOf(row: Pick<ProofRow, 'is_bonus' | 'is_rescue'>): ProofMode {
   return 'full';
 }
 
-function mapCheckin(row: CheckinRow, plan: HabitPlan): CheckinSummary {
+function mapCheckin(row: CheckinRow, plan: HabitPlan, photoUrl: string | null): CheckinSummary {
   const mode: 'full' | 'rescue' = row.mode === 'rescue' ? 'rescue' : 'full';
   const showUp: 0 | 1 | 2 = row.is_bonus
     ? 0
@@ -134,6 +146,8 @@ function mapCheckin(row: CheckinRow, plan: HabitPlan): CheckinSummary {
     isBonus: row.is_bonus === true,
     loggedMinutes: Number(row.logged_minutes),
     logNote: row.log_note ?? null,
+    skillId: row.skill_id,
+    photoUrl,
     showUp,
     createdAt: row.created_at,
   };
@@ -246,21 +260,22 @@ function byCreatedAt(a: ProofRow, b: ProofRow): number {
   return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
 }
 
-/**
- * Pick the proof that represents today's attempt: the latest non-void/non-failed row
- * (scored, needs_witness, awaiting_answer, rejected, in-flight or draft), else the latest
- * technical `failed` row when no live replacement exists. Discarded takes never surface.
- */
-function currentProofFor(todayProofs: ProofRow[], checkinId: string | null): ProofRow | null {
-  const rows = [...todayProofs].sort(byCreatedAt);
-  const relevant = checkinId ? rows.filter((row) => row.checkin_id === checkinId) : rows;
+function byDateDescThenCreatedDesc(a: CheckinRow, b: CheckinRow): number {
+  if (a.proof_date !== b.proof_date) return a.proof_date < b.proof_date ? 1 : -1;
+  if (a.created_at !== b.created_at) return a.created_at < b.created_at ? 1 : -1;
+  return 0;
+}
 
-  for (let i = relevant.length - 1; i >= 0; i -= 1) {
-    const row = relevant[i];
+/** Today's proof for one check-in (void/failed rows never surface; discarded takes ignored). */
+function currentProofForCheckin(todayProofs: ProofRow[], checkinId: string | null): ProofRow | null {
+  if (!checkinId) return null;
+  const rows = todayProofs.filter((row) => row.checkin_id === checkinId).sort(byCreatedAt);
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
     if (row.status !== 'void' && row.status !== 'failed') return row;
   }
-  for (let i = relevant.length - 1; i >= 0; i -= 1) {
-    const row = relevant[i];
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
     if (row.status === 'failed' && row.error_code !== 'discarded_take') return row;
   }
   return null;
@@ -271,7 +286,7 @@ function decideCta(isScheduled: boolean, checkin: CheckinRow | null, proof: Proo
   const isBonusCheckin = checkin?.is_bonus === true;
 
   if (!isScheduled) {
-    // Planned rest day: no regular proof today; only optional Bonus practice.
+    // Planned rest day for the selected skill: no regular proof today; only optional Bonus practice.
     if (status === 'scored' && (isBonusCheckin || proof?.is_bonus === true)) return 'see_bonus_receipt';
     if (status === 'needs_witness') return 'waiting_for_crewmate';
     if (status === 'rejected') return 'retry_rejected';
@@ -312,12 +327,13 @@ function reminderDueFor(
 }
 
 function buildTwoMinPlan(skill: Skill, plan: HabitPlan): TwoMinPlan {
-  const focusMilestone = skill.focusMilestone.trim() || skill.ladder?.levels?.[0]?.canDo?.[0] || `one small step in ${skill.name}`;
+  const focusMilestone =
+    skill.focusMilestone.trim() || skill.ladder?.levels?.[0]?.canDo?.[0] || `one small step in ${skill.name}`;
   const minutes = Math.max(2, Math.min(8, plan.minutesTarget));
   const focus = focusMilestone.replace(/[\s.!?]+$/, '');
   return {
     minutes,
-    action: `Spend ${minutes} min on this: ${focus}. Then record a 20-second proof.`,
+    action: `Spend ${minutes} min on this: ${focus}. Then tell Ollie what you did.`,
     focusMilestone,
   };
 }
@@ -331,13 +347,12 @@ function dayBase(date: string): Pick<SeasonDayState, 'day' | 'proofDate' | 'even
 }
 
 /**
- * Five-day Season Trail adapter over the streak module: marks each day done/rest/missed/paused/
- * today/upcoming/uturn/technical_pending/bonus. U-turns mirror streak.ts (a single missed
- * scheduled day repaired by a valid proof arriving 1–2 calendar days later, once per Season).
+ * Five-day Season Trail over the union schedule of all shelf skills.
+ * One ranked proof per day (across skills) still drives done/uturn/missed.
  */
 function buildSeasonDays(
   proofDate: string,
-  plan: HabitPlan,
+  combinedDaysOfWeek: boolean[],
   allProofs: ProofRow[],
   streakState: 'active' | 'paused' | 'none',
   uTurnChargedThisSeason: boolean,
@@ -355,7 +370,6 @@ function buildSeasonDays(
   const days: SeasonDayState[] = [];
   let pendingMissed: string[] = [];
   let uTurnUsed = false;
-  // streak.ts only charges a U-turn when a streak was already running before the missed day.
   let streakStarted = false;
 
   for (const date of seasonDates) {
@@ -366,7 +380,7 @@ function buildSeasonDays(
     const validRow = scored ?? provisional;
     const bonusRow = rows.find((row) => row.is_bonus === true && row.status === 'scored') ?? null;
     const technicalPending = rows.some((row) => row.status === 'failed' && row.error_code !== 'discarded_take');
-    const scheduled = isScheduledOn(date, plan.daysOfWeek);
+    const scheduled = isScheduledOn(date, combinedDaysOfWeek);
 
     if (date > proofDate) {
       days.push({ ...base, status: 'upcoming', score: null });
@@ -392,7 +406,6 @@ function buildSeasonDays(
           score: validRow.status === 'scored' ? numericScore(validRow.performance_score) : null,
         });
       } else {
-        // Bonus practice never counts toward streak/League; it neither resolves nor adds misses.
         days.push({ ...base, status: 'bonus', score: null });
       }
       continue;
@@ -418,7 +431,6 @@ function buildSeasonDays(
     days.push({ ...base, status: 'missed', score: null });
   }
 
-  // A still-open miss pauses the streak; mark the latest unresolved missed scheduled day.
   if (streakState === 'paused' && pendingMissed.length > 0) {
     const latest = pendingMissed[pendingMissed.length - 1];
     const index = days.findIndex((entry) => entry.proofDate === latest);
@@ -430,7 +442,7 @@ function buildSeasonDays(
 
 function buildStreakSummary(
   allProofs: ProofRow[],
-  plan: HabitPlan,
+  combinedDaysOfWeek: boolean[],
   proofDate: string,
   now: Date,
   seasonNo: number,
@@ -441,8 +453,8 @@ function buildStreakSummary(
     technicalPending: row.status === 'failed' && row.error_code !== 'discarded_take',
   }));
 
-  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: plan.daysOfWeek }, days });
-  const scheduledToday = isScheduledOn(proofDate, plan.daysOfWeek);
+  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: combinedDaysOfWeek }, days });
+  const scheduledToday = isScheduledOn(proofDate, combinedDaysOfWeek);
   const todayHasValidProof = allProofs.some(
     (row) => row.proof_date === proofDate && countsForStreak(row.status as ProofStatus, proofModeOf(row)),
   );
@@ -460,7 +472,7 @@ function buildStreakSummary(
     uTurnUsed: uTurnCharged,
     uTurnAvailable: !uTurnCharged,
     comebackEarned: result.comeback === true,
-    seasonDays: buildSeasonDays(proofDate, plan, allProofs, result.state, uTurnCharged),
+    seasonDays: buildSeasonDays(proofDate, combinedDaysOfWeek, allProofs, result.state, uTurnCharged),
   };
 }
 
@@ -495,13 +507,19 @@ async function isCreditsExhausted(admin: SupabaseClient, now: Date): Promise<boo
 /* Today                                                                */
 /* ------------------------------------------------------------------ */
 
+interface BuildTodayResult {
+  today: TodayState;
+  skills: SkillSummary[];
+}
+
 async function buildToday(
   userId: string,
-  skill: Skill,
-  plan: HabitPlan,
+  selected: SkillWithPlan,
+  shelf: SkillWithPlan[],
   now: Date,
   admin: SupabaseClient,
-): Promise<TodayState> {
+): Promise<BuildTodayResult> {
+  const { skill, plan } = selected;
   const proofDate = proofDateFor(now);
   const issueNo = issueNoFor(proofDate);
   const seasonNo = seasonNoFor(issueNo);
@@ -510,13 +528,14 @@ async function buildToday(
   const isScheduled = isScheduledOn(proofDate, plan.daysOfWeek);
   const cutoff = cutoffAt(proofDate);
 
-  const [checkinResult, proofsResult, counterResult] = await Promise.all([
+  const [checkinsResult, proofsResult, counterResult, summaries] = await Promise.all([
     admin
       .from('checkins')
       .select(CHECKIN_COLUMNS)
       .eq('user_id', userId)
-      .eq('proof_date', proofDate)
-      .maybeSingle(),
+      .lte('proof_date', proofDate)
+      .order('proof_date', { ascending: true })
+      .order('created_at', { ascending: true }),
     admin
       .from('proofs')
       .select(PROOF_COLUMNS)
@@ -530,10 +549,11 @@ async function buildToday(
       .eq('user_id', userId)
       .eq('proof_date', proofDate)
       .maybeSingle(),
+    buildSkillSummaries(userId, admin, now),
   ]);
 
-  if (checkinResult.error) {
-    console.error('[bootstrap] today checkin read failed', { code: checkinResult.error.code });
+  if (checkinsResult.error) {
+    console.error('[bootstrap] checkins read failed', { code: checkinsResult.error.code });
     throw AppError.internal('We could not load today. Please try again.');
   }
   if (proofsResult.error) {
@@ -545,17 +565,109 @@ async function buildToday(
     throw AppError.internal('We could not load today. Please try again.');
   }
 
-  const checkinRow = (checkinResult.data as CheckinRow | null) ?? null;
+  const allCheckins = (checkinsResult.data as CheckinRow[] | null) ?? [];
   const allProofs = (proofsResult.data as ProofRow[] | null) ?? [];
   const todayProofs = allProofs.filter((row) => row.proof_date === proofDate);
-  const currentProofRow = currentProofFor(todayProofs, checkinRow?.id ?? null);
+  const todayCheckins = allCheckins.filter((row) => row.proof_date === proofDate);
+  const checkinById = new Map(allCheckins.map((row) => [row.id, row]));
+  const skillNameById = new Map(shelf.map((entry) => [entry.skill.id, entry.skill.name]));
+
+  const selectedCheckin = todayCheckins.find((row) => row.skill_id === skill.id) ?? null;
+  const currentProofRow = currentProofForCheckin(todayProofs, selectedCheckin?.id ?? null);
+
+  // Today's ranked proof (one per day across all skills; bonus proofs never hold the slot).
+  const activeRankedToday = todayProofs.filter(
+    (row) => row.is_bonus !== true && !(RANKED_SLOT_FREE as readonly string[]).includes(row.status),
+  );
+  const rankedSorted = [...activeRankedToday].sort(byCreatedAt);
+  const dayProofRow =
+    [...rankedSorted]
+      .reverse()
+      .find((row) => ['scored', 'needs_witness', 'awaiting_answer'].includes(row.status)) ??
+    rankedSorted.at(-1) ??
+    null;
+  const dayProofCheckin = dayProofRow ? checkinById.get(dayProofRow.checkin_id) ?? null : null;
+  const dayProofSkillName = dayProofCheckin ? skillNameById.get(dayProofCheckin.skill_id) ?? null : null;
+
   const uploadsUsed = Number(
     (counterResult.data as { proof_audio_uploads?: number } | null)?.proof_audio_uploads ?? 0,
   );
 
-  const streak = buildStreakSummary(allProofs, plan, proofDate, now, seasonNo);
+  const combinedDays = unionDaysOfWeek(shelf.map((entry) => entry.plan));
+  const streak = buildStreakSummary(allProofs, combinedDays, proofDate, now, seasonNo);
 
-  return {
+  /* ---- Recent sessions for the selected skill (newest first) ---- */
+
+  const proofsByCheckin = new Map<string, ProofRow[]>();
+  for (const row of allProofs) {
+    const list = proofsByCheckin.get(row.checkin_id) ?? [];
+    list.push(row);
+    proofsByCheckin.set(row.checkin_id, list);
+  }
+
+  const recentCheckins = allCheckins
+    .filter((row) => row.skill_id === skill.id)
+    .sort(byDateDescThenCreatedDesc)
+    .slice(0, 4);
+
+  const photoPathsToSign: Array<string | null | undefined> = [selectedCheckin?.photo_path ?? null];
+  for (const row of recentCheckins) photoPathsToSign.push(row.photo_path ?? null);
+  const signedPhotos = await signPracticePhotos(admin, photoPathsToSign);
+
+  const recentSessions: TodayRecentSession[] = recentCheckins.map((row) => {
+    const rows = proofsByCheckin.get(row.id) ?? [];
+    const visible = rows
+      .filter((proof) => !['void', 'failed', 'draft'].includes(proof.status))
+      .sort(byCreatedAt);
+    const reversed = [...visible].reverse();
+    const scored = reversed.find((proof) => proof.status === 'scored') ?? null;
+    const needsWitness = reversed.find((proof) => proof.status === 'needs_witness') ?? null;
+    const pending =
+      reversed.find(
+        (proof) =>
+          proof.status === 'awaiting_answer' || (IN_FLIGHT_STATUSES as readonly string[]).includes(proof.status),
+      ) ?? null;
+    const rejected = reversed.find((proof) => proof.status === 'rejected') ?? null;
+    const picked = scored ?? needsWitness ?? pending ?? rejected;
+    let status: TodayRecentSession['status'] = 'practice';
+    if (picked) {
+      if (picked.status === 'scored') status = picked.is_bonus === true ? 'practice' : 'scored';
+      else if (picked.status === 'needs_witness') status = 'needs_witness';
+      else if (picked.status === 'rejected') status = 'rejected';
+      else status = 'pending';
+    }
+    return {
+      proofDate: row.proof_date,
+      minutes: Number(row.logged_minutes),
+      note: row.log_note,
+      photoUrl: row.photo_path ? signedPhotos.get(row.photo_path) ?? null : null,
+      proofId: picked?.id ?? null,
+      proofScore: picked?.status === 'scored' ? numericScore(picked.performance_score) : null,
+      event: eventForProofDate(row.proof_date),
+      isBonus: row.is_bonus === true,
+      isRescue: row.mode === 'rescue',
+      status,
+    };
+  });
+
+  /* ---- CTA ---- */
+
+  let cta: TodayCta;
+  if (currentProofRow) {
+    cta = decideCta(isScheduled, selectedCheckin, currentProofRow);
+  } else if (dayProofRow) {
+    // Today's ranked slot is already used by another skill (or this log is extra practice only).
+    cta = 'practice_logged';
+  } else {
+    cta = decideCta(isScheduled, selectedCheckin, null);
+  }
+
+  const visual = skillVisualFor(skill.name);
+  const today: TodayState = {
+    skillId: skill.id,
+    skillName: skill.name,
+    skillThemeKey: visual.themeKey,
+    skillIcon: visual.icon,
     proofDate,
     issueNo,
     seasonNo,
@@ -565,17 +677,31 @@ async function buildToday(
     isScheduled,
     plan,
     fullThreshold: fullThreshold(plan.minutesTarget),
-    checkin: checkinRow ? mapCheckin(checkinRow, plan) : null,
+    checkin: selectedCheckin
+      ? mapCheckin(
+          selectedCheckin,
+          plan,
+          selectedCheckin.photo_path ? signedPhotos.get(selectedCheckin.photo_path) ?? null : null,
+        )
+      : null,
     proof: currentProofRow ? mapProofSummary(currentProofRow) : null,
-    cta: decideCta(isScheduled, checkinRow, currentProofRow),
-    reminderDue: reminderDueFor(now, plan, isScheduled, todayProofs, cutoff),
+    cta,
+    reminderDue:
+      !selectedCheckin && !dayProofRow && reminderDueFor(now, plan, isScheduled, todayProofs, cutoff),
     streak,
     twoMinPlan: buildTwoMinPlan(skill, plan),
     focusMilestone: skill.focusMilestone,
     nextEvent: eventForProofDate(addDays(proofDate, 1)),
     uploadsUsed,
     uploadsRemaining: Math.max(0, PROOF_UPLOAD_CAP - uploadsUsed),
+    minutesToday: selectedCheckin ? Number(selectedCheckin.logged_minutes) : 0,
+    proofAlreadySubmitted: Boolean(dayProofRow),
+    dayProofId: dayProofRow?.id ?? null,
+    dayProofSkillName,
+    recentSessions,
   };
+
+  return { today, skills: summaries };
 }
 
 /* ------------------------------------------------------------------ */
@@ -587,17 +713,28 @@ export async function getBootstrap(
   now: Date = new Date(),
   admin: SupabaseClient = createAdminClient(),
 ): Promise<BootstrapResponse> {
-  const { profile, skill, plan, needsOnboarding } = await getOnboardingStatus(userId, admin);
+  const { profile, skill, plan, skills: shelf, needsOnboarding } = await getOnboardingStatus(userId, admin);
   const crew = await getCrewSummary(userId, admin);
 
-  const today =
-    crew && !needsOnboarding && skill && plan ? await buildToday(userId, skill, plan, now, admin) : null;
+  let today: TodayState | null = null;
+  let skills: SkillSummary[] = [];
+  if (!needsOnboarding && skill && plan) {
+    if (crew) {
+      const selected = shelf.find((entry) => entry.skill.id === skill.id) ?? shelf[0] ?? { skill, plan };
+      const built = await buildToday(userId, selected, shelf, now, admin);
+      today = built.today;
+      skills = built.skills;
+    } else {
+      skills = await buildSkillSummaries(userId, admin, now);
+    }
+  }
 
   return {
     profile,
     crew,
     needsOnboarding,
     today,
+    skills,
     creditsExhausted: await isCreditsExhausted(admin, now),
   };
 }

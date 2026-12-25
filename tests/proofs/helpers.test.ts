@@ -211,7 +211,7 @@ describe('Notebook title', () => {
   it('uses the event/date fallback when everything is blank', () => {
     expect(
       notebookTitleFor({ ...base, skillName: ' ', focusMilestone: '', quotes: { evidence: null, struggle: null } }),
-    ).toBe('Teach It (2026-12-25)');
+    ).toBe('Practice update (2026-12-25)');
   });
 });
 

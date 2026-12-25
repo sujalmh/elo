@@ -16,7 +16,7 @@ import { requireActiveCrew } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseInput } from '@/lib/http';
 import { proofDateFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
-import { getActiveSkillAndPlan, getProfile } from '@/lib/services/profiles';
+import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
 import {
   isGuardAppError,
   removeTtsAudio,
@@ -179,29 +179,74 @@ export async function getRecallQuestions(
     throw AppError.conflict('proof_state_invalid', 'You already started your proof for this check-in.');
   }
 
-  // Active skill + ladder + plan + profile language.
-  const [{ skill, plan }, profile] = await Promise.all([
-    getActiveSkillAndPlan(userId, admin),
+  // Fairness rail (multi-skill): an extra-practice check-in can never submit today, so don't
+  // spend AI/TTS on its recall questions.
+  const { data: otherProofs, error: otherProofsError } = await admin
+    .from('proofs')
+    .select('id, checkin_id, status, is_bonus')
+    .eq('user_id', userId)
+    .eq('proof_date', today);
+  if (otherProofsError) {
+    console.error('[recall] today proofs read failed', { code: otherProofsError.code });
+    throw AppError.internal('We could not check your proof status. Please try again.');
+  }
+  const otherRanked = ((otherProofs ?? []) as Array<{
+    id: string;
+    checkin_id: string;
+    status: string;
+    is_bonus: boolean | null;
+  }>).some(
+    (row) =>
+      row.checkin_id !== checkin.id &&
+      row.is_bonus !== true &&
+      !['void', 'rejected', 'failed', 'draft'].includes(row.status),
+  );
+  if (otherRanked) {
+    throw AppError.conflict(
+      'proof_state_invalid',
+      "Today's ranked proof is already in. Your practice is saved in the log.",
+    );
+  }
+
+  // The check-in's own skill + ladder + plan + profile language.
+  const [skillEntry, profile] = await Promise.all([
+    getSkillAndPlanById(userId, checkin.skill_id, admin),
     getProfile(userId, admin),
   ]);
-  if (!skill || !plan) {
+  if (!skillEntry) {
     throw AppError.conflict('proof_state_invalid', 'Finish onboarding before starting From Memory.');
   }
+  const { skill, plan } = skillEntry;
   const ollieLang: OllieLang = profile.ollieLang;
 
-  // Earlier scored proofs from the same Season window (proof_date < today), newest 6.
+  // Earlier scored proofs of THIS skill from the same Season window (proof_date < today), newest 6.
   const seasonDates = seasonProofDatesFor(today);
-  const { data: proofRows, error: proofError } = await admin
-    .from('proofs')
-    .select('id, proof_date, event_type, transcript, quotes_json, performance_score')
+  const { data: skillCheckins, error: skillCheckinsError } = await admin
+    .from('checkins')
+    .select('id')
     .eq('user_id', userId)
+    .eq('skill_id', checkin.skill_id)
     .in('proof_date', seasonDates)
-    .lt('proof_date', today)
-    .eq('status', 'scored')
-    .eq('is_bonus', false)
-    .order('proof_date', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(6);
+    .lt('proof_date', today);
+  if (skillCheckinsError) {
+    console.error('[recall] checkins read failed', { code: skillCheckinsError.code });
+    throw AppError.internal('We could not load your earlier proofs. Please try again.');
+  }
+  const sameSkillCheckinIds = ((skillCheckins ?? []) as { id: string }[]).map((row) => row.id);
+  const { data: proofRows, error: proofError } = sameSkillCheckinIds.length
+    ? await admin
+        .from('proofs')
+        .select('id, proof_date, event_type, transcript, quotes_json, performance_score')
+        .eq('user_id', userId)
+        .in('checkin_id', sameSkillCheckinIds)
+        .in('proof_date', seasonDates)
+        .lt('proof_date', today)
+        .eq('status', 'scored')
+        .eq('is_bonus', false)
+        .order('proof_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(6)
+    : { data: [], error: null };
   if (proofError) {
     console.error('[recall] earlier proofs read failed', { code: proofError.code });
     throw AppError.internal('We could not load your earlier proofs. Please try again.');

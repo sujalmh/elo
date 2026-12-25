@@ -1,4 +1,4 @@
--- Elo / Proofday — 0003 atomic RPCs + witness guard trigger
+-- Elo — 0003 atomic RPCs + witness guard trigger
 --
 -- All functions are SECURITY DEFINER, `set search_path = public`, owned by the migration role
 -- (postgres), and executable ONLY by service_role. Execute is revoked from PUBLIC, anon and

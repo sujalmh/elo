@@ -25,6 +25,7 @@ import {
   type ProofGrid,
   type ProofMode,
   type ProofQuestion,
+  type ProofQuestionResponse,
   type ProofSubmitResponse,
   type ProofSummary,
   type ReceiptResponse,
@@ -43,7 +44,8 @@ import {
 } from '@/lib/domain/types';
 import { AppError } from '@/lib/domain/errors';
 import { assertCanViewProof, getActiveMembership } from '@/lib/authz';
-import { getProfile, getActiveSkillAndPlan } from '@/lib/services/profiles';
+import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
+import { signTtsAudio } from '@/lib/sarvam/client';
 import { mapProofSummary } from '@/lib/services/bootstrap';
 import { getReceipt } from '@/lib/services/receipt';
 import { buildFeedbackLines } from '@/lib/services/feedback';
@@ -334,10 +336,15 @@ interface TodayProofLite {
   checkin_id: string;
   status: string;
   error_code: string | null;
+  is_bonus?: boolean | null;
   created_at: string;
 }
 
 const ACTIVE_EXCLUDED = ['void', 'rejected', 'failed'] as const;
+/** Proof states that never occupy today's single ranked slot. */
+const RANKED_SLOT_FREE = ['void', 'rejected', 'failed', 'draft'] as const;
+const RANKED_SLOT_TAKEN_MESSAGE =
+  "Today's ranked proof is already in. Your practice is saved in the log.";
 const DISCARDABLE_STATUSES = ['uploaded', 'transcribing', 'phase_a', 'awaiting_answer'] as const;
 const GLOBAL_AI_CODES = ['ai_disabled', 'credits_exhausted', 'budget_guard'] as const;
 const MANUAL_RETRY_CODES = ['stt_unavailable', 'ai_unavailable', 'timeout', 'scoring_failed'] as const;
@@ -1428,10 +1435,12 @@ export async function submitProof(
   const mode: ProofMode = checkin.is_bonus ? 'bonus' : checkin.mode === 'rescue' ? 'rescue' : 'full';
   const event = eventForProofDate(proofDate);
   const issueNo = issueNoFor(proofDate);
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
-  if (!skill || !plan) {
+  // Multi-skill: prompts, plan threshold and feedback always come from the check-in's own skill.
+  const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
+  if (!skillEntry) {
     throw new AppError('proof_state_invalid', 'Finish onboarding before recording your proof.');
   }
+  const { skill, plan } = skillEntry;
   const profile = await getProfile(userId, admin);
 
   let audioMime: string | null = null;
@@ -1463,7 +1472,7 @@ export async function submitProof(
 
   const { data: todayProofsData, error: todayError } = await admin
     .from('proofs')
-    .select('id, checkin_id, status, error_code, created_at')
+    .select('id, checkin_id, status, error_code, is_bonus, created_at')
     .eq('user_id', userId)
     .eq('proof_date', proofDate)
     .order('created_at', { ascending: true });
@@ -1472,6 +1481,19 @@ export async function submitProof(
     throw AppError.internal('We could not check your proof for today. Please try again.');
   }
   const todayProofs = (todayProofsData ?? []) as TodayProofLite[];
+
+  // Fairness rail (multi-skill): one ranked proof per day across all skills. If another check-in
+  // already holds today's ranked slot, this check-in is extra practice only and cannot submit.
+  const otherRankedToday = todayProofs.find(
+    (row) =>
+      row.checkin_id !== checkin.id &&
+      row.is_bonus !== true &&
+      !(RANKED_SLOT_FREE as readonly string[]).includes(row.status),
+  );
+  if (otherRankedToday) {
+    throw new AppError('proof_state_invalid', RANKED_SLOT_TAKEN_MESSAGE);
+  }
+
   const checkinProofs = todayProofs.filter((row) => row.checkin_id === checkin.id);
   const active =
     checkinProofs.find((row) => !(ACTIVE_EXCLUDED as readonly string[]).includes(row.status)) ?? null;
@@ -1726,7 +1748,11 @@ export async function submitProof(
     await removeStorageObject(admin, audioPath);
     await refundReservation(admin, reservation, userId, proofDate);
     if (errorIsUniqueViolation(insertError)) {
-      throw new AppError('proof_state_invalid', "Today's proof is already recorded.");
+      const rankedIndex = (insertError?.message ?? '').includes('proofs_one_ranked_per_day');
+      throw new AppError(
+        'proof_state_invalid',
+        rankedIndex ? RANKED_SLOT_TAKEN_MESSAGE : "Today's proof is already recorded.",
+      );
     }
     console.error('[proofs] insert failed', { code: insertError?.code });
     throw AppError.internal('We could not save your proof right now. Please try again.');
@@ -1963,10 +1989,11 @@ export async function submitAnswer(
   if (!checkin || checkin.user_id !== userId) {
     throw AppError.internal('We could not load your proof right now. Please try again.');
   }
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
-  if (!skill || !plan) {
+  const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
+  if (!skillEntry) {
     throw AppError.internal('We could not load your skill right now. Please try again.');
   }
+  const { skill, plan } = skillEntry;
   const profile = await getProfile(userId, admin);
   const event = proof.event_type;
   const mode = modeOfProof(proof);
@@ -2235,10 +2262,11 @@ export async function retryProof(
   if (!checkin || checkin.user_id !== userId) {
     throw AppError.internal('We could not load your proof right now. Please try again.');
   }
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
-  if (!skill || !plan) {
+  const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
+  if (!skillEntry) {
     throw AppError.internal('We could not load your skill right now. Please try again.');
   }
+  const { skill, plan } = skillEntry;
   const profile = await getProfile(userId, admin);
   const mode = modeOfProof(proof);
   const event = proof.event_type;
@@ -2394,4 +2422,40 @@ export async function getAudioUrl(
     throw AppError.notFound("That recording isn't available.");
   }
   return { url: signed.signedUrl, expiresInSeconds: SIGNED_URL_TTL_SECONDS };
+}
+
+/* ------------------------------------------------------------------ */
+/* GET /api/proofs/:id/question — reload-safe Ollie ask screen          */
+/* ------------------------------------------------------------------ */
+
+export async function getProofQuestion(
+  userId: string,
+  proofId: string,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<ProofQuestionResponse> {
+  if (!isUuid(proofId)) throw AppError.notFound("We couldn't find that proof.");
+  const proof = await loadProof(admin, proofId);
+  if (!proof || proof.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (proof.status !== 'awaiting_answer') {
+    throw new AppError('proof_state_invalid', "Ollie isn't waiting on an answer for this proof.");
+  }
+  const profile = await getProfile(userId, admin);
+  const followup = asRecord(asRecord(proof.phase_a_json)?.followup);
+  const storedLang = followup?.language_code;
+  const languageCode: OllieLang = isOllieLang(storedLang) ? storedLang : profile.ollieLang;
+  const audioUrl = proof.question_audio_path
+    ? await signTtsAudio(admin, proof.question_audio_path, 300)
+    : null;
+  const text = (proof.question_text ?? '').trim();
+  const textNative = (proof.question_native ?? '').trim();
+  return {
+    proof: mapProofSummary(proof as unknown as Parameters<typeof mapProofSummary>[0]),
+    question: {
+      text,
+      textNative: textNative || text,
+      audioUrl,
+      languageCode,
+    },
+    next: { answerPath: `/api/proofs/${proof.id}/answer` },
+  };
 }

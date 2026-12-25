@@ -4,7 +4,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { HabitPlan, SeasonDayState, StreakSummary } from '@/lib/contracts';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getActiveSkillAndPlan } from '@/lib/services/profiles';
+import { getSkillsWithPlans } from '@/lib/services/profiles';
+import { unionDaysOfWeek } from '@/lib/domain/skills';
 import {
   addDays,
   cutoffAt,
@@ -182,7 +183,12 @@ export async function loadStreakSummaryForUser(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<StreakSummary> {
-  const { plan } = await getActiveSkillAndPlan(userId, admin);
+  // Multi-skill: user streak / Season Trail follows the union schedule of every active shelf skill.
+  const shelf = await getSkillsWithPlans(userId, admin);
+  const plan: HabitPlan =
+    shelf.length > 0
+      ? { ...shelf[0].plan, daysOfWeek: unionDaysOfWeek(shelf.map((entry) => entry.plan)) }
+      : DEFAULT_PLAN;
   const { data, error } = await admin
     .from('proofs')
     .select('proof_date, is_bonus, is_rescue, status, error_code, performance_score, created_at')
@@ -190,9 +196,9 @@ export async function loadStreakSummaryForUser(
     .order('created_at', { ascending: true });
   if (error) {
     console.error('[streakView] proofs read failed', { code: error.code });
-    return summarizeStreak([], plan ?? DEFAULT_PLAN, now);
+    return summarizeStreak([], plan, now);
   }
-  return summarizeStreak((data ?? []) as StreakProofLite[], plan ?? DEFAULT_PLAN, now);
+  return summarizeStreak((data ?? []) as StreakProofLite[], plan, now);
 }
 
 /** Whether the given user has a submitted proof on proofDate (feed/audio visibility helper). */

@@ -1,7 +1,6 @@
-// Server-only profile, skill ladder and habit-plan service (Day-1 backend slice).
-// Owns validation schemas shared with the API routes, DB row → contract mappers, and the
-// onboarding-complete write path. All queries go through the service-role client after the
-// route wrapper has authenticated the caller.
+// Server-only profile, skills shelf and habit-plan service.
+// Multi-skill: a learner can track several skills, each with its own ladder + habit plan.
+// The profile's `active_skill_id` remembers which shelf skill Today is focused on.
 
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -15,6 +14,8 @@ import {
   DISPLAY_NAME_MAX,
 } from '@/lib/domain/types';
 import type {
+  AddSkillRequest,
+  AddSkillResponse,
   AvatarColor,
   DeclaredLevel,
   HabitPlan,
@@ -23,7 +24,10 @@ import type {
   OnboardingCompleteRequest,
   OnboardingCompleteResponse,
   Profile,
+  SelectSkillRequest,
+  SelectSkillResponse,
   Skill,
+  SkillSummary,
   UpdatePlanRequest,
   UpdatePlanResponse,
   UpdateProfileRequest,
@@ -31,9 +35,13 @@ import type {
 } from '@/lib/contracts';
 import { PAGES } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
-import { addDays, proofDateFor } from '@/lib/scoring/calendar';
+import { composeIfThen, skillVisualFor } from '@/lib/domain/skills';
+import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { generateLadder } from '@/lib/ai/ladder';
+
+export const MAX_SKILLS_PER_USER = 5;
 
 /* ------------------------------------------------------------------ */
 /* Validation schemas (shared with routes)                              */
@@ -66,7 +74,7 @@ const ladderLevelSchema = z
   })
   .strict();
 
-const ladderSchema = z
+export const ladderSchema = z
   .object({
     levels: z
       .array(ladderLevelSchema)
@@ -86,34 +94,89 @@ const onboardingPlanSchema = z
     daysOfWeek: daysOfWeekSchema,
     minutesTarget: minuteString(MINUTES_TARGET_MIN, MINUTES_TARGET_MAX),
     preferredTime: preferredTimeSchema,
-    ifThenText: trimmed(1, 200),
+    ifThenText: z.string().trim().max(200).optional(),
     cueAfter: z.string().trim().max(80).optional().default(''),
     cuePlace: z.string().trim().max(80).optional().default(''),
   })
   .strict();
 
-function ladderCanDos(ladder: Ladder): string[] {
+export function ladderCanDos(ladder: Ladder): string[] {
   return ladder.levels.flatMap((level) => [...level.canDo]);
+}
+
+export function defaultFocusFor(ladder: Ladder, level: DeclaredLevel): string {
+  const index = level === 'new' ? 0 : level === 'some' ? 1 : 2;
+  return ladder.levels[index]?.canDo[0] ?? ladder.levels[0]?.canDo[0] ?? '';
+}
+
+const onboardingSkillSchema = z
+  .object({
+    name: trimmed(2, 60),
+    declaredLevel: declaredLevelSchema,
+    ladder: ladderSchema.optional(),
+    focusMilestone: trimmed(1, 300).optional(),
+  })
+  .strict();
+
+/** Legacy single-skill onboarding body (kept compatible with the shared contract). */
+const legacyOnboardingSkillSchema = z
+  .object({
+    name: trimmed(2, 60),
+    declaredLevel: declaredLevelSchema,
+    ladder: ladderSchema,
+    focusMilestone: trimmed(1, 300),
+  })
+  .strict();
+
+type OnboardingSkillParsed = z.infer<typeof onboardingSkillSchema>;
+
+function effectiveOnboardingSkills(value: {
+  skills?: OnboardingSkillParsed[];
+  skill?: z.infer<typeof legacyOnboardingSkillSchema>;
+}): OnboardingSkillParsed[] {
+  if (Array.isArray(value.skills) && value.skills.length > 0) return value.skills;
+  if (value.skill) return [value.skill];
+  return [];
 }
 
 export const onboardingCompleteSchema = z
   .object({
-    skill: z
-      .object({
-        name: trimmed(2, 60),
-        declaredLevel: declaredLevelSchema,
-        ladder: ladderSchema,
-        focusMilestone: trimmed(1, 300),
-      })
-      .strict()
-      .refine((skill) => ladderCanDos(skill.ladder).includes(skill.focusMilestone), {
-        message: 'Choose your focus from the ladder.',
-        path: ['focusMilestone'],
-      }),
+    skills: z.array(onboardingSkillSchema).optional(),
+    skill: legacyOnboardingSkillSchema.optional(),
     plan: onboardingPlanSchema,
     ollieLang: ollieLangSchema,
   })
-  .strict() satisfies z.ZodType<OnboardingCompleteRequest>;
+  .strict()
+  .superRefine((value, ctx) => {
+    const list = effectiveOnboardingSkills(value);
+    if (list.length === 0) {
+      ctx.addIssue({ code: 'custom', path: ['skills'], message: 'Add at least one skill.' });
+      return;
+    }
+    if (list.length > MAX_SKILLS_PER_USER) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['skills'],
+        message: `Keep up to ${MAX_SKILLS_PER_USER} skills on your shelf.`,
+      });
+    }
+    const unique = new Set(list.map((item) => item.name.trim().toLowerCase())).size;
+    if (unique !== list.length) {
+      ctx.addIssue({ code: 'custom', path: ['skills'], message: 'Each skill should appear once.' });
+    }
+  }) satisfies z.ZodType<OnboardingCompleteRequest>;
+
+export const addSkillSchema = z
+  .object({
+    name: trimmed(2, 60),
+    declaredLevel: declaredLevelSchema.optional(),
+    focusMilestone: trimmed(1, 300).optional(),
+  })
+  .strict() satisfies z.ZodType<AddSkillRequest>;
+
+export const selectSkillSchema = z
+  .object({ skillId: z.string().uuid() })
+  .strict() satisfies z.ZodType<SelectSkillRequest>;
 
 export const updateProfileSchema = z
   .object({
@@ -127,6 +190,7 @@ export const updateProfileSchema = z
 
 export const updatePlanSchema = z
   .object({
+    skillId: z.string().uuid().optional(),
     daysOfWeek: daysOfWeekSchema.optional(),
     minutesTarget: minuteString(MINUTES_TARGET_MIN, MINUTES_TARGET_MAX).optional(),
     preferredTime: preferredTimeSchema.optional(),
@@ -135,13 +199,21 @@ export const updatePlanSchema = z
     cuePlace: z.string().trim().max(80).optional(),
   })
   .strict()
-  .refine((value) => Object.values(value).some((field) => field !== undefined), {
-    message: 'Send at least one field to update.',
-  }) satisfies z.ZodType<UpdatePlanRequest>;
+  .refine(
+    (value) =>
+      value.daysOfWeek !== undefined ||
+      value.minutesTarget !== undefined ||
+      value.preferredTime !== undefined ||
+      value.ifThenText !== undefined ||
+      value.cueAfter !== undefined ||
+      value.cuePlace !== undefined,
+    { message: 'Send at least one field to update.' },
+  ) satisfies z.ZodType<UpdatePlanRequest>;
 
 export const updateSkillFocusSchema = z
   .object({
     focusMilestone: trimmed(1, 300),
+    skillId: z.string().uuid().optional(),
   })
   .strict() satisfies z.ZodType<UpdateSkillFocusRequest>;
 
@@ -154,6 +226,7 @@ export interface ProfileRow {
   display_name: string;
   ollie_lang: string;
   avatar_color: string;
+  active_skill_id?: string | null;
   onboarded_at: string | null;
   created_at: string;
 }
@@ -165,6 +238,7 @@ export interface SkillRow {
   ladder_json: unknown;
   focus_milestone: string | null;
   active: boolean;
+  created_at?: string;
 }
 
 export interface HabitPlanRow {
@@ -178,8 +252,8 @@ export interface HabitPlanRow {
   cue_place: string | null;
 }
 
-const PROFILE_COLUMNS = 'id, display_name, ollie_lang, avatar_color, onboarded_at, created_at';
-const SKILL_COLUMNS = 'id, name, declared_level, ladder_json, focus_milestone, active';
+const PROFILE_COLUMNS = 'id, display_name, ollie_lang, avatar_color, active_skill_id, onboarded_at, created_at';
+const SKILL_COLUMNS = 'id, name, declared_level, ladder_json, focus_milestone, active, created_at';
 const PLAN_COLUMNS = 'id, skill_id, days_of_week, minutes_target, preferred_time, if_then_text, cue_after, cue_place';
 
 const AVATAR_COLORS: readonly AvatarColor[] = ['marigold', 'leaf', 'indigo', 'vermilion', 'sky', 'rose'];
@@ -203,12 +277,13 @@ export function mapProfile(row: ProfileRow): Profile {
     displayName: row.display_name,
     ollieLang: isOllieLang(row.ollie_lang) ? row.ollie_lang : 'en-IN',
     avatarColor: isAvatarColor(row.avatar_color) ? row.avatar_color : 'marigold',
+    activeSkillId: row.active_skill_id ?? null,
     onboardedAt: row.onboarded_at ?? null,
     createdAt: row.created_at,
   };
 }
 
-function mapSkill(row: SkillRow): Skill {
+export function mapSkill(row: SkillRow): Skill {
   const ladder = row.ladder_json as Ladder;
   const fallbackFocus = ladder?.levels?.[0]?.canDo?.[0] ?? '';
   return {
@@ -245,61 +320,247 @@ export async function getProfile(userId: string, admin: SupabaseClient = createA
   return mapProfile(data as ProfileRow);
 }
 
-export async function getActiveSkill(
+export interface SkillWithPlan {
+  skill: Skill;
+  plan: HabitPlan;
+}
+
+/** Every active shelf skill + plan for a user (oldest first). */
+export async function getSkillsWithPlans(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
-): Promise<Skill | null> {
-  const { data, error } = await admin
+): Promise<SkillWithPlan[]> {
+  const { data: skillsData, error: skillsError } = await admin
     .from('skills')
     .select(SKILL_COLUMNS)
     .eq('user_id', userId)
     .eq('active', true)
+    .order('created_at', { ascending: true });
+  if (skillsError) dbFail('skills read', skillsError);
+  const skillRows = (skillsData ?? []) as SkillRow[];
+  if (skillRows.length === 0) return [];
+
+  const ids = skillRows.map((row) => row.id);
+  const { data: plansData, error: plansError } = await admin
+    .from('habit_plans')
+    .select(PLAN_COLUMNS)
+    .in('skill_id', ids);
+  if (plansError) dbFail('plans read', plansError);
+  const planBySkill = new Map<string, HabitPlan>();
+  for (const row of (plansData ?? []) as HabitPlanRow[]) planBySkill.set(row.skill_id, mapHabitPlan(row));
+
+  return skillRows.flatMap((row) => {
+    const plan = planBySkill.get(row.id);
+    if (!plan) return [];
+    return [{ skill: mapSkill(row), plan }];
+  });
+}
+
+/** Load one owned skill + plan by id (active or archived). Does not depend on the selected skill. */
+export async function getSkillAndPlanById(
+  userId: string,
+  skillId: string,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<SkillWithPlan | null> {
+  if (!skillId) return null;
+  const { data: skillData, error: skillError } = await admin
+    .from('skills')
+    .select(SKILL_COLUMNS)
+    .eq('id', skillId)
+    .eq('user_id', userId)
     .maybeSingle();
-  if (error) dbFail('skill read', error);
-  return data ? mapSkill(data as SkillRow) : null;
+  if (skillError) dbFail('skill read', skillError);
+  if (!skillData) return null;
+  const { data: planData, error: planError } = await admin
+    .from('habit_plans')
+    .select(PLAN_COLUMNS)
+    .eq('skill_id', skillId)
+    .maybeSingle();
+  if (planError) dbFail('plan read', planError);
+  if (!planData) return null;
+  return { skill: mapSkill(skillData as SkillRow), plan: mapHabitPlan(planData as HabitPlanRow) };
 }
 
-export interface ActiveSkillAndPlan {
-  skill: Skill | null;
-  plan: HabitPlan | null;
+function pickSelected(shelf: SkillWithPlan[], activeSkillId: string | null | undefined): SkillWithPlan | null {
+  if (shelf.length === 0) return null;
+  if (activeSkillId) {
+    const match = shelf.find((entry) => entry.skill.id === activeSkillId);
+    if (match) return match;
+  }
+  return shelf[0];
 }
 
+/**
+ * Selected skill (profile.active_skill_id if it still points at an active shelf skill, else the
+ * earliest active skill), or a specific owned + active skill when `requestedSkillId` is given.
+ */
 export async function getActiveSkillAndPlan(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
-): Promise<ActiveSkillAndPlan> {
-  const skill = await getActiveSkill(userId, admin);
-  if (!skill) return { skill: null, plan: null };
+  requestedSkillId?: string | null,
+): Promise<{ skill: Skill | null; plan: HabitPlan | null }> {
+  if (requestedSkillId) {
+    const specific = await getSkillAndPlanById(userId, requestedSkillId, admin);
+    if (!specific || !specific.skill.active) {
+      throw AppError.notFound("We couldn't find that skill on your shelf.");
+    }
+    return specific;
+  }
+  const [profile, shelf] = await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
+  const selected = pickSelected(shelf, profile.activeSkillId);
+  return selected ?? { skill: null, plan: null };
+}
 
-  const { data, error } = await admin
-    .from('habit_plans')
-    .select(PLAN_COLUMNS)
-    .eq('skill_id', skill.id)
-    .maybeSingle();
-  if (error) dbFail('plan read', error);
-  return { skill, plan: data ? mapHabitPlan(data as HabitPlanRow) : null };
+/** Back-compat convenience: the selected skill only. */
+export async function getActiveSkill(
+  userId: string,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<Skill | null> {
+  const { skill } = await getActiveSkillAndPlan(userId, admin);
+  return skill;
 }
 
 export interface OnboardingStatus {
   profile: Profile;
   skill: Skill | null;
   plan: HabitPlan | null;
+  skills: SkillWithPlan[];
   needsOnboarding: boolean;
 }
 
-/** Single source of truth for "has this user finished onboarding" (profile + active skill + plan). */
+/** Single source of truth for "has this user finished onboarding" (profile + at least one skill/plan). */
 export async function getOnboardingStatus(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<OnboardingStatus> {
-  const profile = await getProfile(userId, admin);
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
+  const [profile, shelf] = await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
+  const selected = pickSelected(shelf, profile.activeSkillId);
   return {
     profile,
-    skill,
-    plan,
-    needsOnboarding: profile.onboardedAt === null || skill === null || plan === null,
+    skill: selected?.skill ?? null,
+    plan: selected?.plan ?? null,
+    skills: shelf,
+    needsOnboarding: profile.onboardedAt === null || !selected,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Shelf summaries                                                      */
+/* ------------------------------------------------------------------ */
+
+interface SummaryCheckinRow {
+  id: string;
+  skill_id: string;
+  proof_date: string;
+  logged_minutes: number | string | null;
+  is_bonus: boolean;
+}
+
+interface SummaryProofRow {
+  id: string;
+  checkin_id: string;
+  status: string;
+  is_bonus: boolean | null;
+  performance_score: number | string | null;
+  created_at: string;
+}
+
+const SUMMARY_ACTIVE_EXCLUDED = ['void', 'rejected', 'failed', 'draft'] as const;
+
+/**
+ * Shelf cards for every active skill: selected flag, schedule today, weekly minutes vs target,
+ * total minutes/proofs, latest score, and today's check-in/proof flags.
+ * "Last 7 Proof Days" = today and the six Proof Days before it.
+ */
+export async function buildSkillSummaries(
+  userId: string,
+  admin: SupabaseClient = createAdminClient(),
+  now: Date = new Date(),
+): Promise<SkillSummary[]> {
+  const [profile, shelf] = await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
+  if (shelf.length === 0) return [];
+  const selected = pickSelected(shelf, profile.activeSkillId);
+  const selectedId = selected?.skill.id ?? null;
+  const proofDate = proofDateFor(now);
+  const weekDates = Array.from({ length: 7 }, (_, i) => addDays(proofDate, i - 6));
+  const skillIds = shelf.map((entry) => entry.skill.id);
+
+  const [checkinsResult, proofsResult] = await Promise.all([
+    admin
+      .from('checkins')
+      .select('id, skill_id, proof_date, logged_minutes, is_bonus')
+      .eq('user_id', userId)
+      .in('skill_id', skillIds),
+    admin
+      .from('proofs')
+      .select('id, checkin_id, status, is_bonus, performance_score, created_at')
+      .eq('user_id', userId),
+  ]);
+  if (checkinsResult.error || proofsResult.error) {
+    console.error('[profiles] skill summaries read failed', {
+      code: checkinsResult.error?.code ?? proofsResult.error?.code,
+    });
+    throw AppError.internal('We could not load your skills right now. Please try again.');
+  }
+  const checkins = (checkinsResult.data ?? []) as SummaryCheckinRow[];
+  const proofs = (proofsResult.data ?? []) as SummaryProofRow[];
+
+  const checkinById = new Map(checkins.map((row) => [row.id, row]));
+  const proofsBySkill = new Map<string, SummaryProofRow[]>();
+  for (const proof of proofs) {
+    const checkin = checkinById.get(proof.checkin_id);
+    if (!checkin) continue;
+    const list = proofsBySkill.get(checkin.skill_id) ?? [];
+    list.push(proof);
+    proofsBySkill.set(checkin.skill_id, list);
+  }
+
+  return shelf.map((entry) => {
+    const skill = entry.skill;
+    const plan = entry.plan;
+    const visual = skillVisualFor(skill.name);
+    const skillCheckins = checkins.filter((row) => row.skill_id === skill.id);
+    const weekMinutes = weekDates.map((date) =>
+      skillCheckins
+        .filter((row) => row.proof_date === date)
+        .reduce((sum, row) => sum + Number(row.logged_minutes ?? 0), 0),
+    );
+    const skillProofs = proofsBySkill.get(skill.id) ?? [];
+    const scoredProofs = skillProofs
+      .filter((row) => row.status === 'scored' && row.is_bonus !== true)
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+    const todayCheckin = skillCheckins.find((row) => row.proof_date === proofDate) ?? null;
+    const todayHasProof = todayCheckin
+      ? skillProofs.some(
+          (row) =>
+            row.checkin_id === todayCheckin.id &&
+            !(SUMMARY_ACTIVE_EXCLUDED as readonly string[]).includes(row.status),
+        )
+      : false;
+    const latestScore =
+      scoredProofs.length > 0 ? Number(scoredProofs[scoredProofs.length - 1].performance_score) : null;
+    const scheduledInWeek = weekDates.filter((date) => isScheduledOn(date, plan.daysOfWeek)).length;
+    return {
+      id: skill.id,
+      name: skill.name,
+      declaredLevel: skill.declaredLevel,
+      focusMilestone: skill.focusMilestone,
+      themeKey: visual.themeKey,
+      icon: visual.icon,
+      plan,
+      isSelected: skill.id === selectedId,
+      scheduledToday: isScheduledOn(proofDate, plan.daysOfWeek),
+      minutesThisWeek: weekMinutes.reduce((a, b) => a + b, 0),
+      weeklyTargetMinutes: plan.minutesTarget * scheduledInWeek,
+      daysThisWeek: weekDates.filter((date) => skillCheckins.some((row) => row.proof_date === date)).length,
+      weekMinutes,
+      totalMinutes: skillCheckins.reduce((sum, row) => sum + Number(row.logged_minutes ?? 0), 0),
+      totalProofs: scoredProofs.length,
+      lastProofScore: latestScore !== null && Number.isFinite(latestScore) ? latestScore : null,
+      todayCheckinId: todayCheckin?.id ?? null,
+      todayHasProof,
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -333,7 +594,7 @@ export async function updatePlan(
   admin: SupabaseClient = createAdminClient(),
 ): Promise<UpdatePlanResponse> {
   const data = parseInput(updatePlanSchema, input, 'Plan update');
-  const { skill, plan } = await getActiveSkillAndPlan(userId, admin);
+  const { skill, plan } = await getActiveSkillAndPlan(userId, admin, data.skillId);
   if (!skill || !plan) throw new AppError('conflict', 'Finish onboarding before editing your plan.');
 
   const patch: Record<string, unknown> = {};
@@ -366,8 +627,8 @@ export async function updateSkillFocus(
   input: UpdateSkillFocusRequest,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<Skill> {
-  const { focusMilestone } = parseInput(updateSkillFocusSchema, input, 'Focus update');
-  const { skill } = await getActiveSkillAndPlan(userId, admin);
+  const { focusMilestone, skillId } = parseInput(updateSkillFocusSchema, input, 'Focus update');
+  const { skill } = await getActiveSkillAndPlan(userId, admin, skillId);
   if (!skill) throw new AppError('conflict', 'Finish onboarding before choosing a focus.');
   if (!ladderCanDos(skill.ladder).includes(focusMilestone)) {
     throw AppError.validation('Choose a focus from your ladder.');
@@ -377,6 +638,7 @@ export async function updateSkillFocus(
     .from('skills')
     .update({ focus_milestone: focusMilestone })
     .eq('id', skill.id)
+    .eq('user_id', userId)
     .select(SKILL_COLUMNS)
     .maybeSingle();
   if (error) dbFail('focus update', error);
@@ -384,75 +646,293 @@ export async function updateSkillFocus(
   return mapSkill(row as SkillRow);
 }
 
+interface PlanInputFields {
+  daysOfWeek: boolean[];
+  minutesTarget: number;
+  preferredTime: string;
+  ifThenText: string;
+  cueAfter?: string;
+  cuePlace?: string;
+}
+
+async function upsertPlanForSkill(
+  admin: SupabaseClient,
+  userId: string,
+  skillId: string,
+  plan: PlanInputFields,
+): Promise<HabitPlan> {
+  const fields = {
+    days_of_week: plan.daysOfWeek,
+    minutes_target: plan.minutesTarget,
+    preferred_time: plan.preferredTime,
+    if_then_text: plan.ifThenText,
+    cue_after: plan.cueAfter && plan.cueAfter.trim() ? plan.cueAfter.trim() : null,
+    cue_place: plan.cuePlace && plan.cuePlace.trim() ? plan.cuePlace.trim() : null,
+  };
+  const { data: existing, error: readError } = await admin
+    .from('habit_plans')
+    .select('id')
+    .eq('skill_id', skillId)
+    .maybeSingle();
+  if (readError) dbFail('plan read', readError);
+
+  if (existing) {
+    const { data: row, error } = await admin
+      .from('habit_plans')
+      .update(fields)
+      .eq('id', (existing as { id: string }).id)
+      .select(PLAN_COLUMNS)
+      .maybeSingle();
+    if (error) dbFail('plan update', error);
+    if (!row) throw AppError.internal('We could not save your practice plan. Please try again.');
+    return mapHabitPlan(row as HabitPlanRow);
+  }
+  const { data: row, error } = await admin
+    .from('habit_plans')
+    .insert({ skill_id: skillId, user_id: userId, ...fields })
+    .select(PLAN_COLUMNS)
+    .maybeSingle();
+  if (error) dbFail('plan insert', error);
+  if (!row) throw AppError.internal('We could not save your practice plan. Please try again.');
+  return mapHabitPlan(row as HabitPlanRow);
+}
+
+function uniqueSkillName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
+interface PreparedSkill {
+  name: string;
+  declaredLevel: DeclaredLevel;
+  ladder: Ladder;
+  focus: string;
+}
+
+function focusForSkill(ladder: Ladder, declaredLevel: DeclaredLevel, requested?: string): string {
+  if (requested && ladderCanDos(ladder).includes(requested)) return requested;
+  return defaultFocusFor(ladder, declaredLevel);
+}
+
+/**
+ * Save onboarding for 1–5 skills sharing one habit plan + Ollie language.
+ * Ladders supplied by the client are used as-is (validated); missing ones come from Ollie
+ * (105B with template fallback, never throws). Re-submitting a name updates that active skill.
+ * Not a DB transaction: newly inserted skills are deleted again if a later write fails.
+ */
 export async function completeOnboarding(
   userId: string,
   input: OnboardingCompleteRequest,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<OnboardingCompleteResponse> {
   const data = parseInput(onboardingCompleteSchema, input, 'Onboarding details');
-
-  const existing = await getActiveSkill(userId, admin);
-  const skillFields = {
-    name: data.skill.name,
-    declared_level: data.skill.declaredLevel,
-    ladder_json: data.skill.ladder,
-    focus_milestone: data.skill.focusMilestone,
-  };
-
-  let skillId: string;
-  if (existing) {
-    const { data: row, error } = await admin
-      .from('skills')
-      .update(skillFields)
-      .eq('id', existing.id)
-      .select('id')
-      .maybeSingle();
-    if (error) dbFail('skill update', error);
-    if (!row) throw AppError.internal('We could not save your skill. Please try again.');
-    skillId = (row as { id: string }).id;
-  } else {
-    const { data: row, error } = await admin
-      .from('skills')
-      .insert({ user_id: userId, ...skillFields })
-      .select('id')
-      .single();
-    if (error) dbFail('skill insert', error);
-    if (!row) throw AppError.internal('We could not save your skill. Please try again.');
-    skillId = (row as { id: string }).id;
+  const requestedSkills = effectiveOnboardingSkills(data);
+  if (requestedSkills.length === 0) throw AppError.validation('Add at least one skill.');
+  if (requestedSkills.length > MAX_SKILLS_PER_USER) {
+    throw AppError.validation(`Keep up to ${MAX_SKILLS_PER_USER} skills on your shelf.`);
   }
 
-  const planFields = {
-    days_of_week: data.plan.daysOfWeek,
-    minutes_target: data.plan.minutesTarget,
-    preferred_time: data.plan.preferredTime,
-    if_then_text: data.plan.ifThenText,
-    cue_after: data.plan.cueAfter === '' ? null : data.plan.cueAfter,
-    cue_place: data.plan.cuePlace === '' ? null : data.plan.cuePlace,
-  };
+  const existingShelf = await getSkillsWithPlans(userId, admin);
+  const existingByName = new Map(existingShelf.map((entry) => [entry.skill.name.trim().toLowerCase(), entry]));
+  const cuePlace = data.plan.cuePlace ?? '';
+  const cueAfter = data.plan.cueAfter ?? '';
+  const suppliedIfThen = data.plan.ifThenText?.trim();
 
-  const { data: existingPlan, error: planReadError } = await admin
-    .from('habit_plans')
-    .select('id')
-    .eq('skill_id', skillId)
-    .maybeSingle();
-  if (planReadError) dbFail('plan read', planReadError);
+  // Ladders: use supplied ones (e.g. client preview/fallback) or ask Ollie (105B → template).
+  const prepared: PreparedSkill[] = await Promise.all(
+    requestedSkills.map(async (item) => {
+      const name = uniqueSkillName(item.name);
+      const ladder =
+        item.ladder ??
+        (await generateLadder({
+          skill: name,
+          declaredLevel: item.declaredLevel,
+          minutes: data.plan.minutesTarget,
+          language: data.ollieLang,
+          admin,
+          userId,
+          route: 'POST /api/onboarding/complete',
+        }));
+      return {
+        name,
+        declaredLevel: item.declaredLevel,
+        ladder,
+        focus: focusForSkill(ladder, item.declaredLevel, item.focusMilestone),
+      };
+    }),
+  );
 
-  if (existingPlan) {
-    const { error } = await admin
-      .from('habit_plans')
-      .update(planFields)
-      .eq('id', (existingPlan as { id: string }).id);
-    if (error) dbFail('plan update', error);
-  } else {
-    const { error } = await admin.from('habit_plans').insert({ skill_id: skillId, user_id: userId, ...planFields });
-    if (error) dbFail('plan insert', error);
+  let firstSkillId: string | null = null;
+  const saved: Array<{ id: string; name: string }> = [];
+  const newlyInserted: string[] = [];
+
+  try {
+    for (const item of prepared) {
+      const existing = existingByName.get(item.name.toLowerCase());
+      const fields = {
+        name: item.name,
+        declared_level: item.declaredLevel,
+        ladder_json: item.ladder,
+        focus_milestone: item.focus,
+      };
+      let skillId: string;
+      if (existing) {
+        const { data: row, error } = await admin
+          .from('skills')
+          .update(fields)
+          .eq('id', existing.skill.id)
+          .eq('user_id', userId)
+          .select('id')
+          .maybeSingle();
+        if (error) dbFail('skill update', error);
+        if (!row) throw AppError.internal('We could not save your skill. Please try again.');
+        skillId = (row as { id: string }).id;
+      } else {
+        const { data: row, error } = await admin
+          .from('skills')
+          .insert({ user_id: userId, ...fields, active: true })
+          .select('id')
+          .single();
+        if (error) dbFail('skill insert', error);
+        if (!row) throw AppError.internal('We could not save your skill. Please try again.');
+        skillId = (row as { id: string }).id;
+        newlyInserted.push(skillId);
+      }
+
+      const ifThenText = suppliedIfThen && suppliedIfThen.length > 0
+        ? suppliedIfThen
+        : composeIfThen(cuePlace, cueAfter, data.plan.minutesTarget, item.name);
+      await upsertPlanForSkill(admin, userId, skillId, {
+        daysOfWeek: data.plan.daysOfWeek,
+        minutesTarget: data.plan.minutesTarget,
+        preferredTime: data.plan.preferredTime,
+        ifThenText,
+        cueAfter,
+        cuePlace,
+      });
+
+      if (!firstSkillId) firstSkillId = skillId;
+      saved.push({ id: skillId, name: item.name });
+    }
+
+    const { error: profileError } = await admin
+      .from('profiles')
+      .update({
+        ollie_lang: data.ollieLang,
+        onboarded_at: new Date().toISOString(),
+        active_skill_id: firstSkillId,
+      })
+      .eq('id', userId);
+    if (profileError) dbFail('profile onboarding update', profileError);
+  } catch (error) {
+    if (newlyInserted.length > 0) {
+      const { error: cleanupError } = await admin
+        .from('skills')
+        .delete()
+        .in('id', newlyInserted)
+        .eq('user_id', userId);
+      if (cleanupError) {
+        console.error('[profiles] onboarding cleanup failed', { code: cleanupError.code });
+      }
+    }
+    if (error instanceof AppError) throw error;
+    console.error('[profiles] onboarding failed', {
+      name: error instanceof Error ? error.name : 'unknown',
+    });
+    throw AppError.internal('We could not save your onboarding right now. Please try again.');
   }
 
-  const { error: profileError } = await admin
-    .from('profiles')
-    .update({ ollie_lang: data.ollieLang, onboarded_at: new Date().toISOString() })
-    .eq('id', userId);
-  if (profileError) dbFail('profile onboarding update', profileError);
+  return { ok: true, nextPath: PAGES.today, skills: saved };
+}
 
-  return { ok: true, nextPath: PAGES.today };
+/**
+ * Add one more skill to the shelf. Copies the selected skill's habit plan (same days/minutes/time/cues,
+ * if-then recomposed for the new skill), builds a ladder via Ollie, and leaves active_skill_id alone.
+ */
+export async function addSkill(
+  userId: string,
+  input: AddSkillRequest,
+  admin: SupabaseClient = createAdminClient(),
+  now: Date = new Date(),
+): Promise<AddSkillResponse> {
+  const data = parseInput(addSkillSchema, input, 'Skill');
+  const name = uniqueSkillName(data.name);
+  if (name.length < 2) throw AppError.validation('Skill name must be at least 2 characters.');
+
+  const [profile, shelf] = await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
+  if (profile.onboardedAt === null || shelf.length === 0) {
+    throw new AppError('conflict', 'Finish onboarding before adding another skill.');
+  }
+  if (shelf.length >= MAX_SKILLS_PER_USER) {
+    throw new AppError(
+      'conflict',
+      `Your shelf fits up to ${MAX_SKILLS_PER_USER} skills. Remove one before adding another.`,
+    );
+  }
+  if (shelf.some((entry) => entry.skill.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new AppError('conflict', 'You already track that skill.');
+  }
+
+  const selected = pickSelected(shelf, profile.activeSkillId);
+  const basePlan = selected?.plan ?? shelf[0].plan;
+  const level: DeclaredLevel = data.declaredLevel ?? 'some';
+  const ladder = await generateLadder({
+    skill: name,
+    declaredLevel: level,
+    minutes: basePlan.minutesTarget,
+    language: profile.ollieLang,
+    admin,
+    userId,
+    route: 'POST /api/skills',
+  });
+  const focus = focusForSkill(ladder, level, data.focusMilestone);
+
+  const { data: inserted, error: insertError } = await admin
+    .from('skills')
+    .insert({
+      user_id: userId,
+      name,
+      declared_level: level,
+      ladder_json: ladder,
+      focus_milestone: focus,
+      active: true,
+    })
+    .select(SKILL_COLUMNS)
+    .single();
+  if (insertError || !inserted) dbFail('skill insert', insertError);
+  const skill = mapSkill(inserted as SkillRow);
+
+  let plan: HabitPlan;
+  try {
+    plan = await upsertPlanForSkill(admin, userId, skill.id, {
+      daysOfWeek: [...basePlan.daysOfWeek],
+      minutesTarget: basePlan.minutesTarget,
+      preferredTime: basePlan.preferredTime,
+      ifThenText: composeIfThen(basePlan.cuePlace, basePlan.cueAfter, basePlan.minutesTarget, name),
+      cueAfter: basePlan.cueAfter,
+      cuePlace: basePlan.cuePlace,
+    });
+  } catch (error) {
+    const { error: cleanupError } = await admin.from('skills').delete().eq('id', skill.id).eq('user_id', userId);
+    if (cleanupError) console.error('[profiles] addSkill cleanup failed', { code: cleanupError.code });
+    throw error;
+  }
+
+  const skills = await buildSkillSummaries(userId, admin, now);
+  return { skill, plan, skills };
+}
+
+/** Point Today at one active skill on the shelf. */
+export async function selectSkill(
+  userId: string,
+  input: SelectSkillRequest,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<SelectSkillResponse> {
+  const { skillId } = parseInput(selectSkillSchema, input, 'Skill selection');
+  const entry = await getSkillAndPlanById(userId, skillId, admin);
+  if (!entry || !entry.skill.active) {
+    throw AppError.notFound("We couldn't find that skill on your shelf.");
+  }
+  const { error } = await admin.from('profiles').update({ active_skill_id: skillId }).eq('id', userId);
+  if (error) dbFail('skill select', error);
+  return { ok: true, skillId };
 }

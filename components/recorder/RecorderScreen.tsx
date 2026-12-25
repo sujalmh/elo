@@ -555,7 +555,12 @@ export function RecorderScreen({
     }
     await deleteDraft(storageKey);
     if (data.outcome === 'awaiting_answer') {
-      router.push(data.next?.answerPath || PAGES.ollie(data.proof.id));
+      const answerPath = data.next?.answerPath;
+      const target =
+        typeof answerPath === 'string' && answerPath.startsWith('/app/')
+          ? answerPath
+          : PAGES.ollie(data.proof.id);
+      router.push(target);
     } else {
       router.push(PAGES.receipt(data.receipt.proof.id));
     }

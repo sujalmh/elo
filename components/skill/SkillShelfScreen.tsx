@@ -304,7 +304,11 @@ export function SkillShelfScreen({
   };
 
   const startEditFocus = () => {
-    setFocusDraft(overview?.skill.focusMilestone ?? selectedSummary?.focusMilestone ?? '');
+    const current = overview?.skill.focusMilestone ?? selectedSummary?.focusMilestone ?? '';
+    const canDos = (overview?.skill?.ladder?.levels ?? [])
+      .flatMap((level) => level.canDo ?? [])
+      .filter((item) => typeof item === 'string' && item.trim().length > 0);
+    setFocusDraft(canDos.includes(current) ? current : (canDos[0] ?? current));
     setFocusError(null);
     setFocusMsg(null);
     setEditingFocus(true);
@@ -314,7 +318,7 @@ export function SkillShelfScreen({
     if (savingFocus) return;
     const next = focusDraft.trim();
     if (!next) {
-      setFocusError('Write a focus you want to work toward.');
+      setFocusError('Pick a focus from your ladder.');
       return;
     }
     const targetId = selectedId;
@@ -718,19 +722,41 @@ export function SkillShelfScreen({
                   noValidate
                 >
                   <label htmlFor={focusInputId} className={styles.srOnly}>
-                    This week&apos;s focus
+                    Choose this week&apos;s focus from your ladder
                   </label>
-                  <input
-                    id={focusInputId}
-                    className={styles.focusInput}
-                    type="text"
-                    value={focusDraft}
-                    onChange={(event) => setFocusDraft(event.target.value)}
-                    maxLength={MAX_FOCUS}
-                    disabled={savingFocus}
-                    data-testid="skill-focus-input"
-                    autoFocus
-                  />
+                  {ladderLevels.some((level) => (level.canDo ?? []).length > 0) ? (
+                    <select
+                      id={focusInputId}
+                      className={styles.focusInput}
+                      value={focusDraft}
+                      onChange={(event) => setFocusDraft(event.target.value)}
+                      disabled={savingFocus}
+                      data-testid="skill-focus-input"
+                      autoFocus
+                    >
+                      {ladderLevels.map((level) => (
+                        <optgroup key={level.n} label={`Level ${level.n}: ${level.title}`}>
+                          {(level.canDo ?? []).map((item, index) => (
+                            <option key={`${level.n}-${index}`} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id={focusInputId}
+                      className={styles.focusInput}
+                      type="text"
+                      value={focusDraft}
+                      onChange={(event) => setFocusDraft(event.target.value)}
+                      maxLength={MAX_FOCUS}
+                      disabled={savingFocus}
+                      data-testid="skill-focus-input"
+                      autoFocus
+                    />
+                  )}
                   <div className={styles.focusActions}>
                     <Button
                       type="submit"

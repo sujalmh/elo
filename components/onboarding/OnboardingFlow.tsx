@@ -8,9 +8,9 @@ import {
   type CrewSummary,
   type OnboardingCompleteRequest,
   type OnboardingCompleteResponse,
-  type OnboardingPlanInput,
   type OnboardingProposal,
   type Profile,
+  type UpdatePlanRequest,
 } from '@/lib/contracts';
 import { isOllieLang } from '@/lib/domain/types';
 import { Owl } from '@/components/brand/Owl';
@@ -38,6 +38,16 @@ import {
 } from '@/components/ollie/onboardingFallback';
 import { CrewGate } from './CrewGate';
 import { ShelfCard } from './ShelfCard';
+import {
+  buildIfThenText,
+  cleanSkillPlan,
+  formatScheduleSummary,
+  planInputFrom,
+  planKey,
+  plansEqual,
+  skillSlug,
+  type SkillPlan,
+} from './schedule';
 import styles from './OnboardingFlow.module.css';
 
 export interface OnboardingFlowProps {
@@ -51,31 +61,12 @@ export interface OnboardingFlowProps {
 }
 
 const DRAFT_KEY = 'elo-onboarding-chat-draft';
+const PLANS_KEY = 'elo-onboarding-skill-plans';
 
 const GREETING =
   "What do you want to get better at? Name one skill or a few — we'll build your shelf.";
 
-const DAY_SHORT: ReadonlyArray<{ index: number; short: string }> = [
-  { index: 1, short: 'Mon' },
-  { index: 2, short: 'Tue' },
-  { index: 3, short: 'Wed' },
-  { index: 4, short: 'Thu' },
-  { index: 5, short: 'Fri' },
-  { index: 6, short: 'Sat' },
-  { index: 0, short: 'Sun' },
-];
-
-function planSummary(plan: OnboardingProposal['plan']): string {
-  const days = DAY_SHORT.filter((day) => plan.daysOfWeek[day.index] === true).map((day) => day.short);
-  const dayText = days.length === 7 ? 'every day' : days.length === 0 ? 'no days yet' : days.join(', ');
-  const h = Math.floor(plan.minutesTarget);
-  const [hh, mm] = plan.preferredTime.split(':');
-  const hour = Number(hh);
-  const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  const ampm = hour < 12 ? 'am' : 'pm';
-  const timeText = `${h12}:${mm} ${ampm}`;
-  return `${h} min on ${dayText}, around ${timeText}.`;
-}
+type OnboardingSkillPayload = NonNullable<OnboardingCompleteRequest['skills']>[number];
 
 function readApiErrorMessage(body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
@@ -108,10 +99,22 @@ export function OnboardingFlow({
   const [submitting, setSubmitting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [completedPreview, setCompletedPreview] = useState(false);
+  /** Per-skill schedule overrides keyed by `planKey(skill.name)`; missing = default schedule. */
+  const [skillPlans, setSkillPlans] = useState<Record<string, SkillPlan>>({});
 
   const hydratedRef = useRef(false);
   const submittingRef = useRef(false);
   const completedRef = useRef(false);
+
+  const planFor = useCallback(
+    (name: string): SkillPlan => cleanSkillPlan(skillPlans[planKey(name)]),
+    [skillPlans],
+  );
+
+  const handleSkillPlanChange = useCallback((name: string, next: SkillPlan) => {
+    setSkillPlans((prev) => ({ ...prev, [planKey(name)]: cleanSkillPlan(next) }));
+    setStartError(null);
+  }, []);
 
   const handleFallback = useCallback((input: OllieFallbackInput): OllieFallbackResult => {
     const result = extractProposalLocally(input.proposal, input.text);
@@ -149,6 +152,19 @@ export function OnboardingFlow({
           setProposal({ ...defaultProposal(), ...draft.proposal, plan: sanitizePlan(draft.proposal.plan) });
         }
       }
+      const rawPlans = window.localStorage.getItem(PLANS_KEY);
+      if (rawPlans) {
+        const parsed = JSON.parse(rawPlans) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const restored: Record<string, SkillPlan> = {};
+          for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof key !== 'string' || key.trim() === '') continue;
+            if (!value || typeof value !== 'object') continue;
+            restored[planKey(key)] = cleanSkillPlan(value as Partial<SkillPlan>);
+          }
+          setSkillPlans(restored);
+        }
+      }
     } catch {
       // Storage unavailable — start fresh.
     }
@@ -158,7 +174,32 @@ export function OnboardingFlow({
     setHydrated(true);
   }, [resetThread]);
 
-  /* ---------- Persist draft (messages + proposal) ---------- */
+  /* ---------- Drop schedules for skills no longer on the shelf ---------- */
+  useEffect(() => {
+    if (!hydrated) return;
+    setSkillPlans((prev) => {
+      const names = new Set(proposal.skills.slice(0, MAX_SKILLS).map((skill) => planKey(skill.name)));
+      const entries = Object.entries(prev);
+      const kept = entries.filter(([key]) => names.has(key));
+      if (kept.length === entries.length) return prev;
+      return Object.fromEntries(kept);
+    });
+  }, [hydrated, proposal.skills]);
+
+  /* ---------- Persist draft (messages + proposal + per-skill schedules) ---------- */
+  useEffect(() => {
+    if (!hydrated || completedRef.current || completedPreview) return;
+    try {
+      if (Object.keys(skillPlans).length === 0) {
+        window.localStorage.removeItem(PLANS_KEY);
+      } else {
+        window.localStorage.setItem(PLANS_KEY, JSON.stringify(skillPlans));
+      }
+    } catch {
+      // Storage full/private mode — schedules still live in memory.
+    }
+  }, [hydrated, completedPreview, skillPlans]);
+
   useEffect(() => {
     if (!hydrated || completedRef.current || completedPreview) return;
     if (thread.messages.length === 0 && proposal.skills.length === 0) return;
@@ -177,14 +218,14 @@ export function OnboardingFlow({
     if (submittingRef.current || completedRef.current) return;
 
     const seen = new Set<string>();
-    const skillsPayload: NonNullable<OnboardingCompleteRequest['skills']> = [];
+    const skillsPayload: OnboardingSkillPayload[] = [];
     for (const skill of proposal.skills) {
       const name = skill.name.trim().slice(0, 60);
       if (name.length < 2) continue;
       const key = name.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      const entry: { name: string; declaredLevel: OnboardingProposal['skills'][number]['declaredLevel']; focusMilestone?: string } = {
+      const entry: OnboardingSkillPayload = {
         name,
         declaredLevel: skill.declaredLevel,
       };
@@ -201,16 +242,11 @@ export function OnboardingFlow({
       return;
     }
 
-    const cleanPlan = sanitizePlan(proposal.plan);
-    const plan: OnboardingPlanInput = {
-      daysOfWeek: cleanPlan.daysOfWeek.map(Boolean),
-      minutesTarget: cleanPlan.minutesTarget,
-      preferredTime: cleanPlan.preferredTime,
-    };
-    const cueAfter = cleanPlan.cueAfter?.trim();
-    if (cueAfter) plan.cueAfter = cueAfter.slice(0, 80);
-    const cuePlace = cleanPlan.cuePlace?.trim();
-    if (cuePlace) plan.cuePlace = cuePlace.slice(0, 80);
+    // Per-skill schedules: top-level plan = first skill's schedule; any later skill
+    // whose schedule differs gets its own PATCH /api/plan after completion.
+    const skillSchedules = skillsPayload.map((skill) => cleanSkillPlan(skillPlans[planKey(skill.name)]));
+    const firstSchedule = skillSchedules[0];
+    const plan = planInputFrom(firstSchedule);
 
     const ollieLang = isOllieLang(initialProfile.ollieLang) ? initialProfile.ollieLang : 'en-IN';
 
@@ -246,9 +282,94 @@ export function OnboardingFlow({
         data && typeof data.nextPath === 'string' && data.nextPath.startsWith('/')
           ? data.nextPath
           : PAGES.today;
+
+      // Skills whose own schedule differs from the first skill's shared plan.
+      const overrides: Array<{ skill: OnboardingSkillPayload; plan: SkillPlan }> = [];
+      for (let index = 1; index < skillsPayload.length; index += 1) {
+        if (!plansEqual(skillSchedules[index], firstSchedule)) {
+          overrides.push({ skill: skillsPayload[index], plan: skillSchedules[index] });
+        }
+      }
+
+      if (overrides.length > 0) {
+        // Persisted skill ids: prefer the complete response, else read bootstrap once.
+        const idByKey = new Map<string, string>();
+        const collect = (list: unknown) => {
+          if (!Array.isArray(list)) return;
+          for (const entry of list) {
+            if (!entry || typeof entry !== 'object') continue;
+            const id = (entry as { id?: unknown }).id;
+            const name = (entry as { name?: unknown }).name;
+            if (typeof id === 'string' && id && typeof name === 'string' && name) {
+              const key = planKey(name);
+              if (!idByKey.has(key)) idByKey.set(key, id);
+            }
+          }
+        };
+        collect(data?.skills);
+        if (overrides.some(({ skill }) => !idByKey.has(planKey(skill.name)))) {
+          try {
+            const bootRes = await fetch(API.bootstrap, { credentials: 'same-origin', cache: 'no-store' });
+            if (bootRes.ok) {
+              const bootBody = (await bootRes.json().catch(() => null)) as { skills?: unknown } | null;
+              collect(bootBody?.skills);
+            }
+          } catch {
+            // Missing ids are reported below (Retry re-runs the flow).
+          }
+        }
+
+        for (const { skill, plan: schedule } of overrides) {
+          const skillId = idByKey.get(planKey(skill.name));
+          if (!skillId) {
+            submittingRef.current = false;
+            setSubmitting(false);
+            setStartError(
+              `Your shelf is saved, but we couldn't find ${skill.name} to save its own schedule. Tap Retry.`,
+            );
+            return;
+          }
+          const clean = cleanSkillPlan(schedule);
+          const patch: UpdatePlanRequest = {
+            skillId,
+            daysOfWeek: clean.daysOfWeek.map(Boolean),
+            minutesTarget: clean.minutesTarget,
+            preferredTime: clean.preferredTime,
+            ifThenText: buildIfThenText(skill.name, clean),
+          };
+          const cueAfter = clean.cueAfter?.trim();
+          if (cueAfter) patch.cueAfter = cueAfter.slice(0, 80);
+          const cuePlace = clean.cuePlace?.trim();
+          if (cuePlace) patch.cuePlace = cuePlace.slice(0, 80);
+
+          const patchRes = await fetch(API.plan, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch),
+          });
+          let patchBody: unknown = null;
+          try {
+            patchBody = await patchRes.json();
+          } catch {
+            patchBody = null;
+          }
+          if (!patchRes.ok) {
+            const serverMessage = readApiErrorMessage(patchBody);
+            submittingRef.current = false;
+            setSubmitting(false);
+            setStartError(
+              `${skill.name}'s schedule didn't save${serverMessage ? `: ${serverMessage}` : ''}. Your shelf is saved — tap Retry to finish.`,
+            );
+            return;
+          }
+        }
+      }
+
       completedRef.current = true;
       try {
         window.localStorage.removeItem(DRAFT_KEY);
+        window.localStorage.removeItem(PLANS_KEY);
       } catch {
         // Ignore storage errors on the way out.
       }
@@ -259,7 +380,7 @@ export function OnboardingFlow({
       setSubmitting(false);
       setStartError("Couldn't reach Elo. Check your connection and try again.");
     }
-  }, [audio, initialProfile.ollieLang, preview, proposal, router]);
+  }, [audio, initialProfile.ollieLang, preview, proposal, router, skillPlans]);
 
   /* ================================================================ */
   /* Crew gate                                                         */
@@ -301,8 +422,8 @@ export function OnboardingFlow({
           <div className={styles.heroText}>
             <h1 className={styles.title}>Build your shelf</h1>
             <p className={styles.lede}>
-              Tell Ollie what you want to get better at. Name one skill or a few, then set your practice
-              rhythm.
+              Tell Ollie what you want to get better at. Name one skill or a few, then set each
+              skill&apos;s own practice rhythm.
             </p>
           </div>
         </div>
@@ -314,23 +435,29 @@ export function OnboardingFlow({
             </div>
             <h2 className={styles.doneTitle}>Shelf saved (preview)</h2>
             <p className={styles.doneBody}>
-              This is a preview, so nothing was saved to your account. Your shelf would be ready with{' '}
-              {planSummary(sanitizePlan(proposal.plan))}
+              This is a preview, so nothing was saved to your account. Your shelf would be ready with
+              its own schedule for each skill:
             </p>
-            <ul className={styles.doneList}>
-              {proposal.skills.map((skill, index) => {
+            <ul className={styles.doneList} aria-label="Skills and their schedules">
+              {proposal.skills.slice(0, MAX_SKILLS).map((skill, index) => {
                 const look = fallbackSkillLook(skill.name);
                 const visual = skillTheme(look.themeKey);
+                const slug = skillSlug(skill.name);
                 return (
-                  <li key={`${skill.name}-${index}`} className={styles.doneSkill}>
-                    <span
-                      className={styles.doneSkillGlyph}
-                      style={{ background: visual.soft }}
-                      aria-hidden="true"
-                    >
-                      <SkillGlyph icon={look.icon} />
+                  <li key={`${skill.name}-${index}`} className={styles.doneSkillRow}>
+                    <span className={styles.doneSkill}>
+                      <span
+                        className={styles.doneSkillGlyph}
+                        style={{ background: visual.soft }}
+                        aria-hidden="true"
+                      >
+                        <SkillGlyph icon={look.icon} />
+                      </span>
+                      {skill.name}
                     </span>
-                    {skill.name}
+                    <span className={styles.doneMeta} data-testid={`onboarding-done-schedule-${slug}`}>
+                      {formatScheduleSummary(planFor(skill.name))}
+                    </span>
                   </li>
                 );
               })}
@@ -383,6 +510,8 @@ export function OnboardingFlow({
 
             <ShelfCard
               proposal={proposal}
+              planFor={planFor}
+              onSkillPlanChange={handleSkillPlanChange}
               onChange={(next) => {
                 setStartError(null);
                 setProposal(next);

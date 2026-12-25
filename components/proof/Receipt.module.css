@@ -695,13 +695,53 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
+  width: 100%;
   font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-weight: 600;
   font-size: 14.5px;
   line-height: 1.4;
   color: var(--cream);
   text-align: center;
+}
+
+.trackerStats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+}
+
+.notebook {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  max-width: min(100%, 36ch);
+  padding: 10px 16px 11px;
+  background: rgba(20, 29, 86, 0.55);
+  border: 2px solid rgba(251, 241, 222, 0.28);
+  border-radius: 14px;
+}
+
+.notebookLabel {
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: var(--marigold-light, #ffc64b);
+}
+
+.notebookTitle {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.38;
+  color: var(--cream);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .footerLinks {

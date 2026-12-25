@@ -27,6 +27,8 @@ export interface ReceiptScreenProps {
   profileName: string;
   /** Fallback when the receipt payload does not carry the check-in skill name yet. */
   skillName?: string | null;
+  /** Dev fixture preview: ShareCardModal builds the card locally instead of calling the API. */
+  preview?: boolean;
 }
 
 const PROCESSING_STATUSES: readonly ProofStatus[] = [
@@ -336,7 +338,12 @@ function CardFooter({
  * - needs_witness → "Needs a Crewmate" dashed Proof 5 with no score/share
  * - rejected / void / failed → truthful "This proof didn't score."
  */
-export function ReceiptScreen({ receipt, profileName, skillName: skillNameProp }: ReceiptScreenProps) {
+export function ReceiptScreen({
+  receipt,
+  profileName,
+  skillName: skillNameProp,
+  preview = false,
+}: ReceiptScreenProps) {
   const proof = receipt.proof;
   const feedback = receipt.feedback;
   const isScored = proof.status === 'scored';
@@ -389,6 +396,13 @@ export function ReceiptScreen({ receipt, profileName, skillName: skillNameProp }
     typeof receipt.checkinNote === 'string' && receipt.checkinNote.trim().length > 0
       ? receipt.checkinNote.trim()
       : null;
+  const notebookTitle = receipt.tracker.notebook?.title?.trim() || null;
+  /* Notebook titles are stored in ≤60 chars; flag the cut with an ellipsis instead of stopping mid-phrase. */
+  const notebookDisplay =
+    notebookTitle && notebookTitle.length >= 56 && !/[.!?…]$/.test(notebookTitle)
+      ? `${notebookTitle}…`
+      : notebookTitle;
+  const sessionCount = receipt.tracker.streak.current;
   const showShare = isScored && !isBonus;
 
   /* ---------------- Still marking ---------------- */
@@ -684,12 +698,19 @@ export function ReceiptScreen({ receipt, profileName, skillName: skillNameProp }
           ) : null}
 
           <div className={styles.tracker}>
-            <span>{receipt.tracker.streak.current} sessions</span>
-            <span>
-              Day {receipt.tracker.seasonDay} of {receipt.tracker.seasonTotal}
+            <span className={styles.trackerStats}>
+              <span>
+                {sessionCount} {sessionCount === 1 ? 'session' : 'sessions'}
+              </span>
+              <span>
+                Day {receipt.tracker.seasonDay} of {receipt.tracker.seasonTotal}
+              </span>
             </span>
-            {receipt.tracker.notebook ? (
-              <span>Ollie's Notebook: {receipt.tracker.notebook.title}</span>
+            {notebookDisplay ? (
+              <span className={styles.notebook}>
+                <span className={styles.notebookLabel}>Ollie&apos;s Notebook</span>
+                <span className={styles.notebookTitle}>{notebookDisplay}</span>
+              </span>
             ) : null}
           </div>
 
@@ -708,6 +729,7 @@ export function ReceiptScreen({ receipt, profileName, skillName: skillNameProp }
           receipt={receipt}
           profileName={profileName}
           skillName={safeSkill ?? ''}
+          preview={preview}
         />
       ) : null}
     </main>

@@ -64,6 +64,7 @@ export default async function ReceiptPage({ params, searchParams }: ReceiptPageP
           receipt={entry.receipt}
           profileName={entry.profileName}
           skillName={entry.skillName}
+          preview
         />
       );
     }

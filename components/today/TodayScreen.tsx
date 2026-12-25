@@ -771,9 +771,10 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                   const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
                   const when = formatProofDate(session.proofDate);
                   const eventLabel = EVENT_LABEL[session.event] || 'Practice';
-                  const meta = session.note?.trim()
-                    ? `${when}, ${session.minutes} min, ${eventLabel}`
-                    : `${when}, ${session.minutes} min`;
+                  const metaParts = session.note?.trim()
+                    ? [when, `${session.minutes} min`, eventLabel]
+                    : [when, `${session.minutes} min`];
+                  const meta = metaParts.join(', ');
                   const statusLabel = recentStatusText(session);
                   const canLink = Boolean(session.proofId) && session.status !== 'practice';
                   const rowBody = (
@@ -788,7 +789,14 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                       </span>
                       <span className={styles.sessionBody}>
                         <span className={styles.sessionTitle}>{title}</span>
-                        <span className={styles.sessionMeta}>{meta}</span>
+                        <span className={styles.sessionMeta}>
+                          {metaParts.map((part, partIndex) => (
+                            <span key={partIndex} className={styles.sessionMetaPart}>
+                              {part}
+                              {partIndex < metaParts.length - 1 ? ',' : ''}
+                            </span>
+                          ))}
+                        </span>
                       </span>
                       <span className={styles.sessionStatus}>{statusLabel}</span>
                     </>

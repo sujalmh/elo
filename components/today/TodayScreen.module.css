@@ -963,12 +963,18 @@ a.sessionRow:active {
 }
 
 .sessionMeta {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
   font-size: 12.5px;
   line-height: 1.35;
   color: rgba(27, 26, 47, 0.76);
+}
+
+.sessionMetaPart {
+  white-space: nowrap;
 }
 
 .sessionStatus {

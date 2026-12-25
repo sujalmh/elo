@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API } from '@/lib/contracts';
 import { useClipRecorder } from './useClipRecorder';
+import { extensionForAudioMime } from '@/components/recorder/audioMime';
 
 export type VoiceCaptureStatus = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
@@ -86,7 +87,7 @@ export function useVoiceCapture({
       let ok = false;
       try {
         const form = new FormData();
-        form.append('audio', clip.blob, 'ollie.webm');
+        form.append('audio', clip.blob, `ollie${extensionForAudioMime(clip.mime)}`);
         form.append('languageCode', languageRef.current || 'en-IN');
         const res = await fetch(API.voice.transcribe, {
           method: 'POST',

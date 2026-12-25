@@ -41,7 +41,7 @@
   z-index: 1;
   width: 100%;
   max-width: 480px;
-  padding: 0 20px 44px;
+  padding: 0 20px calc(132px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -876,11 +876,12 @@
   height: 100%;
   max-width: none;
   max-height: none;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(64px + env(safe-area-inset-bottom, 0px));
   border: 0;
   background: transparent;
   color: var(--ink);
   overflow-y: auto;
+  scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
   z-index: 50;
 }
 

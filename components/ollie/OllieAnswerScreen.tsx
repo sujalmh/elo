@@ -15,6 +15,7 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { MuteToggle } from './OllieThread';
 import { formatClock, useClipRecorder } from './useClipRecorder';
+import { extensionForAudioMime } from '@/components/recorder/audioMime';
 import { useOllieAudio } from './useOllieAudio';
 import styles from './OllieAnswerScreen.module.css';
 
@@ -116,6 +117,26 @@ export function OllieAnswerScreen({
   const submittingRef = useRef(false);
   const autoplayedRef = useRef(false);
   const mountedRef = useRef(true);
+  const reviewRef = useRef<HTMLDivElement | null>(null);
+  const typedRef = useRef<HTMLDivElement | null>(null);
+  const reviewVisible = recorder.status === 'ready' && recorder.clip !== null;
+
+  /* iOS Safari toolbar can cover bottom actions: bring review/typed actions above it. */
+  useEffect(() => {
+    if (!reviewVisible) return undefined;
+    const handle = window.setTimeout(() => {
+      reviewRef.current?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }, 90);
+    return () => window.clearTimeout(handle);
+  }, [reviewVisible]);
+
+  useEffect(() => {
+    if (!typedOpen) return undefined;
+    const handle = window.setTimeout(() => {
+      typedRef.current?.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }, 90);
+    return () => window.clearTimeout(handle);
+  }, [typedOpen]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -230,7 +251,7 @@ export function OllieAnswerScreen({
         let res: Response;
         if (kind === 'voice' && recorder.clip) {
           const form = new FormData();
-          form.append('audio', recorder.clip.blob, 'answer.webm');
+          form.append('audio', recorder.clip.blob, `answer${extensionForAudioMime(recorder.clip.mime)}`);
           res = await fetch(API.proofs.answer(proofId), {
             method: 'POST',
             credentials: 'same-origin',
@@ -402,7 +423,7 @@ export function OllieAnswerScreen({
   const questionPlaying = Boolean(question.audioUrl && audio.playingUrl === question.audioUrl);
   const recording = recorder.status === 'recording';
   const requesting = recorder.status === 'requesting';
-  const review = recorder.status === 'ready' && recorder.clip !== null;
+  const review = reviewVisible;
   const clipPlaying = Boolean(recorder.clip && audio.playingUrl === recorder.clip.url);
   const busy = submitting || recording || requesting;
 
@@ -511,7 +532,7 @@ export function OllieAnswerScreen({
 
           {/* ---------------- Voice: review ---------------- */}
           {review && recorder.clip ? (
-            <div className={styles.reviewCard}>
+            <div className={styles.reviewCard} ref={reviewRef}>
               <h3 className={styles.reviewTitle}>Listen back before you send</h3>
               <p className={styles.reviewMeta}>
                 Your answer, {formatClock(clipDurationMs)}
@@ -593,7 +614,7 @@ export function OllieAnswerScreen({
           </div>
 
           {typedOpen ? (
-            <div className={styles.typedSection} id="ollie-typed-panel">
+            <div className={styles.typedSection} id="ollie-typed-panel" ref={typedRef}>
               <label htmlFor="ollie-typed" className={styles.typedLabel}>
                 Your answer in words
               </label>

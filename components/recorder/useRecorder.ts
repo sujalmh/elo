@@ -1,43 +1,26 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  extensionForAudioMime,
+  pickRecorderAudioMime,
+  recorderMimeCandidates,
+} from './audioMime';
 
 /** Twenty cream waveform bars, matching the sketch-board Recorder. */
 export const WAVE_BAR_COUNT = 20;
 
-/** Preferred MediaRecorder MIME types, best first across Chrome/Safari/Firefox. */
-export const MIME_CANDIDATES = [
-  'audio/webm;codecs=opus',
-  'audio/webm',
-  'audio/mp4',
-  'audio/ogg;codecs=opus',
-] as const;
+/** Preferred MediaRecorder MIME types for this browser (Safari prefers MP4/AAC first). */
+export const MIME_CANDIDATES = recorderMimeCandidates();
 
-/**
- * Pick the first supported MediaRecorder MIME type. Returns `''` to let the
- * browser choose its default when `isTypeSupported` is missing, or `null`
- * when MediaRecorder itself is unavailable.
- */
+/** Pick the first supported MediaRecorder MIME type (shared Safari-aware helper). */
 export function pickRecorderMime(): string | null {
-  if (typeof MediaRecorder === 'undefined') return null;
-  if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
-  for (const candidate of MIME_CANDIDATES) {
-    try {
-      if (MediaRecorder.isTypeSupported(candidate)) return candidate;
-    } catch {
-      /* keep trying the remaining candidates */
-    }
-  }
-  return '';
+  return pickRecorderAudioMime();
 }
 
 /** Upload file extension from the recorded MIME type. */
 export function extensionFromMime(mime: string): string {
-  const lower = (mime || '').toLowerCase();
-  if (lower.includes('mp4') || lower.includes('m4a') || lower.includes('aac')) return '.m4a';
-  if (lower.includes('ogg')) return '.ogg';
-  if (lower.includes('wav')) return '.wav';
-  return '.webm';
+  return extensionForAudioMime(mime);
 }
 
 export type RecorderStatus =

@@ -17,7 +17,7 @@
   width: 100%;
   max-width: 600px;
   margin: 0 auto;
-  padding: 18px clamp(16px, 5vw, 24px) calc(48px + env(safe-area-inset-bottom, 0px));
+  padding: 18px clamp(16px, 5vw, 24px) calc(132px + env(safe-area-inset-bottom, 0px));
 }
 
 .topbar {

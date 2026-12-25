@@ -372,6 +372,7 @@ export function RecorderScreen({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const idempotencyRef = useRef<string | null>(null);
+  const takeBoxRef = useRef<HTMLDivElement | null>(null);
 
   const storageKey = draftKey(checkinId);
   const isRescue = mode === 'rescue';
@@ -655,6 +656,20 @@ export function RecorderScreen({
     );
   }
 
+  /* iOS Safari toolbar can cover bottom actions: bring the take review + Send button into view. */
+  useEffect(() => {
+    if (status !== 'take' || !take) return undefined;
+    const handle = window.setTimeout(() => {
+      const node = takeBoxRef.current;
+      if (!node) return;
+      const reduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    }, 140);
+    return () => window.clearTimeout(handle);
+  }, [status, take]);
+
   /* ---- Derived view state ---- */
   const eventLabel = EVENT_LABEL[event];
   const cues = CUES[event];
@@ -859,10 +874,11 @@ export function RecorderScreen({
                       </Button>
                     </div>
                   ) : take && status === 'take' ? (
-                    <div className={styles.takeBox}>
+                    <div className={styles.takeBox} ref={takeBoxRef}>
                       <audio
                         className={styles.audioPlayer}
                         controls
+                        playsInline
                         src={take.url}
                         preload="metadata"
                         aria-label="Your recorded take"

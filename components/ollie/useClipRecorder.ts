@@ -1,20 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'] as const;
+import { pickRecorderAudioMime } from '@/components/recorder/audioMime';
 
 function pickMime(): string {
-  if (typeof MediaRecorder === 'undefined') return '';
-  if (typeof MediaRecorder.isTypeSupported !== 'function') return '';
-  for (const candidate of MIME_CANDIDATES) {
-    try {
-      if (MediaRecorder.isTypeSupported(candidate)) return candidate;
-    } catch {
-      // try the next candidate
-    }
-  }
-  return '';
+  return pickRecorderAudioMime() ?? '';
 }
 
 export type ClipStatus = 'idle' | 'requesting' | 'recording' | 'ready';
@@ -70,6 +60,7 @@ export function useClipRecorder(options: UseClipRecorderOptions = {}): ClipRecor
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const chosenMimeRef = useRef<string>('');
   const tickRef = useRef<number | null>(null);
   const autoStopRef = useRef<number | null>(null);
   const startAtRef = useRef(0);
@@ -216,9 +207,10 @@ export function useClipRecorder(options: UseClipRecorderOptions = {}): ClipRecor
       streamRef.current = stream;
       chunksRef.current = [];
       let recorder: MediaRecorder;
+      let requestedMime = '';
       try {
-        const mime = pickMime();
-        recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        requestedMime = pickMime();
+        recorder = requestedMime ? new MediaRecorder(stream, { mimeType: requestedMime }) : new MediaRecorder(stream);
       } catch {
         try {
           recorder = new MediaRecorder(stream);
@@ -230,6 +222,7 @@ export function useClipRecorder(options: UseClipRecorderOptions = {}): ClipRecor
         }
       }
       recorderRef.current = recorder;
+      chosenMimeRef.current = recorder.mimeType || requestedMime || '';
 
       recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data && event.data.size > 0) chunksRef.current.push(event.data);
@@ -249,7 +242,7 @@ export function useClipRecorder(options: UseClipRecorderOptions = {}): ClipRecor
         const chunks = chunksRef.current;
         chunksRef.current = [];
         if (cancelRef.current || !mountedRef.current) return;
-        const mime = recorder.mimeType || 'audio/webm';
+        const mime = recorder.mimeType || chosenMimeRef.current || 'audio/webm';
         const blob = new Blob(chunks, { type: mime });
         const url = URL.createObjectURL(blob);
         clipUrlRef.current = url;

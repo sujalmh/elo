@@ -3,10 +3,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Seal } from '@/components/ui/Seal';
-import { EVENT_LABEL, MAX_CUSTOM_QUOTE_CHARS, type ProofGrid, type ReceiptResponse } from '@/lib/contracts';
+import {
+  API,
+  EVENT_LABEL,
+  MAX_CUSTOM_QUOTE_CHARS,
+  type ApiErrorBody,
+  type ProofGrid,
+  type ReceiptResponse,
+  type ShareCardRequest,
+  type ShareCardResponse,
+} from '@/lib/contracts';
 import { buildShareCardText } from '@/lib/domain/shareCard';
 import { ProofFive } from './ProofFive';
 import styles from './Receipt.module.css';
+import statusStyles from './ShareCardModal.module.css';
 
 export interface ShareCardModalProps {
   open: boolean;
@@ -14,6 +24,8 @@ export interface ShareCardModalProps {
   receipt: ReceiptResponse;
   profileName: string;
   skillName: string;
+  /** Dev fixture preview: skip the API and build a local preview card instead. */
+  preview?: boolean;
 }
 
 const EMPTY_GRID: ProofGrid = {
@@ -23,6 +35,13 @@ const EMPTY_GRID: ProofGrid = {
   struggle: 0,
   growth: 0,
 };
+
+const FALLBACK_SAVE_ERROR = "Couldn't make your card just now. Try again.";
+const PREVIEW_CARD_ID = 'fxRiyaDay2Card01';
+const CUSTOM_DEBOUNCE_MS = 500;
+const TOGGLE_DEBOUNCE_MS = 120;
+
+type SaveState = 'idle' | 'saving' | 'ready' | 'error';
 
 export function padIssue(issueNo: number): string {
   return String(Math.max(0, Math.round(issueNo))).padStart(2, '0');
@@ -92,11 +111,27 @@ function copyWithFallback(value: string): Promise<boolean> {
   })();
 }
 
+/** Pull the server's human-readable message out of an error envelope, if any. */
+function readSaveErrorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const error = (body as Partial<ApiErrorBody>).error;
+  if (!error || typeof error !== 'object') return null;
+  const message = (error as { message?: unknown }).message;
+  if (typeof message !== 'string') return null;
+  const trimmed = message.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /**
  * Share Proof Card sheet (native <dialog>): live mini Proof Card preview, the
- * exact canonical share text from `buildShareCardText`, quote picker, custom
- * line (max 80 chars), skill toggle, copy text / copy link.
- * Self-contained for Day 0: never calls the real share-card API.
+ * exact canonical share text, quote picker, custom line (max 80 chars), skill
+ * toggle, copy text / copy link.
+ *
+ * Real mode saves the card through `POST /api/proofs/:id/share-card` whenever
+ * the modal is open and the quote / custom / skill selection changes (debounced,
+ * stale responses ignored). Copy actions stay disabled until a real card URL
+ * exists, and errors show inline with a retry action. `preview` skips the API
+ * for dev fixture receipts.
  */
 export function ShareCardModal({
   open,
@@ -104,15 +139,19 @@ export function ShareCardModal({
   receipt,
   profileName,
   skillName,
+  preview = false,
 }: ShareCardModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const requestSeqRef = useRef(0);
+  const immediateSaveRef = useRef(false);
 
   const proof = receipt.proof;
   const candidates = receipt.share.candidates;
   const proofScore = proof.proofScore ?? 0;
   const grid = proof.grid ?? EMPTY_GRID;
   const uncertain = proof.uncertain ?? null;
+  const existingCard = receipt.share.card;
 
   const initial = useMemo(() => {
     if (candidates.length > 0) {
@@ -130,11 +169,22 @@ export function ShareCardModal({
   const [customText, setCustomText] = useState(initial.custom);
   const [skillVisible, setSkillVisible] = useState(true);
   const [copied, setCopied] = useState<'text' | 'link' | null>(null);
-  const [url, setUrl] = useState<string>(receipt.share.card?.url ?? '');
+  const [cardUrl, setCardUrl] = useState<string>(existingCard?.url ?? '');
+  const [cardText, setCardText] = useState<string>(existingCard?.text ?? '');
+  const [saving, setSaving] = useState<SaveState>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
+  const existingUrl = existingCard?.url ?? '';
+  const existingText = existingCard?.text ?? '';
+
+  /* If the receipt already carries a card, seed URL/text so copy works right away. */
   useEffect(() => {
-    setUrl(receipt.share.card?.url ?? `${window.location.origin}/share/preview`);
-  }, [receipt.share.card?.url]);
+    if (existingUrl) {
+      setCardUrl(existingUrl);
+      setCardText(existingText);
+    }
+  }, [existingUrl, existingText]);
 
   /* Open/close the native dialog as `open` changes. */
   useEffect(() => {
@@ -156,6 +206,7 @@ export function ShareCardModal({
 
   useEffect(
     () => () => {
+      requestSeqRef.current += 1;
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
     },
     [],
@@ -163,11 +214,107 @@ export function ShareCardModal({
 
   const quote =
     selectedIndex !== null ? (candidates[selectedIndex] ?? '') : customText.trim();
+  const customMode = selectedIndex === null;
+  const quoteValid = customMode
+    ? quote.length > 0 && quote.length <= MAX_CUSTOM_QUOTE_CHARS
+    : quote.length > 0;
   const skillAvailable = skillName.trim().length > 0 && !proof.isBaseline;
-  const shownSkill = skillVisible && skillAvailable ? skillName : null;
-  const beat = receipt.share.card?.preview.beat ?? null;
+  const effectiveSkillVisible = skillVisible && skillAvailable;
+  const shownSkill = effectiveSkillVisible ? skillName : null;
+  const beat = existingCard?.preview.beat ?? null;
 
-  const shareText = buildShareCardText({
+  /* Save the card (real mode) whenever the modal is open and the selection changes. */
+  useEffect(() => {
+    if (!open) {
+      requestSeqRef.current += 1;
+      return undefined;
+    }
+    if (preview) {
+      requestSeqRef.current += 1;
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const previewId = existingCard?.cardId ?? PREVIEW_CARD_ID;
+      setCardUrl(`${origin}/share/${previewId}`);
+      setCardText('');
+      setSaving('ready');
+      setError(null);
+      return undefined;
+    }
+    if (!quoteValid) {
+      requestSeqRef.current += 1;
+      setSaving('idle');
+      setError(null);
+      return undefined;
+    }
+
+    const seq = ++requestSeqRef.current;
+    setSaving('saving');
+    setError(null);
+    const delay = immediateSaveRef.current
+      ? 0
+      : customMode
+        ? CUSTOM_DEBOUNCE_MS
+        : TOGGLE_DEBOUNCE_MS;
+    immediateSaveRef.current = false;
+
+    const payload: ShareCardRequest = {
+      quote,
+      custom: customMode,
+      skillVisible: effectiveSkillVisible,
+    };
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await fetch(API.proofs.shareCard(proof.id), {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          let body: unknown = null;
+          try {
+            body = await res.json();
+          } catch {
+            body = null;
+          }
+          if (seq !== requestSeqRef.current) return;
+          if (!res.ok) {
+            setSaving('error');
+            setError(readSaveErrorMessage(body) ?? FALLBACK_SAVE_ERROR);
+            return;
+          }
+          const data = body as ShareCardResponse | null;
+          if (!data || typeof data.url !== 'string' || data.url.length === 0) {
+            setSaving('error');
+            setError(FALLBACK_SAVE_ERROR);
+            return;
+          }
+          setCardUrl(data.url);
+          setCardText(typeof data.text === 'string' ? data.text : '');
+          setSaving('ready');
+          setError(null);
+        } catch {
+          if (seq !== requestSeqRef.current) return;
+          setSaving('error');
+          setError(FALLBACK_SAVE_ERROR);
+        }
+      })();
+    }, delay);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    open,
+    preview,
+    proof.id,
+    quote,
+    quoteValid,
+    customMode,
+    effectiveSkillVisible,
+    retryNonce,
+    existingCard?.cardId,
+  ]);
+
+  const localShareText = buildShareCardText({
     issueNo: proof.issueNo,
     event: proof.event,
     proofScore,
@@ -180,8 +327,19 @@ export function ShareCardModal({
     uncertain,
     quote,
     beat,
-    url,
+    url: cardUrl,
   });
+  const shareText = saving === 'ready' && cardText ? cardText : localShareText;
+
+  const hasCardUrl = cardUrl.length > 0;
+  const copyBlocked = saving === 'error' || !hasCardUrl;
+  const canCopyText = quoteValid && !copyBlocked;
+  const canCopyLink = !copyBlocked;
+
+  const needsQuote = customMode && quote.length === 0;
+  let statusText = '';
+  if (!preview && needsQuote) statusText = 'Write a line for your card to save it.';
+  else if (saving === 'saving') statusText = 'Saving your card…';
 
   const markCopied = (kind: 'text' | 'link') => {
     setCopied(kind);
@@ -205,15 +363,22 @@ export function ShareCardModal({
   };
 
   const handleCopyText = async () => {
-    if (quote.trim().length === 0) return;
-    const ok = await copyWithFallback(shareText);
+    if (!canCopyText) return;
+    const text = saving === 'ready' && cardText ? cardText : localShareText;
+    if (!text) return;
+    const ok = await copyWithFallback(text);
     if (ok) markCopied('text');
   };
 
   const handleCopyLink = async () => {
-    if (!url) return;
-    const ok = await copyWithFallback(url);
+    if (!canCopyLink) return;
+    const ok = await copyWithFallback(cardUrl);
     if (ok) markCopied('link');
+  };
+
+  const handleRetry = () => {
+    immediateSaveRef.current = true;
+    setRetryNonce((value) => value + 1);
   };
 
   return (
@@ -340,7 +505,7 @@ export function ShareCardModal({
           <label className={styles.skillToggle}>
             <input
               type="checkbox"
-              checked={skillVisible && skillAvailable}
+              checked={effectiveSkillVisible}
               disabled={!skillAvailable}
               onChange={(event) => {
                 setSkillVisible(event.target.checked);
@@ -363,7 +528,8 @@ export function ShareCardModal({
             size="lg"
             full
             onClick={() => void handleCopyText()}
-            disabled={quote.trim().length === 0}
+            disabled={!canCopyText}
+            data-testid="share-copy-text"
           >
             {copied === 'text' ? 'Copied' : 'Copy text'}
           </Button>
@@ -372,7 +538,8 @@ export function ShareCardModal({
               variant="underline"
               className={styles.modalLink}
               onClick={() => void handleCopyLink()}
-              disabled={!url}
+              disabled={!canCopyLink}
+              data-testid="share-copy-link"
             >
               {copied === 'link' ? 'Copied' : 'Copy link'}
             </Button>
@@ -387,6 +554,31 @@ export function ShareCardModal({
                 ? 'Link copied.'
                 : ''}
           </span>
+        </div>
+
+        {/* Save status + inline error with retry */}
+        <div className={statusStyles.statusArea}>
+          <p
+            className={statusStyles.statusLine}
+            data-testid="share-save-status"
+            role="status"
+            aria-live="polite"
+          >
+            {statusText}
+          </p>
+          {saving === 'error' && !preview ? (
+            <div className={statusStyles.errorRow} role="alert" data-testid="share-error">
+              <span className={statusStyles.errorText}>{error ?? FALLBACK_SAVE_ERROR}</span>
+              <Button
+                variant="underline"
+                size="md"
+                className={statusStyles.retryButton}
+                onClick={handleRetry}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
     </dialog>

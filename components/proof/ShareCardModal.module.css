@@ -1,0 +1,49 @@
+/* Share-card save status + inline error (added alongside Receipt.module.css). */
+
+.statusArea {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+.statusLine {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #464259;
+  text-align: center;
+}
+
+.statusLine:empty {
+  display: none;
+}
+
+.errorRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px 6px;
+  background: rgba(199, 54, 28, 0.1);
+  border: 2px solid var(--vermilion-deep);
+  border-radius: 10px;
+  text-align: center;
+}
+
+.errorText {
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.retryButton {
+  color: var(--ink);
+  font-size: 15px;
+  min-height: 44px;
+}

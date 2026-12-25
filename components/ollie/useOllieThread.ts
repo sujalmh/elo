@@ -60,8 +60,15 @@ export interface OllieThreadApi {
   resetThread: (initial?: { messages?: ThreadMessage[]; suggestions?: string[] }) => void;
 }
 
+const MAX_API_MESSAGES = 20;
+const MAX_API_CONTENT = 1200;
+
+/** Collapse to what POST /api/ollie/chat accepts: last 20 non-empty turns, ≤1200 chars each. */
 function toApiMessages(messages: ThreadMessage[]): OllieChatMessage[] {
-  return messages.map(({ role, content }) => ({ role, content }));
+  return messages
+    .map(({ role, content }) => ({ role, content: content.trim().slice(0, MAX_API_CONTENT) }))
+    .filter((message) => message.content.length > 0)
+    .slice(-MAX_API_MESSAGES);
 }
 
 function isChatResponsePayload(value: unknown): value is OllieChatResponse {

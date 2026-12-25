@@ -247,6 +247,7 @@ export const fixtureReceiptRiyaDay2: ReceiptResponse = {
     },
     beforeAfterNote: null,
   },
+  quote: 'Clean F chord today. My pinky still drags on the C change.',
   tracker: {
     streak: {
       current: 2,
@@ -306,6 +307,7 @@ export const fixtureReceiptRescue: ReceiptResponse = {
     },
     beforeAfterNote: null,
   },
+  quote: 'I played C to G while counting like a drum',
   tracker: {
     streak: {
       current: 4,
@@ -355,6 +357,7 @@ export const fixtureReceiptNeedsCrewmate: ReceiptResponse = {
     scoredAt: null,
   },
   feedback: null,
+  quote: null,
   tracker: {
     streak: {
       current: 5,

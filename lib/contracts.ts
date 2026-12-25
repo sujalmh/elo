@@ -792,6 +792,8 @@ export interface ReceiptResponse {
   proof: ProofSummary;
   /** null when needs_witness or rejected (no score feedback). */
   feedback: ReceiptFeedback | null;
+  /** Server-picked best verified quote for the Marked Card (null when none). */
+  quote: string | null;
   tracker: ReceiptTracker;
   share: {
     /** 2–3 validated verbatim quote candidates. Empty for typed-only proofs. */

@@ -1,0 +1,238 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--cream);
+  border-bottom: 2.5px solid var(--ink);
+}
+
+.topbarInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 12px clamp(18px, 4vw, 36px);
+}
+
+.brandGroup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.brandLink > span {
+  font-size: 28px;
+}
+
+.brandLink:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.topbarNote {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--indigo);
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(34px, 6vw, 64px) clamp(18px, 4vw, 36px) clamp(48px, 7vw, 80px);
+}
+
+.title {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  font-size: clamp(40px, 7vw, 64px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.titleStar {
+  width: 26px;
+  height: 26px;
+  margin-top: 6px;
+  transform: rotate(10deg);
+}
+
+.lede {
+  max-width: 54ch;
+  margin-top: 16px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: clamp(16.5px, 1.6vw, 18px);
+  line-height: 1.58;
+  color: var(--ink);
+}
+
+.section {
+  margin-top: clamp(30px, 4.4vw, 42px);
+  padding-top: clamp(22px, 3vw, 28px);
+  border-top: 2px dashed rgba(27, 26, 47, 0.3);
+}
+
+.h2 {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: clamp(23px, 2.6vw, 28px);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  position: relative;
+  padding-left: 24px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.58;
+  color: var(--ink);
+}
+
+.list li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0.58em;
+  width: 9px;
+  height: 9px;
+  background: var(--marigold);
+  border: 1.8px solid var(--ink);
+  border-radius: 50%;
+}
+
+.list strong {
+  font-weight: 700;
+}
+
+.backLine {
+  margin-top: clamp(34px, 5vw, 46px);
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 2px;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--indigo);
+  text-decoration: underline;
+  text-decoration-color: var(--marigold);
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 5px;
+  border-radius: 4px;
+}
+
+.textLink:hover {
+  text-decoration-color: var(--marigold-light);
+  text-decoration-thickness: 3.5px;
+}
+
+.textLink:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.footer {
+  background: var(--indigo-deep);
+  color: var(--cream);
+  border-top: 3px solid var(--ink);
+  padding: 20px clamp(18px, 4vw, 44px);
+}
+
+.footerInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.footerBrand {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  color: var(--cream);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.footerLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 2px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 14.5px;
+  color: var(--cream);
+  text-decoration: underline;
+  text-decoration-color: var(--marigold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  border-radius: 4px;
+}
+
+.footerLink:hover {
+  text-decoration-color: var(--marigold-light);
+  text-decoration-thickness: 3px;
+}
+
+.footerLink:focus-visible {
+  outline: 3px solid var(--marigold-light);
+  outline-offset: 4px;
+}
+
+@media (max-width: 560px) {
+  .topbarNote {
+    display: none;
+  }
+}

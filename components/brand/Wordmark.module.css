@@ -1,0 +1,31 @@
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  font-size: 28px;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.cream {
+  color: var(--cream);
+}
+
+.ink {
+  color: var(--ink);
+}
+
+.dot {
+  display: inline-block;
+  width: 0.24em;
+  height: 0.24em;
+  margin-left: 0.05em;
+  border-radius: 50%;
+  background: var(--marigold);
+  border: 0.07em solid var(--ink);
+  transform: translateY(-0.03em);
+  flex-shrink: 0;
+}

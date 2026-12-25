@@ -1,0 +1,697 @@
+/* Recorder — vermilion-deep studio field, cream paper cues, painted mic ring. */
+
+.recorderPage {
+  position: relative;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--vermilion-deep);
+  color: var(--cream);
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  display: flex;
+  justify-content: center;
+  overflow-x: clip;
+  isolation: isolate;
+}
+
+.recorderPage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23c)'/%3E%3C/svg%3E");
+}
+
+.scatter {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.column {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  padding: 0 20px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Top bar ---- */
+
+.topBar {
+  padding-top: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+
+.topBar > :first-child {
+  justify-self: start;
+}
+
+.eventRibbon {
+  justify-self: center;
+  max-width: 100%;
+}
+
+.eventRibbon > span:last-child {
+  font-size: 20px;
+  padding: 6px 24px 7px 14px;
+  min-height: 38px;
+  letter-spacing: -0.025em;
+}
+
+.owlPeek {
+  grid-column: 3;
+  justify-self: end;
+  width: 66px;
+  height: 48px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* ---- Boot / loading ---- */
+
+.bootBox {
+  padding-top: 26vh;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.bootText {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: 22px;
+  color: var(--cream);
+}
+
+/* ---- Microphone ring stage ---- */
+
+.micStage {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 10px auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ringSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(5px 6px 0 var(--ink));
+}
+
+.micArt {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(3px 5px 0 #141d56);
+}
+
+.arcLeft {
+  position: absolute;
+  left: -12px;
+  top: 68px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.arcRight {
+  position: absolute;
+  right: -12px;
+  top: 68px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---- Timer ---- */
+
+.timer {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+}
+
+.timerNow {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  font-size: 56px;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  color: var(--cream);
+  font-variant-numeric: tabular-nums;
+}
+
+.timerTotal {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1;
+  color: rgba(251, 241, 222, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Cue lines ---- */
+
+.cues {
+  margin: 18px 0 0;
+  background: var(--cream);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 5px 0 var(--ink);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+  color: #534f66;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.cueMark {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.cueDone {
+  color: var(--ink);
+  opacity: 0.72;
+}
+
+.cueDone .cueMark {
+  background: var(--leaf);
+}
+
+.cueActive {
+  background: var(--marigold-light);
+  color: var(--ink);
+  font-weight: 700;
+  border-color: var(--ink);
+  opacity: 1;
+}
+
+.cueActive .cueMark {
+  background: var(--vermilion-deep);
+}
+
+/* ---- Waveform ---- */
+
+.wave {
+  margin: 20px 4px 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.waveBar {
+  flex: 1 1 0;
+  min-width: 2px;
+  min-height: 4px;
+  background: rgba(251, 241, 222, 0.78);
+  border: 1.4px solid var(--ink);
+  border-radius: 3px;
+  transition: height 70ms linear;
+}
+
+.waveBarHot {
+  background: var(--marigold-light);
+}
+
+.waveActive .waveBar {
+  transition: height 90ms linear;
+}
+
+/* ---- Controls ---- */
+
+.controls {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  color: var(--cream);
+}
+
+.controlBox {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.micButton {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--marigold);
+  border: 3px solid var(--ink);
+  box-shadow: 4px 6px 0 var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.micButton:hover:not(:disabled) {
+  background: var(--marigold-light);
+}
+
+.micButton:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 2px 3px 0 var(--ink);
+}
+
+.micButton:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.stopButton {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 4px solid var(--cream);
+  box-shadow:
+    0 0 0 2.5px var(--ink),
+    4px 6px 0 var(--indigo-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease,
+    opacity 140ms ease,
+    box-shadow 120ms ease;
+}
+
+.stopButton:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.stopButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.stopSquare {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--cream);
+}
+
+.micButton:focus-visible,
+.stopButton:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 7px var(--cream),
+    4px 5px 0 var(--ink);
+}
+
+.controlLabel {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.2;
+  color: var(--cream);
+  text-align: center;
+}
+
+.keepGoing {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--cream);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.linkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 22px;
+  color: var(--cream);
+}
+
+.linkOnField {
+  color: var(--cream);
+}
+
+/* ---- Take / recovery / permission cards ---- */
+
+.takeBox {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  color: var(--cream);
+}
+
+.audioPlayer {
+  display: block;
+  width: 100%;
+  height: 46px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink);
+  color-scheme: light;
+  accent-color: var(--marigold);
+}
+
+.previewNote {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--cream);
+  text-align: center;
+}
+
+.errorStrip {
+  margin: 0;
+  width: 100%;
+  background: var(--marigold-light);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 3px 0 var(--ink);
+  padding: 8px 12px;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.panelCard,
+.recoveryCard {
+  width: 100%;
+  background: var(--cream);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 5px 0 var(--ink);
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  text-align: center;
+}
+
+.panelCard {
+  margin-top: 18px;
+}
+
+.panelTitle,
+.recoveryTitle {
+  margin: 0;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: 21px;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.panelText,
+.recoveryText {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.42;
+  color: #464259;
+}
+
+.panelActions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.panelLink {
+  color: var(--ink);
+}
+
+/* ---- Typed fallback ---- */
+
+.typedSection {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--cream);
+}
+
+.typedLabel {
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 800;
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--cream);
+}
+
+.typedArea {
+  width: 100%;
+  min-height: 224px;
+  resize: vertical;
+  padding: 10px 14px;
+  background-color: var(--cream);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 27px,
+    rgba(27, 26, 47, 0.16) 27px,
+    rgba(27, 26, 47, 0.16) 28px
+  );
+  background-attachment: local;
+  background-position: 0 8px;
+  color: var(--ink);
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 28px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 4px 5px 0 var(--ink);
+  caret-color: var(--vermilion-deep);
+}
+
+.typedArea:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 6px var(--cream),
+    4px 5px 0 var(--ink);
+}
+
+.typedMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 2px;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--cream);
+}
+
+.typedHelp {
+  margin: 0;
+}
+
+.typedCount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.typedActions {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  text-align: center;
+}
+
+/* ---- Motion / accessibility ---- */
+
+@media (max-width: 360px) {
+  .column {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .timerNow {
+    font-size: 50px;
+  }
+
+  .cues {
+    margin-top: 14px;
+  }
+}
+
+@media (max-height: 700px) {
+  .topBar {
+    padding-top: 8px;
+    min-height: 42px;
+  }
+
+  .micStage {
+    width: 176px;
+    height: 176px;
+    margin-top: 2px;
+  }
+
+  .micArt {
+    width: 78px;
+    height: 102px;
+  }
+
+  .arcLeft,
+  .arcRight {
+    top: 44px;
+  }
+
+  .timer {
+    margin-top: 6px;
+  }
+
+  .timerNow {
+    font-size: 40px;
+  }
+
+  .timerTotal {
+    font-size: 18px;
+  }
+
+  .cues {
+    margin-top: 8px;
+    padding: 7px 9px;
+    gap: 3px;
+    border-radius: 16px;
+  }
+
+  .cue {
+    padding: 3px 8px;
+    font-size: 14px;
+  }
+
+  .wave {
+    margin: 9px 4px 0;
+    height: 34px;
+  }
+
+  .controls {
+    margin-top: 10px;
+    gap: 8px;
+  }
+
+  .controlBox {
+    gap: 8px;
+  }
+
+  .micButton {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cue,
+  .waveBar,
+  .waveActive .waveBar,
+  .micButton,
+  .stopButton {
+    transition: none;
+  }
+
+  .micButton:active:not(:disabled),
+  .stopButton:active:not(:disabled) {
+    transform: none;
+  }
+}

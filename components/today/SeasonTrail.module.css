@@ -1,0 +1,181 @@
+.trail {
+  position: relative;
+  margin: 18px 20px 0;
+}
+
+.wrap {
+  position: relative;
+}
+
+.line {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 50%;
+  width: calc(100% - 28px);
+  height: 22px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 48px;
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.node {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.dayNum {
+  display: block;
+  transform: translateY(-0.5px);
+}
+
+/* Done + bonus — leaf / marigold token with a cream or ink check. */
+.done,
+.bonus {
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--indigo-deep, #141d56);
+}
+
+.done {
+  background: var(--leaf, #1e7a52);
+  color: var(--cream, #fbf1de);
+}
+
+.bonus {
+  background: var(--marigold, #f6a723);
+  color: var(--ink, #1b1a2f);
+}
+
+/* U-turn repair — leaf check with a small cream arrow badge. */
+.uturn {
+  background: var(--leaf, #1e7a52);
+  color: var(--cream, #fbf1de);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--indigo-deep, #141d56);
+}
+
+.uturnBadge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+}
+
+/* Today — larger marigold flame token with a tiny vermilion flag. */
+.today {
+  width: 46px;
+  height: 46px;
+  background: var(--marigold, #f6a723);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+  transform: translateY(-1px);
+}
+
+.flag {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  pointer-events: none;
+}
+
+/* Rest — cream dashed circle with a small moon. */
+.rest {
+  background: var(--indigo, #1e2a78);
+  color: var(--cream, #fbf1de);
+  border: 2.5px dashed var(--cream, #fbf1de);
+}
+
+/* Upcoming — dashed cream circle with the day number. */
+.upcoming {
+  background: var(--indigo, #1e2a78);
+  color: var(--cream, #fbf1de);
+  border: 2.5px dashed var(--cream, #fbf1de);
+  font-size: 12.5px;
+  opacity: 0.92;
+}
+
+/* Missed / paused — neutral cream outline, never a shame colour. */
+.neutral {
+  background: var(--indigo, #1e2a78);
+  color: var(--cream, #fbf1de);
+  border: 2.5px solid var(--cream, #fbf1de);
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+
+/* Technical pending — cream circle with an hourglass. */
+.pending {
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.label {
+  margin: 4px 0 0;
+  text-align: center;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--cream, #fbf1de);
+}
+
+@media (max-height: 700px) {
+  .trail {
+    margin-top: 10px;
+  }
+
+  .row {
+    height: 44px;
+  }
+
+  .today {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .today {
+    transform: none;
+  }
+}

@@ -1,0 +1,16 @@
+.seal {
+  --seal-size: 86px;
+  display: inline-block;
+  width: var(--seal-size);
+  height: var(--seal-size);
+  line-height: 0;
+  filter: drop-shadow(2px 3px 0 var(--ink));
+  flex-shrink: 0;
+}
+
+.seal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}

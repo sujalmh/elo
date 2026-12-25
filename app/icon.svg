@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Elo">
+  <rect width="64" height="64" rx="16" fill="#1E2A78"/>
+  <circle cx="32" cy="34" r="22" fill="#F6A723" stroke="#1B1A2F" stroke-width="3"/>
+  <path d="M14 26 L10 10 L25 21 Z" fill="#1E2A78" stroke="#1B1A2F" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M50 26 L54 10 L39 21 Z" fill="#1E2A78" stroke="#1B1A2F" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="32" cy="34" r="18" fill="#1E2A78" stroke="#1B1A2F" stroke-width="3"/>
+  <circle cx="24" cy="32" r="8" fill="#FBF1DE" stroke="#1B1A2F" stroke-width="2.5"/>
+  <circle cx="40" cy="32" r="8" fill="#FBF1DE" stroke="#1B1A2F" stroke-width="2.5"/>
+  <circle cx="25" cy="33" r="3.6" fill="#1B1A2F"/>
+  <circle cx="39" cy="33" r="3.6" fill="#1B1A2F"/>
+  <path d="M32 36 L37 42 L32 49 L27 42 Z" fill="#E4472B" stroke="#1B1A2F" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="4" y="26" width="9" height="18" rx="4.5" fill="#FFC64B" stroke="#1B1A2F" stroke-width="2.5"/>
+  <rect x="51" y="26" width="9" height="18" rx="4.5" fill="#FFC64B" stroke="#1B1A2F" stroke-width="2.5"/>
+</svg>

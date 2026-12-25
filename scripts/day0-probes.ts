@@ -2565,8 +2565,9 @@ async function runPrism() {
   // Exact 422 validation quirks useful for adapters (these are expected to fail validation).
   const quirks: Array<Record<string, unknown>> = [];
   for (const [name, body] of [
-    ["temperature field on sarvam-prism", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul" } }, temperature: 0.2 }],
+    ["temperature field on sarvam-prism (with a valid noul question)", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul", instructions: "Is this a greeting?", criteria: { true: "yes", false: "no" } } }, temperature: 0.2 }],
     ["question uses 'instruction' (singular) instead of 'instructions'", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul", instruction: "Is this a greeting?" } } }],
+    ["noul question with neither instructions nor criteria", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul" } } }],
     ["empty questions map", { model: MODELS.prism, state: "hello", questions: {} }],
   ] as Array<[string, unknown]>) {
     const r = await postJson("/v2/systemone", body, 10000, 0);

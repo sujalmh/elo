@@ -1,0 +1,120 @@
+.medallion {
+  --med-size: 40px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--med-size);
+  height: var(--med-size);
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.medallion[data-size='sm'] {
+  --med-size: 32px;
+}
+
+.medallion[data-size='md'] {
+  --med-size: 40px;
+}
+
+.medallion[data-size='lg'] {
+  --med-size: 48px;
+}
+
+.medallion[data-size='xl'] {
+  --med-size: 64px;
+}
+
+.disc {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink);
+  box-shadow: 2px 3px 0 var(--ink);
+  overflow: hidden;
+  background: var(--marigold);
+  color: var(--ink);
+}
+
+.medallion[data-color='marigold'] .disc {
+  background: var(--marigold);
+  color: var(--ink);
+}
+
+.medallion[data-color='leaf'] .disc {
+  background: var(--leaf);
+  color: var(--cream);
+}
+
+.medallion[data-color='indigo'] .disc {
+  background: var(--indigo);
+  color: var(--cream);
+}
+
+.medallion[data-color='vermilion'] .disc {
+  background: var(--vermilion);
+  color: var(--cream);
+}
+
+.medallion[data-color='sky'] .disc {
+  background: var(--sky);
+  color: var(--cream);
+}
+
+.medallion[data-color='rose'] .disc {
+  background: var(--rose);
+  color: var(--cream);
+}
+
+.shine {
+  position: absolute;
+  left: 16%;
+  top: 12%;
+  width: 34%;
+  height: 22%;
+  border-radius: 50%;
+  background: var(--cream);
+  opacity: 0.28;
+  transform: rotate(-24deg);
+  pointer-events: none;
+}
+
+.initial {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  line-height: 1;
+  font-size: calc(var(--med-size) * 0.44);
+  transform: translateY(-0.02em);
+}
+
+.badge {
+  position: absolute;
+  right: calc(var(--med-size) * -0.16);
+  bottom: calc(var(--med-size) * -0.14);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--med-size) * 0.5);
+  height: calc(var(--med-size) * 0.5);
+  min-width: 15px;
+  min-height: 15px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--marigold-light);
+  border: 1.8px solid var(--ink);
+  box-shadow: 1px 1.5px 0 var(--ink);
+}
+
+.badge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

@@ -6,6 +6,8 @@ Elo is a skill and habit tracker for small friend groups. Everyone picks their o
 
 ## Design
 
+![Elo — Painted League design board](design/sketch-board.webp)
+
 - [Painted League preview](design/elo-preview.html)
 - [Full sketch board](design/sketch-board.html)
 - [UI plan](design/ui-plan.md)

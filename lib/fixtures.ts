@@ -1126,7 +1126,7 @@ export const fixtureShareCard: ShareCardResponse = {
   url: `${APP_URL}/share/${FIXTURE_IDS.riyaDay2Card}`,
   text: [
     '🎯 ELO #02',
-    'Tricky Bit',
+    'Tricky bit',
     'Guitar',
     '8.3/10',
     'Streak 2🔥',
@@ -1154,7 +1154,7 @@ export const fixtureShareCard: ShareCardResponse = {
     url: `${APP_URL}/share/${FIXTURE_IDS.riyaDay2Card}`,
     text: [
       '🎯 ELO #02',
-      'Tricky Bit',
+      'Tricky bit',
       'Guitar',
       '8.3/10',
       'Streak 2🔥',
@@ -1207,7 +1207,7 @@ export const fixtureShareCardFour: ShareCardData = {
 
 export const fixtureShareCardFourText = [
   '🎯 ELO #05',
-  'Before & After',
+  'Then and now',
   'Guitar',
   '8.3/10',
   'Streak 5🔥',
@@ -1240,7 +1240,7 @@ export const fixtureShareCardBaseline: ShareCardData = {
 
 export const fixtureShareCardBaselineText = [
   '🎯 ELO #01',
-  'Teach It',
+  'Practice update',
   '5.0/10',
   'Streak 1🔥',
   '🟨🟩🟨🟨🟨',
@@ -1272,7 +1272,7 @@ export const fixtureShareCardRescue: ShareCardData = {
 
 export const fixtureShareCardRescueText = [
   '🎯 ELO #04',
-  'Remix',
+  'Try it another way',
   'Guitar',
   '6.0/10 (Rescue, capped at 6.0)',
   'Streak 4🔥',

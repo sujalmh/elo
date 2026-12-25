@@ -105,11 +105,11 @@ describe('Proof Card grid and copy rules', () => {
   it('renders every event label in full', () => {
     const base = inputFromData(fixtureShareCardFour);
     const labels = {
-      teach_it: 'Teach It',
-      tricky_bit: 'Tricky Bit',
-      from_memory: 'From Memory',
-      remix: 'Remix',
-      before_after: 'Before & After',
+      teach_it: 'Practice update',
+      tricky_bit: 'Tricky bit',
+      from_memory: 'From memory',
+      remix: 'Try it another way',
+      before_after: 'Then and now',
     } as const;
     for (const [event, label] of Object.entries(labels)) {
       const lines = buildShareCardText({ ...base, event: event as keyof typeof labels }).split('\n');
@@ -132,7 +132,7 @@ describe('Proof Card grid and copy rules', () => {
     expect(text).toBe(
       [
         '🎯 ELO #05',
-        'Before & After',
+        'Then and now',
         '8.3/10',
         'Streak 5🔥',
         '🟩🟩🟩🟨🟩',

@@ -165,7 +165,7 @@ describe('keytermsFor', () => {
   it('derives deduped short terms from skill, event label and focus', () => {
     const terms = keytermsFor('Python', 'Write a function with loops and lists', 'teach_it');
     expect(terms).toContain('Python');
-    expect(terms).toContain('Teach');
+    expect(terms).toContain('Practice');
     expect(terms).toContain('Write');
     expect(terms).toContain('function');
     expect(terms).toContain('loops');
@@ -178,8 +178,8 @@ describe('keytermsFor', () => {
   it('caps at 20 terms and tolerates blanks', () => {
     const focus = Array.from({ length: 60 }, (_, i) => `focusword${i}`).join(' ');
     expect(keytermsFor('Guitar', focus, 'remix')).toHaveLength(20);
-    expect(keytermsFor('', '', 'from_memory')).toEqual(['Memory']);
-    expect(keytermsFor('', '', 'teach_it')).toEqual(['Teach']);
+    expect(keytermsFor('', '', 'from_memory')).toEqual(['memory']);
+    expect(keytermsFor('', '', 'teach_it')).toEqual(['Practice', 'update']);
   });
 });
 

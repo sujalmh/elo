@@ -1,0 +1,307 @@
+// Server-only Cold Recall (From Memory) pre-step service.
+//
+// Validates the check-in + proof state, loads earlier scored proofs in the same Season,
+// generates 2 recall questions (AI with static ladder warm-up fallback), synthesizes Bulbul
+// question audio into `tts-audio`, stores a 15-minute `recall_prompts` row, and returns
+// short-lived signed audio URLs.
+
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { RecallQuestion, RecallQuestionsRequest, RecallQuestionsResponse } from '@/lib/contracts';
+import { API } from '@/lib/contracts';
+import { AppError } from '@/lib/domain/errors';
+import { requireSarvamEnv } from '@/lib/env';
+import { requireActiveCrew } from '@/lib/authz';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { parseInput } from '@/lib/http';
+import { proofDateFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
+import { getActiveSkillAndPlan, getProfile } from '@/lib/services/profiles';
+import {
+  isGuardAppError,
+  removeTtsAudio,
+  signTtsAudio,
+  storeTtsAudio,
+  synthesizeSpeech,
+  ttsSpeakerFor,
+} from '@/lib/sarvam/client';
+import {
+  generateRecallQuestions,
+  type RecallEarlierProof,
+  type RecallQuestionDraft,
+} from '@/lib/ai/recall';
+import { hasNativeScript } from '@/lib/ai/validate';
+import type { EventType, OllieLang } from '@/lib/domain/types';
+
+export const recallQuestionsSchema = z
+  .object({
+    checkinId: z.string().uuid(),
+  })
+  .strict() satisfies z.ZodType<RecallQuestionsRequest>;
+
+export const RECALL_PROMPT_TTL_MS = 15 * 60_000;
+export const RECALL_AUDIO_URL_TTL_SECONDS = 300;
+
+interface CheckinRow {
+  id: string;
+  user_id: string;
+  skill_id: string;
+  proof_date: string;
+  mode: string;
+  is_bonus: boolean;
+}
+
+interface EarlierProofRow {
+  id: string;
+  proof_date: string;
+  event_type: string;
+  transcript: string | null;
+  quotes_json: unknown;
+  performance_score: number | string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function quotesFromJson(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map((item) => item.trim());
+  }
+  if (isRecord(value)) {
+    const out: string[] = [];
+    for (const key of ['evidence', 'struggle', 'evidenceQuote', 'struggleQuote']) {
+      const item = value[key];
+      if (typeof item === 'string' && item.trim()) out.push(item.trim());
+    }
+    return out;
+  }
+  return [];
+}
+
+function numbersOrNull(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/** Effective TTS language: native script in ollieLang → ollieLang, else en-IN (English line). */
+function effectiveAudioLanguage(question: RecallQuestionDraft, ollieLang: OllieLang): OllieLang {
+  if (ollieLang !== 'en-IN' && hasNativeScript(question.textNative, ollieLang)) return ollieLang;
+  return 'en-IN';
+}
+
+async function synthesizeQuestionAudio(params: {
+  admin: SupabaseClient;
+  userId: string;
+  route: string;
+  promptId: string;
+  index: number;
+  question: RecallQuestionDraft;
+  ollieLang: OllieLang;
+  speakersJson: string | undefined;
+}): Promise<string | null> {
+  const language = effectiveAudioLanguage(params.question, params.ollieLang);
+  const text = params.question.textNative;
+  if (!text.trim()) return null;
+  const path = `recall/${params.promptId}/${params.index}.mp3`;
+  const speaker = ttsSpeakerFor(language, params.speakersJson ?? null);
+  try {
+    const outcome = await synthesizeSpeech({
+      ctx: {
+        admin: params.admin,
+        userId: params.userId,
+        proofId: null,
+        route: params.route,
+      },
+      text,
+      languageCode: language,
+      speaker,
+      timeoutMs: 6000,
+    });
+    if (!outcome.ok || !outcome.audio) return null;
+    const stored = await storeTtsAudio(params.admin, path, outcome.audio);
+    return stored ? path : null;
+  } catch (error) {
+    if (isGuardAppError(error)) throw error;
+    return null;
+  }
+}
+
+export async function getRecallQuestions(
+  userId: string,
+  rawInput: RecallQuestionsRequest,
+  admin: SupabaseClient = createAdminClient(),
+  now: Date = new Date(),
+): Promise<RecallQuestionsResponse> {
+  const input = parseInput(recallQuestionsSchema, rawInput, 'Recall request');
+
+  // Active Crew is required to use the daily proof flow.
+  await requireActiveCrew(userId, admin);
+
+  const { data: checkinData, error: checkinError } = await admin
+    .from('checkins')
+    .select('id, user_id, skill_id, proof_date, mode, is_bonus')
+    .eq('id', input.checkinId)
+    .maybeSingle();
+  if (checkinError) {
+    console.error('[recall] checkin read failed', { code: checkinError.code });
+    throw AppError.internal('We could not load your check-in. Please try again.');
+  }
+  const checkin = checkinData as CheckinRow | null;
+  if (!checkin || checkin.user_id !== userId) {
+    throw AppError.notFound("We couldn't find that check-in.");
+  }
+
+  const today = proofDateFor(now);
+  if (checkin.proof_date !== today) {
+    throw AppError.conflict('checkin_required', 'Check in for today before starting From Memory.');
+  }
+  if (checkin.mode !== 'full' || checkin.is_bonus) {
+    throw AppError.conflict('proof_state_invalid', 'From Memory uses one full proof today.');
+  }
+
+  // No active proof may already exist for this check-in (void/rejected/failed are history).
+  const { data: activeProof, error: activeError } = await admin
+    .from('proofs')
+    .select('id')
+    .eq('checkin_id', input.checkinId)
+    .not('status', 'in', '(void,rejected,failed)')
+    .limit(1);
+  if (activeError) {
+    console.error('[recall] active proof read failed', { code: activeError.code });
+    throw AppError.internal('We could not check your proof status. Please try again.');
+  }
+  if (Array.isArray(activeProof) && activeProof.length > 0) {
+    throw AppError.conflict('proof_state_invalid', 'You already started your proof for this check-in.');
+  }
+
+  // Active skill + ladder + plan + profile language.
+  const [{ skill, plan }, profile] = await Promise.all([
+    getActiveSkillAndPlan(userId, admin),
+    getProfile(userId, admin),
+  ]);
+  if (!skill || !plan) {
+    throw AppError.conflict('proof_state_invalid', 'Finish onboarding before starting From Memory.');
+  }
+  const ollieLang: OllieLang = profile.ollieLang;
+
+  // Earlier scored proofs from the same Season window (proof_date < today), newest 6.
+  const seasonDates = seasonProofDatesFor(today);
+  const { data: proofRows, error: proofError } = await admin
+    .from('proofs')
+    .select('id, proof_date, event_type, transcript, quotes_json, performance_score')
+    .eq('user_id', userId)
+    .in('proof_date', seasonDates)
+    .lt('proof_date', today)
+    .eq('status', 'scored')
+    .eq('is_bonus', false)
+    .order('proof_date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(6);
+  if (proofError) {
+    console.error('[recall] earlier proofs read failed', { code: proofError.code });
+    throw AppError.internal('We could not load your earlier proofs. Please try again.');
+  }
+
+  const earlierProofs: RecallEarlierProof[] = ((proofRows ?? []) as EarlierProofRow[])
+    .filter((row) => typeof row.transcript === 'string' && row.transcript.trim().length > 0)
+    .reverse() // chronological (oldest → newest) for the model state
+    .map((row) => ({
+      proofId: row.id,
+      proofDate: String(row.proof_date),
+      event: row.event_type as EventType,
+      transcript: (row.transcript ?? '').trim(),
+      validatedQuotes: quotesFromJson(row.quotes_json),
+      score: numbersOrNull(row.performance_score),
+    }));
+
+  const promptId = crypto.randomUUID();
+  const generated = await generateRecallQuestions({
+    userId,
+    route: API.proofs.recallQuestions,
+    admin,
+    ollieLang,
+    skillName: skill.name,
+    ladder: skill.ladder,
+    focusMilestone: skill.focusMilestone,
+    earlierProofs,
+  });
+
+  // TTS each question (sequential to stay gentle on rate limits); failure → null path.
+  let speakersJson: string | undefined;
+  try {
+    speakersJson = requireSarvamEnv().ttsSpeakersJson;
+  } catch {
+    speakersJson = undefined;
+  }
+  const audioPaths: [string | null, string | null] = [null, null];
+  for (let index = 0; index < generated.questions.length && index < 2; index++) {
+    const path = await synthesizeQuestionAudio({
+      admin,
+      userId,
+      route: API.proofs.recallQuestions,
+      promptId,
+      index,
+      question: generated.questions[index],
+      ollieLang,
+      speakersJson,
+    });
+    audioPaths[index] = path;
+  }
+
+  const expiresAt = new Date(now.getTime() + RECALL_PROMPT_TTL_MS).toISOString();
+  const questionsJson = generated.questions.map((question, index) => ({
+    textEn: question.textEn,
+    textNative: question.textNative,
+    expectedFact: question.expectedFact,
+    audioPath: audioPaths[index] ?? null,
+  }));
+
+  const { error: insertError } = await admin.from('recall_prompts').insert({
+    id: promptId,
+    user_id: userId,
+    checkin_id: input.checkinId,
+    questions_json: questionsJson,
+    source_proof_ids: generated.sourceProofIds,
+    question_audio_paths_json: [audioPaths[0], audioPaths[1]],
+    expires_at: expiresAt,
+  });
+  if (insertError) {
+    console.error('[recall] prompt insert failed', { code: insertError.code });
+    await removeTtsAudio(
+      admin,
+      audioPaths.filter((path): path is string => typeof path === 'string'),
+    );
+    throw AppError.internal('We could not save your recall questions. Please try again.');
+  }
+
+  const audioUrls: [string | null, string | null] = [null, null];
+  for (let index = 0; index < 2; index++) {
+    const path = audioPaths[index];
+    if (path) audioUrls[index] = await signTtsAudio(admin, path, RECALL_AUDIO_URL_TTL_SECONDS);
+  }
+
+  const questions: [RecallQuestion, RecallQuestion] = [
+    {
+      textEn: generated.questions[0].textEn,
+      textNative: generated.questions[0].textNative,
+      audioUrl: audioUrls[0],
+    },
+    {
+      textEn: generated.questions[1].textEn,
+      textNative: generated.questions[1].textNative,
+      audioUrl: audioUrls[1],
+    },
+  ];
+
+  return {
+    promptId,
+    expiresAt,
+    questions,
+    sourceProofIds: generated.sourceProofIds,
+  };
+}

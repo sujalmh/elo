@@ -577,6 +577,11 @@ export interface AddSkillResponse {
   skills?: SkillSummary[];
 }
 
+/** GET /api/skills — every active skill on the learner's shelf (selected flagged). */
+export interface ListSkillsResponse {
+  skills: SkillSummary[];
+}
+
 /** POST /api/skills/select — choose the skill Today focuses on. */
 export interface SelectSkillRequest {
   skillId: string;

@@ -381,6 +381,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
             </p>
           </div>
           {primaryAction('Log what you did', { onClick: () => openSheet('bonus') })}
+          {talkButton()}
         </>
       );
       break;
@@ -401,6 +402,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
               See today&apos;s card
             </ButtonLink>
           ) : null}
+          {talkButton()}
           <p className={styles.ctaNote}>Today&apos;s practice is logged.</p>
         </>
       );
@@ -412,6 +414,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
         <>
           {primaryAction('Continue your proof', { href: recordHref(today, preview, 'full') })}
           {secondaryAction('Log more practice', logMore)}
+          {talkButton()}
         </>
       );
       break;
@@ -432,6 +435,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
         <>
           {primaryAction('See today\u2019s card', { href: PAGES.receipt(dayProofReceiptId) })}
           {secondaryAction('Log more practice', logMore)}
+          {talkButton()}
         </>
       ) : (
         <>
@@ -447,6 +451,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
           {primaryAction('See your bonus receipt', { href: PAGES.receipt(dayProofReceiptId) })}
           <p className={styles.ctaNote}>Bonus practice logged today.</p>
           {secondaryAction('Log more practice', logMore)}
+          {talkButton()}
         </>
       ) : (
         <>

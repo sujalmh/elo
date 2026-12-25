@@ -1,0 +1,249 @@
+/* Ollie chat sheet — cream paper bottom sheet (mobile) / centred card (≥600px). */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink, #1b1a2f);
+  overflow: hidden;
+}
+
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.dialog::backdrop {
+  background: rgba(20, 29, 86, 0.64);
+}
+
+.dialog[open]::backdrop {
+  animation: ollieBackdropIn 200ms ease-out both;
+}
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  height: min(88dvh, 720px);
+  max-height: 92dvh;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  padding: 20px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  animation: ollieSheetLift 280ms cubic-bezier(0.2, 1.25, 0.3, 1) both;
+}
+
+.tape {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 62px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--marigold, #f6a723);
+  border: 2px solid var(--ink, #1b1a2f);
+  transform: translateX(-50%) rotate(-2deg);
+  pointer-events: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 6px;
+  flex-shrink: 0;
+}
+
+.medallion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2.5px solid var(--ink, #1b1a2f);
+  background: var(--butter, #f6c453);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+  transform: rotate(-3deg);
+}
+
+.medallionOwl {
+  width: 42px;
+  height: 42px;
+  display: block;
+}
+
+.headerText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
+  font-size: clamp(21px, 5.6vw, 25px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink, #1b1a2f);
+  outline: none;
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+.subtitle {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: rgba(27, 26, 47, 0.72);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+
+.closeBtn:hover {
+  background: var(--paper, #f3e4cb);
+}
+
+.closeBtn:active {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+}
+
+.introBanner {
+  flex-shrink: 0;
+  margin-top: 10px;
+  padding: 9px 12px;
+  background: var(--butter, #f6c453);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px 10px 13px 9px;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink, #1b1a2f);
+  overflow-wrap: anywhere;
+}
+
+.threadArea {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.composerWrap {
+  flex-shrink: 0;
+  padding-top: 4px;
+  border-top: 2px dashed rgba(27, 26, 47, 0.16);
+}
+
+.dialog[open] :focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 3px;
+}
+
+@media (min-width: 600px) {
+  .dialog[open] {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    border-bottom: 2.5px solid var(--ink, #1b1a2f);
+    border-radius: 26px;
+    box-shadow: 6px 7px 0 var(--ink, #1b1a2f);
+    padding: 22px 22px 16px;
+  }
+}
+
+@keyframes ollieSheetLift {
+  from {
+    opacity: 0;
+    transform: translateY(42px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ollieSheetFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ollieBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: ollieSheetFade 140ms linear both;
+  }
+
+  .dialog[open]::backdrop {
+    animation: ollieBackdropIn 140ms linear both;
+  }
+
+  .closeBtn {
+    transition: none;
+  }
+
+  .closeBtn:active {
+    transform: none;
+  }
+}

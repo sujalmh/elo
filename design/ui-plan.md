@@ -1,9 +1,20 @@
 # Elo — UI Plan v3 ("Painted League")
 
-**Date:** 25 Dec 2026 (IST). **Status:** final design direction after the preview review. Replaces the v2 ON AIR plan and all Proofday UI naming. No app code yet.
+**Date:** 25 Dec 2026 (IST). **Status:** final design direction after the preview review. Replaces the v2 ON AIR plan and all earlier working-title UI naming. Superseded where noted by the feedback-pass addendum (§0).
 **Artifacts:** compact preview [elo-preview.html](elo-preview.html) · full 8-screen board [sketch-board.html](sketch-board.html) · safe image assets [assets/elo](assets/elo) · behaviour reference [product-spec.md](../research/reference/product-spec.md) and [feature-plan.md](../research/feature-plan.md) (mechanics unchanged; UI labels below supersede old working names on design surfaces).
 **Name:** **Elo** (wordmark `elo`, capital E in prose). Line: **"Your daily proof, rated."**
 **Tagline for the look:** **Painted League** — hand-painted gouache and ink, gamified.
+
+---
+
+## 0. Feedback-pass addendum (v3.1, after Day-1 review — supersedes conflicting details below)
+
+- **Conversational onboarding:** the four rigid steps (skill → level → ladder → plan → language) are replaced by an Ollie chat (text, quick replies, voice). Multiple skills are allowed; sensible defaults cover minutes, days and time; "Start practising" unlocks as soon as at least one skill is named. The Crew gate stays.
+- **Events are conversation prompts, not lessons.** UI labels: `teach_it` Practice update, `tricky_bit` Tricky bit, `from_memory` From memory, `remix` Try it another way, `before_after` Then and now. `EVENT_CHAT_PROMPT` gives the one-line nudge. The skill tracker leads.
+- **Ollie voice agent everywhere:** reusable chat sheet (mic input via Saaras, Bulbul replies with a mute toggle, typed fallback, suggestions) on Today ("Talk with Ollie"), Skill ("Hear Ollie's take") and onboarding; a real Ollie asks screen (`/app/today/ollie/[proofId]`) with question audio/replay, 10–20s mic answer, typed answer and "I don't know"; "Hear Ollie" on the receipt.
+- **Multi-skill shelf + personalised Today:** horizontal shelf strip, selected-skill hero card in its theme colour (glyph, focus, weekly minutes vs target, 7-day bars, stats), "Log what you did" sheet (skill, minutes, what you worked on, optional practice photo), recent practice sessions with photo thumbs. Skill tab = My shelf deck + selected-skill tracker (weekly bars, stats, ladder, practice log with notes/photos, Notebook, Ollie's take).
+- **Practice photo + extra practice:** photo is optional (jpeg/png/webp ≤ 4 MB, multipart `photo`, non-fatal if upload fails). If today's ranked proof is already in, the log counts as extra practice and completes in the sheet ("Practice logged") instead of opening the recorder. Rest-day bonus is unchanged.
+- **Receipt:** shows the check-in practice photo inside the Practice Arch, "What you worked on" from the check-in note, the skill name, and a "Hear Ollie" button.
 
 ---
 
@@ -11,13 +22,13 @@
 
 | Area | Decision |
 |---|---|
-| Name | **Elo**. Lowercase wordmark `elo` with a marigold sun dot; capital E in body copy. App name is never "Proofday" again. |
+| Name | **Elo**. Lowercase wordmark `elo` with a marigold sun dot; capital E in body copy. App name is always Elo. |
 | Art direction | **Painted League**: consistent storybook gouache + ink illustration with modern Indian folk motifs: marigolds, kites, stars, flags, dotted trails, ribbons, wax seals, scalloped borders, paper grain. |
 | Character | **Ollie is an owl**, drawn as original inline SVG (not AI-generated). Big headphones, indigo head and wings, marigold belly and ear cups, cream eyes, vermilion beak, tiny mic boom. Three variants: hero (masthead/Today), listener close-up (Ollie asks), stamp face (cards). |
 | Gamified UI | **Season Trail** on Today, collectible **Proof Card** (wax seal `CHECKED`, gem Proof 5 tokens, art arch, serial and barcode), **Crew Ladder** along a painted trail with trophy, ranks, score shields and a `MOST IMPROVED` ribbon, **skill medallions**, streak flame. No XP, loot boxes, coins or pay-to-win. Formulas and fairness are unchanged. |
 | Identity layer | Display name/username and an **optional daily practice photo**. Until a real photo is added, Elo shows a **painted placeholder** (`practice-placeholder.jpg` still life) and **initial medallions** (R, A, T, R). User photos appear on Today (avatar), Marked Card art, Crew Ladder token and the public Proof Card only when the user opts in. |
 | No AI faces | **No AI-generated faces anywhere** in Elo: no AI kid, no AI avatar, no AI face in sample data. Seed data uses placeholders and initials. Landscape and still-life paintings are non-face art only. |
-| Wording | Warm, welcoming, plain. "Tricky Bit" replaces "Show the Struggle"; "From Memory" replaces "Cold Recall"; "Let's do today's practice" replaces "Start today's Proof"; `CHECKED` replaces `MARKED`; "Needs a Crewmate" replaces user-facing "Needs Witness"; "Start your own practice" replaces "Play today's Proof"; the 2-min Rescue link reads "Short on time? Try the 2-minute version". Product terms kept: Today's Proof, Proof Score, Proof 5, Proof Card, Crew, Season League, Ollie. |
+| Wording | Warm, welcoming, plain. Event labels are Practice update, Tricky bit, From memory, Try it another way and Then and now (§0). `CHECKED` replaces `MARKED`; "Needs a Crewmate" replaces user-facing "Needs Witness"; the 2-min Rescue link reads "Short on time? Try the 2-minute version". Product terms kept: Today's Proof, Proof Score, Proof 5, Proof Card, Crew, Season League, Ollie, My shelf. |
 | Visual quality | One dominant graphic per screen, no pills, no separator dots or pipes, no all-caps eyebrows, no zero-padded numbering, no walls of text, one filled primary button per view. |
 | Motion | Keep the PopDay/Muse Ember physics, repainted: anchored hero, sheet lift, object arcs, count-ups, stamp thump, gem pops, card lift and fan, ladder token hop. The full board includes a playable motion loop. |
 | Scope of this pass | Update preview, full board, this plan, README links and design assets. App implementation follows later. |
@@ -84,7 +95,6 @@ Contrast pairs that pass: cream on indigo (11.3), indigo on cream (11.3), ink on
 
 | Old working label | Elo UI label |
 |---|---|
-| Proofday | Elo (wordmark `elo`) |
 | Show the Struggle | **Tricky Bit** |
 | Cold Recall | **From Memory** |
 | Show today's proof / Start today's Proof | **Let's do today's practice** (Today CTA) |

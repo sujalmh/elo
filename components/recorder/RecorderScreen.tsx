@@ -16,6 +16,7 @@ import {
   TYPED_PROOF_MIN_WORDS,
   type ApiErrorBody,
   type BootstrapResponse,
+  type CheckinContextResponse,
   type EventType,
   type HabitPlan,
   type ProofMode,
@@ -48,7 +49,7 @@ export interface RecorderScreenProps {
 const CUES: Record<EventType, readonly [string, string, string]> = {
   teach_it: ['What clicked today', 'One example or analogy', 'Say it simply'],
   tricky_bit: ["What's still tricky", 'The exact mix-up', 'One small fix to try'],
-  remix: ["Today's twist", 'Apply it to your skill', 'One example'],
+  remix: ['A new way to use it', 'Apply it to your skill', 'One example'],
   before_after: ['Your Day 1 idea, redone', 'What you can do now', 'What changed'],
   from_memory: ['Question one', 'Question two', 'Answer both in one take'],
 };
@@ -88,6 +89,8 @@ function friendlySubmitError(code: string | undefined, serverMessage?: string): 
       return 'Record again within the time limit.';
     case 'credits_exhausted':
       return 'Service credits are exhausted right now. Your take is saved on this device.';
+    case 'proof_state_invalid':
+      return "Today's ranked proof is already in for this practice log. Head back to Today.";
     default:
       return serverMessage && serverMessage.trim().length > 0 ? serverMessage : GENERIC_ERROR;
   }
@@ -357,6 +360,7 @@ export function RecorderScreen({
   const router = useRouter();
   const [event, setEvent] = useState<EventType | null>(eventProp);
   const [plan, setPlan] = useState<HabitPlan | null>(null);
+  const [skillName, setSkillName] = useState<string | null>(null);
   const [bootStatus, setBootStatus] = useState<'loading' | 'ready' | 'error'>(
     eventProp ? 'ready' : 'loading',
   );
@@ -375,9 +379,30 @@ export function RecorderScreen({
   const maxMs = (isRescue ? RESCUE_MAX_SECONDS : FULL_PROOF_MAX_SECONDS) * 1000;
   const tickCount = isRescue ? RESCUE_MAX_SECONDS : FULL_PROOF_MAX_SECONDS;
 
-  /* Bootstrap fetch when the event prop is missing (real check-in flow) */
-  const loadBootstrap = useCallback(async () => {
+  /* Load context: check-in context first (skill + event for this log), bootstrap as fallback. */
+  const loadContext = useCallback(async () => {
     setBootStatus('loading');
+    if (checkinId) {
+      try {
+        const res = await fetch(API.checkin(checkinId), {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = (await res.json()) as CheckinContextResponse;
+          if (data && data.event && data.plan) {
+            setEvent(data.event);
+            setPlan(data.plan);
+            setSkillName(data.skill?.name ?? null);
+            setBootStatus('ready');
+            return;
+          }
+        }
+      } catch {
+        /* fall through to bootstrap */
+      }
+    }
     try {
       const res = await fetch(API.bootstrap, {
         method: 'GET',
@@ -392,15 +417,16 @@ export function RecorderScreen({
       }
       setEvent(data.today.event);
       setPlan(data.today.plan);
+      setSkillName(data.today.skillName ?? null);
       setBootStatus('ready');
     } catch {
       setBootStatus('error');
     }
-  }, []);
+  }, [checkinId]);
 
   useEffect(() => {
-    if (!eventProp) void loadBootstrap();
-  }, [eventProp, loadBootstrap]);
+    if (!eventProp) void loadContext();
+  }, [eventProp, loadContext]);
 
   /* Recorder hook — draft saving happens when a take is finalized */
   const handleTake = useCallback(
@@ -608,7 +634,7 @@ export function RecorderScreen({
                     variant="primary"
                     size="lg"
                     full
-                    onClick={() => void loadBootstrap()}
+                    onClick={() => void loadContext()}
                   >
                     Try again
                   </Button>
@@ -733,6 +759,12 @@ export function RecorderScreen({
             <OlliePeek />
           </span>
         </header>
+
+        {skillName ? (
+          <p className={styles.contextLine}>
+            Practising <strong>{skillName}</strong>
+          </p>
+        ) : null}
 
         {typedMode ? (
           <TypedFallback

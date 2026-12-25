@@ -1334,3 +1334,21 @@
     opacity: 1;
   }
 }
+
+.hearOllie {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.hearOllieNote {
+  margin: 0;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  opacity: 0.82;
+}

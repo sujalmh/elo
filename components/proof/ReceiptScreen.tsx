@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Ribbon } from '@/components/ui/Ribbon';
@@ -8,10 +8,13 @@ import { Seal } from '@/components/ui/Seal';
 import { Owl } from '@/components/brand/Owl';
 import { PracticeArch } from '@/components/brand/PracticeArch';
 import {
+  API,
   CHECK_KEYS,
   EVENT_LABEL,
   PAGES,
   type CheckKey,
+  type OllieSpeakResponse,
+  type ProofStatus,
   type ProofSummary,
   type ReceiptResponse,
 } from '@/lib/contracts';
@@ -22,7 +25,102 @@ import styles from './Receipt.module.css';
 export interface ReceiptScreenProps {
   receipt: ReceiptResponse;
   profileName: string;
-  skillName: string;
+  /** Fallback when the receipt payload does not carry the check-in skill name yet. */
+  skillName?: string | null;
+}
+
+const PROCESSING_STATUSES: readonly ProofStatus[] = [
+  'draft',
+  'uploaded',
+  'transcribing',
+  'phase_a',
+  'scoring',
+];
+
+/** "Hear Ollie" — asks Bulbul to speak Ollie's line for this proof (graceful when TTS is down). */
+function HearOllieButton({ text }: { text: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'unavailable'>('idle');
+
+  useEffect(
+    () => () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const playUrl = async (url: string) => {
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onended = () => setStatus('idle');
+    audio.onerror = () => setStatus('unavailable');
+    try {
+      await audio.play();
+      setStatus('playing');
+    } catch {
+      setStatus('unavailable');
+    }
+  };
+
+  const handleClick = async () => {
+    const current = audioRef.current;
+    if (current && !current.paused) {
+      current.pause();
+      current.currentTime = 0;
+      setStatus('idle');
+      return;
+    }
+    if (audioUrl) {
+      setStatus('loading');
+      await playUrl(audioUrl);
+      return;
+    }
+    setStatus('loading');
+    try {
+      const res = await fetch(API.ollie.speak, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw new Error('speak failed');
+      const data = (await res.json()) as OllieSpeakResponse;
+      if (!data || !data.audioUrl) {
+        setStatus('unavailable');
+        return;
+      }
+      setAudioUrl(data.audioUrl);
+      await playUrl(data.audioUrl);
+    } catch {
+      setStatus('unavailable');
+    }
+  };
+
+  return (
+    <div className={styles.hearOllie}>
+      <Button
+        variant="secondary"
+        size="md"
+        onClick={() => void handleClick()}
+        disabled={status === 'loading'}
+        data-testid="receipt-hear-ollie"
+      >
+        {status === 'loading'
+          ? 'Finding Ollie’s voice…'
+          : status === 'playing'
+            ? 'Stop Ollie'
+            : 'Hear Ollie'}
+      </Button>
+      {status === 'unavailable' ? (
+        <p className={styles.hearOllieNote} role="status">
+          Ollie&apos;s voice isn&apos;t available right now. You can still read the note above.
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 const CHECK_LABELS: Record<CheckKey, string> = {
@@ -238,11 +336,12 @@ function CardFooter({
  * - needs_witness → "Needs a Crewmate" dashed Proof 5 with no score/share
  * - rejected / void / failed → truthful "This proof didn't score."
  */
-export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreenProps) {
+export function ReceiptScreen({ receipt, profileName, skillName: skillNameProp }: ReceiptScreenProps) {
   const proof = receipt.proof;
   const feedback = receipt.feedback;
   const isScored = proof.status === 'scored';
   const isNeedsCrewmate = proof.status === 'needs_witness';
+  const isProcessing = PROCESSING_STATUSES.includes(proof.status);
   const isBonus = proof.isBonus || proof.mode === 'bonus';
   const finalScore = proof.proofScore ?? 0;
 
@@ -283,8 +382,42 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
     return () => cancelAnimationFrame(raf);
   }, [isScored, proof.proofScore, finalScore]);
 
-  const safeSkill = skillName && skillName.trim().length > 0 ? skillName : null;
+  const effectiveSkill = receipt.skillName ?? skillNameProp ?? null;
+  const safeSkill = effectiveSkill && effectiveSkill.trim().length > 0 ? effectiveSkill.trim() : null;
+  const practicePhotoUrl = receipt.practicePhotoUrl ?? null;
+  const checkinNote =
+    typeof receipt.checkinNote === 'string' && receipt.checkinNote.trim().length > 0
+      ? receipt.checkinNote.trim()
+      : null;
   const showShare = isScored && !isBonus;
+
+  /* ---------------- Still marking ---------------- */
+  if (isProcessing) {
+    return (
+      <main className={`${styles.receiptPage} ${styles.pageDeep}`} data-status={proof.status}>
+        <Scatter />
+        <div className={styles.column}>
+          <header className={styles.topBar}>
+            <BackButton href={PAGES.today} label="Back to Today" tone="cream" />
+          </header>
+          <div className={styles.notScored}>
+            <h1 className={styles.notScoredTitle}>Ollie is still marking this proof.</h1>
+            <p className={styles.notScoredReason}>
+              Give it a few seconds, then refresh this page.
+            </p>
+            <div className={styles.footerLinks}>
+              <ButtonLink href={PAGES.receipt(proof.id)} variant="underline" className={styles.linkOnField}>
+                Refresh
+              </ButtonLink>
+              <ButtonLink href={PAGES.today} variant="underline" className={styles.linkOnField}>
+                Back to Today
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   /* ---------------- Needs a Crewmate ---------------- */
   if (isNeedsCrewmate) {
@@ -310,7 +443,7 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
               <PracticeArch
                 name={profileName}
                 skill={safeSkill}
-                photoUrl={null}
+                photoUrl={practicePhotoUrl}
                 showPhotoNote
                 className={styles.arch}
               />
@@ -338,6 +471,13 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
               <div className={styles.transcriptNote}>
                 <h2 className={styles.noteLabel}>What you said</h2>
                 <p className={styles.transcriptText}>{proof.transcript}</p>
+              </div>
+            ) : null}
+
+            {checkinNote ? (
+              <div className={styles.transcriptNote} data-testid="receipt-worked-on">
+                <h2 className={styles.noteLabel}>What you worked on</h2>
+                <p className={styles.transcriptText}>{checkinNote}</p>
               </div>
             ) : null}
 
@@ -407,7 +547,7 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
             <PracticeArch
               name={profileName}
               skill={safeSkill}
-              photoUrl={null}
+              photoUrl={practicePhotoUrl}
               showPhotoNote
               className={styles.arch}
             />
@@ -486,10 +626,18 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
             </div>
           ) : null}
 
+          {checkinNote ? (
+            <div className={styles.transcriptNote} data-testid="receipt-worked-on">
+              <h2 className={styles.noteLabel}>What you worked on</h2>
+              <p className={styles.transcriptText}>{checkinNote}</p>
+            </div>
+          ) : null}
+
           {feedback ? (
             <>
               <div className={styles.ollieNote}>
                 <p className={styles.ollieLine}>{feedback.ollieLine}</p>
+                <HearOllieButton text={feedback.ollieLine} />
               </div>
 
               <section className={styles.checksBlock} aria-label="What Ollie checked">
@@ -559,7 +707,7 @@ export function ReceiptScreen({ receipt, profileName, skillName }: ReceiptScreen
           onClose={() => setShareOpen(false)}
           receipt={receipt}
           profileName={profileName}
-          skillName={skillName}
+          skillName={safeSkill ?? ''}
         />
       ) : null}
     </main>

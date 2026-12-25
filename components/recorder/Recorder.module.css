@@ -95,6 +95,21 @@
   pointer-events: none;
 }
 
+.contextLine {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgba(251, 241, 222, 0.86);
+  letter-spacing: 0.01em;
+}
+
+.contextLine strong {
+  color: var(--marigold-light, #ffc64b);
+  font-weight: 700;
+}
+
 /* ---- Boot / loading ---- */
 
 .bootBox {

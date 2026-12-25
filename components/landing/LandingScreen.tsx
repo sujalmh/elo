@@ -147,8 +147,9 @@ export function LandingScreen() {
               <span className={styles.sunPeriod} aria-hidden="true" />
             </h1>
             <p className={styles.heroSub}>
-              Pick any skill. Give Elo one short daily proof. Ollie listens, asks one question, and
-              your Crew climbs a fair Season League.
+              Name any skill you want to grow. Keep a shelf of them, log what you did, and give
+              Elo one short daily proof. Ollie listens, asks one question, and your Crew climbs a
+              fair Season League.
             </p>
             <div className={styles.heroCtas}>
               <Button variant="primary" size="lg" onClick={() => setAuthMode('signup')}>
@@ -208,10 +209,10 @@ export function LandingScreen() {
               <span className={styles.stepNum} aria-hidden="true">
                 1
               </span>
-              <h3 className={styles.stepTitle}>Pick one skill</h3>
+              <h3 className={styles.stepTitle}>Build your shelf with Ollie</h3>
               <p className={styles.stepCopy}>
-                Guitar, Python, UPSC, Tamil, cooking. Ollie builds your five-level ladder and a
-                weekly plan.
+                Tell Ollie what you want to get better at — one skill or a few, typed or spoken.
+                It builds a five-level ladder and a weekly plan for each.
               </p>
             </li>
 
@@ -219,10 +220,11 @@ export function LandingScreen() {
               <span className={styles.stepNum} aria-hidden="true">
                 2
               </span>
-              <h3 className={styles.stepTitle}>Give one short proof</h3>
+              <h3 className={styles.stepTitle}>Log what you did, then give one short proof</h3>
               <p className={styles.stepCopy}>
-                Record 10 to 28 seconds, or type it. Today&rsquo;s event is the same for everyone:
-                Teach It, Tricky Bit, From Memory, Remix, Before &amp; After.
+                Add your minutes, a note and an optional photo. Then record 10 to 28 seconds or
+                type it. Today&rsquo;s prompt is shared by everyone: Practice update, Tricky bit,
+                From memory, Try it another way, Then and now.
               </p>
             </li>
 

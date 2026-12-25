@@ -5,6 +5,8 @@ import styles from './SeasonTrail.module.css';
 export interface SeasonTrailProps {
   days: SeasonDayState[];
   seasonDay: number;
+  /** 'cream' = on a dark indigo field; 'ink' = on the warm paper field. */
+  tone?: 'cream' | 'ink';
 }
 
 type DayStatus = SeasonDayState['status'];
@@ -165,13 +167,16 @@ function TokenBody({ day }: { day: SeasonDayState }) {
 }
 
 /**
- * Season Trail — five diegetic tokens on a dotted cream path.
+ * Season Trail — five diegetic tokens on a dotted path.
  * Tokens are status markers, not buttons. No shame colour for missed/paused.
+ * tone="ink" swaps the cream path and dark tokens for the warm paper field.
  */
-export function SeasonTrail({ days, seasonDay }: SeasonTrailProps) {
+export function SeasonTrail({ days, seasonDay, tone = 'cream' }: SeasonTrailProps) {
   const total = days.length > 0 ? days.length : SEASON_LENGTH_DAYS;
+  const rootClass = [styles.trail, tone === 'ink' ? styles.ink : ''].filter(Boolean).join(' ');
+
   return (
-    <section className={styles.trail} aria-label="Season Trail">
+    <section className={rootClass} aria-label="Season Trail">
       <div className={styles.wrap}>
         <svg
           className={styles.line}
@@ -183,10 +188,11 @@ export function SeasonTrail({ days, seasonDay }: SeasonTrailProps) {
           <path
             d="M0 11 Q42 2 80 11 T160 11 T240 11 T310 11"
             fill="none"
-            stroke="#FBF1DE"
+            stroke={tone === 'ink' ? '#1B1A2F' : '#FBF1DE'}
             strokeWidth="2.5"
             strokeDasharray="4 7"
             strokeLinecap="round"
+            opacity={tone === 'ink' ? 0.55 : 1}
           />
         </svg>
         <ol className={styles.row}>

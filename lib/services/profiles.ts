@@ -23,6 +23,7 @@ import type {
   OllieLang,
   OnboardingCompleteRequest,
   OnboardingCompleteResponse,
+  OnboardingPlanInput,
   Profile,
   SelectSkillRequest,
   SelectSkillResponse,
@@ -115,6 +116,7 @@ const onboardingSkillSchema = z
     declaredLevel: declaredLevelSchema,
     ladder: ladderSchema.optional(),
     focusMilestone: trimmed(1, 300).optional(),
+    plan: onboardingPlanSchema.optional(),
   })
   .strict();
 
@@ -171,8 +173,18 @@ export const addSkillSchema = z
     name: trimmed(2, 60),
     declaredLevel: declaredLevelSchema.optional(),
     focusMilestone: trimmed(1, 300).optional(),
+    plan: onboardingPlanSchema.optional(),
   })
   .strict() satisfies z.ZodType<AddSkillRequest>;
+
+/** Own default schedule for a skill added later (not copied from another skill). */
+export const DEFAULT_ADD_SKILL_PLAN: OnboardingPlanInput = {
+  daysOfWeek: [false, true, true, true, true, true, false],
+  minutesTarget: 20,
+  preferredTime: '19:30',
+  cueAfter: '',
+  cuePlace: '',
+};
 
 export const selectSkillSchema = z
   .object({ skillId: z.string().uuid() })
@@ -706,6 +718,7 @@ interface PreparedSkill {
   declaredLevel: DeclaredLevel;
   ladder: Ladder;
   focus: string;
+  plan: OnboardingPlanInput;
 }
 
 function focusForSkill(ladder: Ladder, declaredLevel: DeclaredLevel, requested?: string): string {
@@ -733,9 +746,6 @@ export async function completeOnboarding(
 
   const existingShelf = await getSkillsWithPlans(userId, admin);
   const existingByName = new Map(existingShelf.map((entry) => [entry.skill.name.trim().toLowerCase(), entry]));
-  const cuePlace = data.plan.cuePlace ?? '';
-  const cueAfter = data.plan.cueAfter ?? '';
-  const suppliedIfThen = data.plan.ifThenText?.trim();
 
   // Ladders: use supplied ones (e.g. client preview/fallback) or ask Ollie (105B → template).
   const prepared: PreparedSkill[] = await Promise.all(
@@ -744,12 +754,13 @@ export async function completeOnboarding(
       // Trust a supplied (e.g. client preview) ladder only if it is real content; a stub/echo
       // falls through to Ollie + template fallback instead of being stored as source='ai'.
       const suppliedLadder = item.ladder && !isPlaceholderLadder(item.ladder) ? item.ladder : null;
+      const plan = item.plan ?? data.plan;
       const ladder =
         suppliedLadder ??
         (await generateLadder({
           skill: name,
           declaredLevel: item.declaredLevel,
-          minutes: data.plan.minutesTarget,
+          minutes: plan.minutesTarget,
           language: data.ollieLang,
           admin,
           userId,
@@ -760,6 +771,7 @@ export async function completeOnboarding(
         declaredLevel: item.declaredLevel,
         ladder,
         focus: focusForSkill(ladder, item.declaredLevel, item.focusMilestone),
+        plan,
       };
     }),
   );
@@ -801,16 +813,20 @@ export async function completeOnboarding(
         newlyInserted.push(skillId);
       }
 
+      const plan = item.plan;
+      const suppliedIfThen = plan.ifThenText?.trim();
+      const planCuePlace = plan.cuePlace ?? '';
+      const planCueAfter = plan.cueAfter ?? '';
       const ifThenText = suppliedIfThen && suppliedIfThen.length > 0
         ? suppliedIfThen
-        : composeIfThen(cuePlace, cueAfter, data.plan.minutesTarget, item.name);
+        : composeIfThen(planCuePlace, planCueAfter, plan.minutesTarget, item.name);
       await upsertPlanForSkill(admin, userId, skillId, {
-        daysOfWeek: data.plan.daysOfWeek,
-        minutesTarget: data.plan.minutesTarget,
-        preferredTime: data.plan.preferredTime,
+        daysOfWeek: plan.daysOfWeek,
+        minutesTarget: plan.minutesTarget,
+        preferredTime: plan.preferredTime,
         ifThenText,
-        cueAfter,
-        cuePlace,
+        cueAfter: planCueAfter,
+        cuePlace: planCuePlace,
       });
 
       if (!firstSkillId) firstSkillId = skillId;
@@ -875,13 +891,13 @@ export async function addSkill(
     throw new AppError('conflict', 'You already track that skill.');
   }
 
-  const selected = pickSelected(shelf, profile.activeSkillId);
-  const basePlan = selected?.plan ?? shelf[0].plan;
+  // Each added skill gets its own schedule: supplied plan, else sensible own default.
+  const planInput = data.plan ?? DEFAULT_ADD_SKILL_PLAN;
   const level: DeclaredLevel = data.declaredLevel ?? 'some';
   const ladder = await generateLadder({
     skill: name,
     declaredLevel: level,
-    minutes: basePlan.minutesTarget,
+    minutes: planInput.minutesTarget,
     language: profile.ollieLang,
     admin,
     userId,
@@ -906,13 +922,18 @@ export async function addSkill(
 
   let plan: HabitPlan;
   try {
+    const cuePlace = planInput.cuePlace ?? '';
+    const cueAfter = planInput.cueAfter ?? '';
+    const suppliedIfThen = planInput.ifThenText?.trim();
     plan = await upsertPlanForSkill(admin, userId, skill.id, {
-      daysOfWeek: [...basePlan.daysOfWeek],
-      minutesTarget: basePlan.minutesTarget,
-      preferredTime: basePlan.preferredTime,
-      ifThenText: composeIfThen(basePlan.cuePlace, basePlan.cueAfter, basePlan.minutesTarget, name),
-      cueAfter: basePlan.cueAfter,
-      cuePlace: basePlan.cuePlace,
+      daysOfWeek: [...planInput.daysOfWeek],
+      minutesTarget: planInput.minutesTarget,
+      preferredTime: planInput.preferredTime,
+      ifThenText: suppliedIfThen && suppliedIfThen.length > 0
+        ? suppliedIfThen
+        : composeIfThen(cuePlace, cueAfter, planInput.minutesTarget, name),
+      cueAfter,
+      cuePlace,
     });
   } catch (error) {
     const { error: cleanupError } = await admin.from('skills').delete().eq('id', skill.id).eq('user_id', userId);

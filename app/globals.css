@@ -1,0 +1,30 @@
+:root {
+  --indigo: #1e2a78;
+  --indigo-deep: #141d56;
+  --cream: #fbf1de;
+  --paper: #f3e4cb;
+  --marigold: #f6a723;
+  --marigold-light: #ffc64b;
+  --vermilion: #e4472b;
+  --vermilion-deep: #c7361c;
+  --leaf: #1e7a52;
+  --leaf-deep: #155c3d;
+  --ink: #1b1a2f;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}

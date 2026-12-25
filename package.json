@@ -1,0 +1,32 @@
+{
+  "name": "elo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Elo — your daily proof, rated. A voice-proof skill tracker and fair Season League for small Crews.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify": "bun run typecheck && bun run test && bun run build",
+    "probes": "bun run scripts/day0-probes.ts"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.7.0",
+    "@supabase/supabase-js": "^2.89.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sarvamai": "^1.1.25",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

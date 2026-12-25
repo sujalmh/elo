@@ -1,0 +1,195 @@
+/* Call reminders card — matches the Painted League Settings paper field. */
+
+.section {
+  position: relative;
+  margin-top: 30px;
+  padding: 22px 18px 20px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 22px;
+  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink, #1b1a2f);
+}
+
+.lede {
+  margin: 6px 0 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(27, 26, 47, 0.78);
+}
+
+.form {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--ink, #1b1a2f);
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.input::placeholder {
+  color: rgba(27, 26, 47, 0.5);
+}
+
+.input:focus-visible,
+.checkbox:focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 2px;
+}
+
+.input:disabled {
+  opacity: 0.65;
+}
+
+.helper {
+  margin: 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(27, 26, 47, 0.68);
+}
+
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--paper, #f3e4cb);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.checkRowMuted {
+  opacity: 0.72;
+}
+
+.checkbox {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  margin: 1px 0 0;
+  accent-color: var(--indigo, #1e2a78);
+  cursor: pointer;
+}
+
+.checkCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.checkTitle {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--ink, #1b1a2f);
+}
+
+.checkHint {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: rgba(27, 26, 47, 0.72);
+}
+
+.callable {
+  margin: 0;
+  padding: 9px 12px;
+  background: rgba(30, 122, 82, 0.12);
+  border-left: 4px solid var(--leaf, #1e7a52);
+  border-radius: 8px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink, #1b1a2f);
+}
+
+.error {
+  margin: 0;
+  padding: 9px 12px;
+  background: rgba(199, 54, 28, 0.1);
+  border: 2px solid var(--vermilion-deep, #c7361c);
+  border-radius: 10px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--ink, #1b1a2f);
+}
+
+.status {
+  margin: 0;
+  padding: 9px 12px;
+  background: rgba(30, 122, 82, 0.16);
+  border: 2px solid var(--leaf-deep, #155c3d);
+  border-radius: 10px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--ink, #1b1a2f);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .section {
+    padding: 24px 22px 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .input,
+  .checkbox,
+  .checkRow {
+    transition: none;
+  }
+}

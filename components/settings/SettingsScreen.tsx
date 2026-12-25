@@ -23,6 +23,7 @@ import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
 import { adaptIfThenText } from '@/components/skills/planIfThen';
+import { ContactSettingsCard } from './ContactSettingsCard';
 import styles from './SettingsScreen.module.css';
 
 export interface SettingsScreenProps {
@@ -720,6 +721,9 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
             Adds a recurring calendar reminder that matches your plan.
           </p>
         </section>
+
+        {/* 3b — Call reminders (phone, consent, toggle) */}
+        <ContactSettingsCard />
 
         {/* 4 — Your Crew */}
         <section className={styles.section} aria-labelledby={`${uid}-crew`}>

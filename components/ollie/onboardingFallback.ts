@@ -17,7 +17,7 @@ export const DEFAULT_ONBOARDING_PLAN: OnboardingProposal['plan'] = {
   preferredTime: '19:30',
 };
 
-export const QUICK_SKILLS: readonly string[] = ['Guitar', 'Python', 'Cooking', 'UPSC', 'Fitness', 'Tamil'];
+export const QUICK_SKILLS: readonly string[] = ['Guitar', 'Python', 'Reading', 'Cooking', 'UPSC', 'Fitness', 'Tamil'];
 
 const TIME_RE = /^((0[6-9])|(1[0-9])|(2[0-3])):[0-5][0-9]$/;
 
@@ -113,6 +113,7 @@ export function mergeProposal(
 const KNOWN_SKILLS: ReadonlyArray<{ keys: string[]; name: string }> = [
   { keys: ['guitar', 'ukulele', 'bass guitar'], name: 'Guitar' },
   { keys: ['python'], name: 'Python' },
+  { keys: ['reading', 'read books', 'book reading', 'books'], name: 'Reading' },
   { keys: ['cooking', 'cook', 'baking', 'bake'], name: 'Cooking' },
   { keys: ['upsc'], name: 'UPSC' },
   { keys: ['fitness', 'gym', 'workout', 'yoga', 'running'], name: 'Fitness' },

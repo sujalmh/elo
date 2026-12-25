@@ -1,4 +1,4 @@
-/* Today — personalised tracker on the warm paper field (Painted League). */
+/* Today — calm, non-repetitive tracker on the warm paper field (Painted League). */
 
 .screen {
   position: relative;
@@ -87,6 +87,18 @@
   flex-direction: column;
 }
 
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ---------- Top bar ---------- */
 
 .top {
@@ -109,37 +121,6 @@
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
-}
-
-.flameBadge {
-  position: absolute;
-  right: -8px;
-  bottom: -7px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 33px;
-  pointer-events: none;
-}
-
-.flameSvg {
-  display: block;
-  width: 30px;
-  height: 33px;
-}
-
-.flameNum {
-  position: absolute;
-  top: 13px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 900;
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: -0.03em;
-  color: var(--ink, #1b1a2f);
 }
 
 .dayLine {
@@ -214,10 +195,10 @@
   background: rgba(27, 26, 47, 0.12);
 }
 
-/* ---------- Skill shelf strip (compact painted tiles) ---------- */
+/* ---------- ONE skills strip: rich per-skill painted tiles ---------- */
 
 .shelfSection {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .shelfHead {
@@ -259,8 +240,9 @@
   touch-action: manipulation;
 }
 
-.shelfHead .sectionLink {
-  /* Keep the 44px tap target without inflating the compact shelf header row. */
+.shelfHead .sectionLink,
+.cueHead .sectionLink {
+  /* Keep the 44px tap target without inflating the compact header row. */
   margin: -7px 0;
 }
 
@@ -270,14 +252,16 @@
 
 .shelfStrip {
   display: flex;
+  align-items: stretch;
   gap: 8px;
   margin-left: calc(-1 * var(--today-gutter));
   margin-right: calc(-1 * var(--today-gutter));
-  padding: 6px var(--today-gutter) 10px;
+  padding: 8px var(--today-gutter) 10px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
+  scroll-padding-inline: var(--today-gutter);
   scroll-snap-type: x proximity;
   scrollbar-width: none;
 }
@@ -295,11 +279,11 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  width: 120px;
-  min-height: 78px;
-  padding: 7px 8px 7px;
+  align-items: stretch;
+  gap: 0;
+  width: 158px;
+  min-height: 118px;
+  padding: 8px 9px 8px;
   text-align: left;
   border: 2.5px solid var(--ink, #1b1a2f);
   border-radius: 14px;
@@ -347,30 +331,38 @@
   pointer-events: none;
 }
 
+.shelfTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .shelfGlyph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
   border: 2px solid var(--ink, #1b1a2f);
   border-radius: 50%;
   box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
 }
 
 .shelfGlyph svg {
-  width: 21px;
-  height: 21px;
+  width: 19px;
+  height: 19px;
 }
 
 .shelfName {
   display: block;
-  max-width: 100%;
+  min-width: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.12;
   letter-spacing: -0.01em;
   overflow: hidden;
@@ -378,15 +370,119 @@
   white-space: nowrap;
 }
 
-.shelfMinutes {
+.shelfProgressRow {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+
+.shelfProgressText {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 10.5px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shelfBar {
   display: block;
-  margin-top: -1px;
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  background: rgba(27, 26, 47, 0.16);
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.shelfBarFill {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  border-radius: 999px;
+  transition: width 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.shelfMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 3px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
-  font-size: 10.5px;
+  font-size: 10px;
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelfRun {
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelfProof {
   opacity: 0.9;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelfProofToday {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0 4px 1px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 6px;
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+  font-weight: 800;
+  opacity: 1;
+}
+
+.shelfElo {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 1px 5px 2px;
+  background: rgba(251, 241, 222, 0.24);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border: 1.5px solid currentColor;
+  border-radius: 7px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 9.5px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.shelfEloRating {
+  font-weight: 800;
+}
+
+.shelfEloRank {
+  opacity: 0.88;
+}
+
+.shelfEloDelta {
+  font-weight: 800;
+}
+
+.shelfEloUp {
+  opacity: 1;
+}
+
+.shelfEloDown {
+  opacity: 0.82;
 }
 
 .addCard {
@@ -395,8 +491,8 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: 120px;
-  min-height: 78px;
+  width: 158px;
+  min-height: 118px;
   padding: 6px 8px;
   background: transparent;
   color: var(--ink, #1b1a2f);
@@ -448,307 +544,95 @@
   border-left: 4px solid var(--vermilion-deep, #c7361c);
 }
 
-/* ---------- Selected skill tracker card (compact live hero) ---------- */
+/* ---------- ONE action card for the selected skill (prompt, season, CTA) ---------- */
 
-.heroCard {
+.actionCard {
   position: relative;
-  margin-top: 6px;
-  padding: 9px 11px 9px;
+  margin-top: 8px;
+  padding: 10px 11px 11px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
   border-radius: 20px;
   box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
 }
 
-.heroTop {
+.actionTop {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
+  justify-content: space-between;
+  gap: 4px 10px;
 }
 
-.heroTitles {
-  flex: 1;
-  min-width: 0;
-}
-
-.heroKicker {
-  margin: 0;
+.eventPlate {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px 3px;
+  background: var(--marigold-light, #ffc64b);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 6px;
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
   font-size: 10.5px;
   line-height: 1.2;
-  letter-spacing: 0.01em;
-  opacity: 0.86;
-}
-
-.heroNameRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  min-width: 0;
-}
-
-.heroGlyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  background: var(--cream, #fbf1de);
-  color: var(--ink, #1b1a2f);
-  border: 2px solid var(--ink, #1b1a2f);
-  border-radius: 9px;
-  box-shadow: 1.5px 2px 0 var(--ink, #1b1a2f);
-  transform: rotate(-2deg);
-}
-
-.heroGlyph svg {
-  width: 21px;
-  height: 21px;
-}
-
-.heroName {
-  margin: 0;
-  min-width: 0;
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 900;
-  font-size: 23px;
-  line-height: 1;
-  letter-spacing: -0.025em;
-  overflow-wrap: anywhere;
-}
-
-.heroFocus {
-  display: -webkit-box;
-  margin: 4px 0 0;
-  overflow: hidden;
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 600;
-  font-size: 11.5px;
-  line-height: 1.3;
-  text-wrap: pretty;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-/* Weekly ring gauge on a cream plate — reads the same on every skill theme. */
-
-.ringWrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 86px;
-  height: 86px;
-  background: var(--cream, #fbf1de);
-  color: var(--ink, #1b1a2f);
-  border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 50%;
-  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
-}
-
-.ringSvg {
-  position: absolute;
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
-  transform: rotate(-90deg);
-}
-
-.ringTrack,
-.ringFill {
-  fill: none;
-  stroke-width: 8;
-}
-
-.ringTrack {
-  stroke: rgba(27, 26, 47, 0.16);
-}
-
-.ringFill {
-  stroke: var(--ink, #1b1a2f);
-  stroke-linecap: round;
-  stroke-dashoffset: var(--ring-offset);
-  animation: ringDraw 820ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.ringCenter {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  max-width: 68px;
-  text-align: center;
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-}
-
-.ringNum {
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 900;
-  font-size: 23px;
-  line-height: 0.92;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink, #1b1a2f);
-}
-
-.ringOf {
-  margin-top: 1px;
-  font-weight: 700;
-  font-size: 8.5px;
-  line-height: 1.15;
-  letter-spacing: 0.005em;
-  color: rgba(27, 26, 47, 0.86);
+  transform: rotate(-1.5deg);
   white-space: nowrap;
 }
 
-.ringPct {
-  font-weight: 800;
-  font-size: 9.5px;
-  line-height: 1.15;
-  color: var(--vermilion-deep, #c7361c);
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes ringDraw {
-  from {
-    stroke-dashoffset: var(--ring-full);
-  }
-  to {
-    stroke-dashoffset: var(--ring-offset);
-  }
-}
-
-/* Stats row: 7-day bars + season pips + streak + proof trend */
-
-.heroStats {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  margin-top: 7px;
-  padding-top: 6px;
-  border-top: 2px dashed rgba(27, 26, 47, 0.3);
-  border-top-color: color-mix(in srgb, currentColor 30%, transparent);
-}
-
-.weekBars {
-  display: grid;
-  flex: 0 0 112px;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  align-items: end;
-  gap: 4px;
-}
-
-.weekCol {
-  display: flex;
-  flex-direction: column;
+.streakStat {
+  display: inline-flex;
   align-items: center;
-  gap: 3px;
-  min-width: 0;
-}
-
-.weekTrack {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  max-width: 13px;
-  height: 28px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgba(27, 26, 47, 0.14);
-  background: color-mix(in srgb, currentColor 18%, transparent);
-}
-
-.weekColToday .weekTrack {
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 72%, transparent);
-}
-
-.weekFill {
-  display: block;
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: currentColor;
-  opacity: 0.86;
-  transform-origin: bottom center;
-  animation: barGrow 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.weekFillToday {
-  opacity: 1;
-  box-shadow: inset 0 0 0 1.5px var(--cream, #fbf1de);
-}
-
-.weekDay {
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 800;
-  font-size: 9px;
-  line-height: 1;
-  opacity: 0.8;
-}
-
-.weekDayToday {
-  opacity: 1;
-  font-weight: 900;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 2px;
-}
-
-@keyframes barGrow {
-  from {
-    transform: scaleY(0.08);
-    opacity: 0.4;
-  }
-  to {
-    transform: scaleY(1);
-    opacity: 0.86;
-  }
-}
-
-.statCol {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
+  gap: 4px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
   font-size: 11px;
-  line-height: 1.25;
-}
-
-.statRow {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-.statText {
-  min-width: 0;
+  line-height: 1.2;
   white-space: nowrap;
-}
-
-.statNum {
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 900;
-  font-size: 12.5px;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.statOf {
-  font-weight: 700;
-  opacity: 0.82;
 }
 
 .statFlame {
   display: inline-flex;
   flex-shrink: 0;
+}
+
+.streakNum {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.actionPrompt {
+  margin: 6px 0 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.33;
+  color: var(--ink, #1b1a2f);
+  text-wrap: pretty;
+}
+
+.actionFocus {
+  margin: 3px 0 0;
+  overflow: hidden;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.3;
+  color: rgba(27, 26, 47, 0.82);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seasonRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .seasonPips {
@@ -763,25 +647,24 @@
   width: 9px;
   height: 9px;
   flex-shrink: 0;
-  border: 1.5px solid currentColor;
+  border: 1.5px solid var(--ink, #1b1a2f);
   border-radius: 50%;
 }
 
 .pipDone {
-  background: currentColor;
+  background: var(--ink, #1b1a2f);
 }
 
 .pipToday {
-  border-color: var(--ink, #1b1a2f);
   box-shadow: 0 0 0 1.5px var(--cream, #fbf1de);
 }
 
 .pipRest {
-  background: color-mix(in srgb, currentColor 32%, transparent);
+  background: rgba(27, 26, 47, 0.3);
 }
 
 .pipUpcoming {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .pipMissed {
@@ -789,136 +672,24 @@
   opacity: 0.7;
 }
 
-.trend {
-  display: block;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.trendDown .statNum {
-  opacity: 0.9;
-}
-
-.gems {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.gem {
-  display: block;
-  color: currentColor;
-}
-
-.gemHalf {
-  opacity: 0.95;
-}
-
-.gemsLabel {
-  font-size: 10.5px;
+.seasonText {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
-  opacity: 0.9;
-  white-space: nowrap;
-}
-
-@keyframes badgeSettle {
-  0% {
-    transform: scale(0.6) translateY(3px);
-    opacity: 0;
-  }
-  70% {
-    transform: scale(1.06) translateY(0);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
-}
-
-.ringWrap {
-  animation: badgeSettle 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.heroNote {
-  margin: 7px 0 0;
-  padding: 6px 8px;
-  border: 2px dashed rgba(27, 26, 47, 0.42);
-  border-color: color-mix(in srgb, currentColor 42%, transparent);
-  border-radius: 10px;
-  background: rgba(251, 241, 222, 0.22);
-  background: color-mix(in srgb, currentColor 11%, transparent);
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 600;
-  font-size: 11.5px;
-  line-height: 1.35;
-}
-
-/* ---------- Today's nudge (compact strip) ---------- */
-
-.nudge {
-  margin-top: 6px;
-  padding: 6px 11px 7px;
-  background: var(--cream, #fbf1de);
-  color: var(--ink, #1b1a2f);
-  border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 14px;
-  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
-}
-
-.nudgeHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.nudgeTitle {
-  margin: 0;
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 800;
-  font-size: 14.5px;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  color: var(--ink, #1b1a2f);
-}
-
-.sectionTitle {
-  margin: 0;
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 800;
-  font-size: 21px;
-  line-height: 1.15;
-  letter-spacing: -0.015em;
-  color: var(--ink, #1b1a2f);
-}
-
-.eventPlate {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px 3px;
-  background: var(--marigold-light, #ffc64b);
-  color: var(--ink, #1b1a2f);
-  border: 2px solid var(--ink, #1b1a2f);
-  border-radius: 6px;
-  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 800;
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.2;
-  transform: rotate(-1.5deg);
   white-space: nowrap;
 }
 
-.nudgePrompt {
-  margin: 4px 0 0;
+.actionNote {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border: 2px dashed rgba(27, 26, 47, 0.42);
+  border-radius: 10px;
+  background: rgba(246, 167, 35, 0.16);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.32;
-  color: var(--ink, #1b1a2f);
-  text-wrap: pretty;
 }
 
 /* ---------- CTA area ---------- */
@@ -927,8 +698,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 7px;
+  margin-top: 8px;
 }
 
 .ctaButton {
@@ -967,8 +738,8 @@
   text-align: center;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 12.5px;
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.32;
   color: rgba(27, 26, 47, 0.82);
 }
 
@@ -1014,12 +785,12 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 2px;
-  padding: 12px 14px;
-  background: var(--cream, #fbf1de);
+  padding: 10px 12px;
+  background: var(--paper, #f3e4cb);
   color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
   border-radius: 16px;
-  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
   transform: rotate(-0.6deg);
 }
 
@@ -1028,8 +799,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--vermilion, #e4472b);
   border: 2.5px solid var(--ink, #1b1a2f);
@@ -1044,17 +815,17 @@
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 19px;
+  font-size: 17px;
   line-height: 1.15;
   letter-spacing: -0.015em;
 }
 
 .sealedLine {
-  margin: 3px 0 0;
+  margin: 2px 0 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 500;
-  font-size: 13.5px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.32;
 }
 
 /* ---------- Technical pending ---------- */
@@ -1065,12 +836,12 @@
   align-items: stretch;
   gap: 8px;
   margin-bottom: 2px;
-  padding: 14px 14px 13px;
+  padding: 12px 12px 11px;
   background: var(--indigo-deep, #141d56);
   color: var(--cream, #fbf1de);
   border: 2.5px dashed rgba(251, 241, 222, 0.82);
-  border-radius: 18px;
-  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  border-radius: 16px;
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
   text-align: center;
 }
 
@@ -1078,7 +849,7 @@
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: clamp(19px, 5.2vw, 23px);
+  font-size: clamp(17px, 4.8vw, 21px);
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--cream, #fbf1de);
@@ -1088,8 +859,8 @@
   margin: 0 0 4px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 500;
-  font-size: 13.5px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.38;
   color: var(--cream, #fbf1de);
 }
 
@@ -1097,15 +868,15 @@
   margin: 2px 0 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--marigold-light, #ffc64b);
 }
 
-/* ---------- Recent practice ---------- */
+/* ---------- ONE recent practice list ---------- */
 
 .recent {
-  margin-top: 26px;
+  margin-top: 24px;
 }
 
 .recentHead {
@@ -1116,130 +887,21 @@
   gap: 4px 12px;
 }
 
-/* Horizontal photo strip (contained scroll, no page overflow). */
-
-.photoStrip {
-  display: flex;
-  gap: 10px;
-  margin: 10px calc(-1 * var(--today-gutter)) 0;
-  padding: 4px var(--today-gutter) 6px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-}
-
-.photoStrip::-webkit-scrollbar {
-  display: none;
-}
-
-.photoCell {
-  flex: 0 0 auto;
-  scroll-snap-align: start;
-}
-
-.photoCard {
-  display: flex;
-  flex-direction: column;
-  width: 146px;
-  min-height: 44px;
-  padding: 6px 6px 8px;
-  background: var(--cream, #fbf1de);
-  color: var(--ink, #1b1a2f);
-  border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 14px;
-  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
-  text-decoration: none;
-  transition:
-    transform 120ms ease,
-    box-shadow 120ms ease;
-}
-
-a.photoCard:hover {
-  transform: translateY(-2px) rotate(-0.6deg);
-  box-shadow: 3px 6px 0 var(--ink, #1b1a2f);
-}
-
-a.photoCard:active {
-  transform: translate(1px, 2px);
-  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
-}
-
-.photoFrame {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 92px;
-  background: var(--paper, #f3e4cb);
-  border: 2px solid var(--ink, #1b1a2f);
-  border-radius: 9px;
-  overflow: hidden;
-}
-
-.photoImg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.photoGlyph {
-  width: 46px;
-  height: 46px;
-  color: var(--ink, #1b1a2f);
-}
-
-.photoScore {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  padding: 1px 5px 2px;
-  background: var(--cream, #fbf1de);
-  color: var(--ink, #1b1a2f);
-  border: 1.5px solid var(--ink, #1b1a2f);
-  border-radius: 5px;
-  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 800;
-  font-size: 10px;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-
-.photoTitle {
-  display: -webkit-box;
-  margin: 6px 2px 0;
-  overflow: hidden;
+.sectionTitle {
+  margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 12.5px;
-  line-height: 1.18;
-  letter-spacing: -0.005em;
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
   color: var(--ink, #1b1a2f);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.photoMeta {
-  margin: 3px 2px 0;
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 600;
-  font-size: 10.5px;
-  line-height: 1.25;
-  color: rgba(27, 26, 47, 0.76);
-  white-space: nowrap;
 }
 
 .sessionList {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -1366,13 +1028,13 @@ a.sessionRow:active {
   text-align: center;
 }
 
-/* ---------- Below the fold: cue, 2-min version, reminder ---------- */
+/* ---------- Below the fold: quiet cue, 2-minute version, reminder ---------- */
 
 .extras {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  margin-top: 30px;
+  gap: 20px;
+  margin-top: 26px;
 }
 
 .cueBlock {
@@ -1388,12 +1050,14 @@ a.sessionRow:active {
 }
 
 .cueText {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
+  padding-left: 12px;
+  border-left: 3px solid rgba(27, 26, 47, 0.35);
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-style: italic;
   font-weight: 600;
-  font-size: clamp(18px, 4.8vw, 20px);
-  line-height: 1.35;
+  font-size: clamp(15px, 4.2vw, 17px);
+  line-height: 1.38;
   color: var(--ink, #1b1a2f);
   text-wrap: pretty;
 }
@@ -1404,40 +1068,39 @@ a.sessionRow:active {
 }
 
 .planCard {
-  padding: 16px 18px 18px;
+  padding: 11px 13px 12px;
   background: var(--cream, #fbf1de);
   color: var(--ink, #1b1a2f);
-  border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 18px;
-  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
 }
 
 .planTitle {
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 20px;
+  font-size: 16px;
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--ink, #1b1a2f);
 }
 
 .planMinutes {
-  margin: 4px 0 0;
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 900;
-  font-size: clamp(28px, 7vw, 34px);
-  line-height: 1.02;
-  letter-spacing: -0.025em;
-  color: var(--ink, #1b1a2f);
+  margin: 3px 0 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 12px;
+  line-height: 1.2;
+  color: rgba(27, 26, 47, 0.84);
 }
 
 .planBody {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 500;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--ink, #1b1a2f);
 }
 
@@ -1447,10 +1110,10 @@ a.sessionRow:active {
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-  margin: 12px 2px 0;
+  margin: 10px 2px 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--ink, #1b1a2f);
 }
@@ -1467,95 +1130,15 @@ a.sessionRow:active {
   outline-offset: 3px;
 }
 
-/* ---------- Larger phones and up: let the hero breathe ---------- */
+/* ---------- Larger phones and up ---------- */
 
 @media (min-width: 390px) {
   .column {
     padding-top: 10px;
   }
 
-  .heroCard {
-    margin-top: 8px;
-    padding: 12px 13px 12px;
-    border-radius: 22px;
-  }
-
-  .heroName {
-    font-size: 27px;
-  }
-
-  .heroGlyph {
-    width: 34px;
-    height: 34px;
-  }
-
-  .heroGlyph svg {
-    width: 24px;
-    height: 24px;
-  }
-
-  .heroFocus {
-    font-size: 12.5px;
-    margin-top: 5px;
-  }
-
-  .heroKicker {
-    font-size: 11px;
-  }
-
-  .ringWrap {
-    width: 96px;
-    height: 96px;
-  }
-
-  .ringNum {
-    font-size: 26px;
-  }
-
-  .ringOf {
-    font-size: 9px;
-  }
-
-  .ringPct {
-    font-size: 10.5px;
-  }
-
-  .heroStats {
-    gap: 14px;
-    margin-top: 9px;
-    padding-top: 8px;
-  }
-
-  .weekBars {
-    flex-basis: 128px;
-    gap: 5px;
-  }
-
-  .weekTrack {
-    height: 34px;
-    max-width: 14px;
-  }
-
-  .weekDay {
-    font-size: 9.5px;
-  }
-
-  .statCol {
-    font-size: 12px;
-    gap: 3px;
-  }
-
-  .statNum {
-    font-size: 13.5px;
-  }
-
-  .pip {
-    width: 10px;
-    height: 10px;
-  }
-
   .shelfSection {
-    margin-top: 8px;
+    margin-top: 4px;
   }
 
   .shelfTitle {
@@ -1564,36 +1147,40 @@ a.sessionRow:active {
 
   .shelfCard,
   .addCard {
-    width: 132px;
-    min-height: 88px;
-  }
-
-  .shelfGlyph {
-    width: 34px;
-    height: 34px;
-  }
-
-  .shelfGlyph svg {
-    width: 24px;
-    height: 24px;
+    width: 166px;
+    min-height: 122px;
   }
 
   .shelfName {
-    font-size: 15px;
+    font-size: 13.5px;
   }
 
-  .shelfMinutes {
+  .shelfGlyph {
+    width: 30px;
+    height: 30px;
+  }
+
+  .shelfGlyph svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .shelfProgressText {
     font-size: 11px;
   }
 
-  .nudge {
-    margin-top: 8px;
-    padding: 8px 13px 9px;
-    border-radius: 16px;
+  .shelfMeta {
+    font-size: 10.5px;
   }
 
-  .nudgeTitle {
-    font-size: 16px;
+  .shelfElo {
+    font-size: 10px;
+  }
+
+  .actionCard {
+    margin-top: 10px;
+    padding: 12px 13px 13px;
+    border-radius: 22px;
   }
 
   .eventPlate {
@@ -1601,15 +1188,32 @@ a.sessionRow:active {
     padding: 3px 9px 4px;
   }
 
-  .nudgePrompt {
-    margin-top: 5px;
+  .streakStat {
+    font-size: 11.5px;
+  }
+
+  .actionPrompt {
+    margin-top: 7px;
     font-size: 12.5px;
     line-height: 1.38;
   }
 
+  .actionFocus {
+    font-size: 11.5px;
+  }
+
+  .pip {
+    width: 10px;
+    height: 10px;
+  }
+
+  .seasonText {
+    font-size: 11.5px;
+  }
+
   .cta {
-    gap: 10px;
-    margin-top: 9px;
+    gap: 9px;
+    margin-top: 10px;
   }
 
   .restPanel {
@@ -1623,6 +1227,14 @@ a.sessionRow:active {
   .restLine {
     font-size: 12.5px;
   }
+
+  .sectionTitle {
+    font-size: 21px;
+  }
+
+  .sessionList {
+    margin-top: 12px;
+  }
 }
 
 @media (min-width: 720px) {
@@ -1630,58 +1242,34 @@ a.sessionRow:active {
     padding-top: 22px;
   }
 
-  .heroCard {
-    padding: 16px 16px 15px;
-  }
-
-  .heroName {
-    font-size: 32px;
-  }
-
-  .ringWrap {
-    width: 108px;
-    height: 108px;
-  }
-
-  .ringNum {
-    font-size: 30px;
-  }
-
-  .ringOf {
-    font-size: 10px;
-  }
-
-  .ringPct {
-    font-size: 11.5px;
-  }
-
-  .weekTrack {
-    height: 42px;
-    max-width: 16px;
-  }
-
-  .weekBars {
-    flex-basis: 150px;
-  }
-
-  .statCol {
-    font-size: 13px;
-  }
-
-  .statNum {
-    font-size: 15px;
-  }
-
-  .nudgePrompt {
-    font-size: 14px;
-  }
-
-  .photoCard {
+  .shelfCard,
+  .addCard {
     width: 172px;
   }
 
-  .photoFrame {
-    height: 116px;
+  .actionCard {
+    padding: 14px 16px 15px;
+  }
+
+  .actionPrompt {
+    font-size: 13.5px;
+  }
+
+  .actionFocus {
+    font-size: 12.5px;
+  }
+
+  .sessionRow {
+    gap: 12px;
+    padding: 9px 12px 9px 9px;
+  }
+
+  .sessionTitle {
+    font-size: 16px;
+  }
+
+  .sessionMeta {
+    font-size: 13px;
   }
 }
 
@@ -1694,7 +1282,7 @@ a.sessionRow:active {
 
   .shelfCard,
   .addCard {
-    width: 114px;
+    width: 152px;
   }
 
   .sessionRow {
@@ -1717,22 +1305,12 @@ a.sessionRow:active {
   .addCard,
   .sessionRow,
   a.sessionRow:hover,
-  a.sessionRow:active,
-  .photoCard,
-  a.photoCard:hover,
-  a.photoCard:active,
-  .weekFill {
+  a.sessionRow:active {
     transition: none;
     transform: none;
   }
 
-  .ringFill,
-  .ringWrap,
-  .weekFill {
-    animation: none;
-  }
-
-  .ringFill {
-    stroke-dashoffset: var(--ring-offset);
+  .shelfBarFill {
+    transition: none;
   }
 }

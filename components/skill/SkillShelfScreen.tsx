@@ -26,6 +26,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
+import { adaptIfThenText } from '@/components/skills/planIfThen';
 import { ensureSkills } from './synthesizeSkill';
 import {
   alignOverviewToSummary,
@@ -488,11 +489,16 @@ export function SkillShelfScreen({
       setPlanError('Pick a preferred time for this skill.');
       return;
     }
-    const ifThen = planIfThen.trim();
-    if (ifThen.length < 1 || ifThen.length > 200) {
+    const rawIfThen = planIfThen.trim();
+    if (rawIfThen.length < 1 || rawIfThen.length > 200) {
       setPlanError('Write a short if-then sentence (1 to 200 characters).');
       return;
     }
+    const ifThen = adaptIfThenText(rawIfThen, {
+      minutesTarget: planMinutes,
+      preferredTime: planTime,
+    });
+    setPlanIfThen(ifThen);
 
     const applyLocally = (next: Partial<HabitPlan>) => {
       setOverview((prev) =>

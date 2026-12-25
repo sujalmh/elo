@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/Button';
 import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
+import { adaptIfThenText } from '@/components/skills/planIfThen';
 import styles from './SettingsScreen.module.css';
 
 export interface SettingsScreenProps {
@@ -280,6 +281,10 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
       setPlanError('Write a short if-then sentence (1 to 200 characters).');
       return;
     }
+    const adaptedIfThen = adaptIfThenText(trimmedIfThen, {
+      minutesTarget: minutesNum,
+      preferredTime,
+    });
 
     const selectedSkill = skillList.find((skill) => skill.id === selectedSkillId) ?? null;
 
@@ -289,7 +294,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         daysOfWeek: days,
         minutesTarget: minutesNum,
         preferredTime,
-        ifThenText: trimmedIfThen,
+        ifThenText: adaptedIfThen,
       };
       if (selectedSkill) payload.skillId = selectedSkill.id;
       const res = await fetch(API.plan, {

@@ -11,3 +11,6 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 .DS_Store
+
+# Day-0 probe raw evidence (summarised in README; never commit API keys)
+research/probes/

@@ -1,0 +1,589 @@
+/* Log practice sheet — cream paper card, bottom sheet on mobile, centred ≥600px. */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink, #1b1a2f);
+  overflow: hidden;
+}
+
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.dialog::backdrop {
+  background: rgba(20, 29, 86, 0.64);
+}
+
+.dialog[open]::backdrop {
+  animation: backdropIn 200ms ease-out both;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  padding: 24px 20px calc(18px + env(safe-area-inset-bottom, 0px));
+  animation: sheetLift 280ms cubic-bezier(0.2, 1.25, 0.3, 1) both;
+}
+
+.tape {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 62px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--marigold, #f6a723);
+  border: 2px solid var(--ink, #1b1a2f);
+  transform: translateX(-50%) rotate(-2deg);
+  pointer-events: none;
+}
+
+.title {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: clamp(23px, 6.4vw, 28px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink, #1b1a2f);
+  text-wrap: balance;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  margin-top: 14px;
+}
+
+/* ---------- Skill picker ---------- */
+
+.fieldGroup {
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  display: block;
+  margin: 0 0 6px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--ink, #1b1a2f);
+}
+
+.skillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skillTile {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 6px 12px 6px 7px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.skillTile:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.skillTile:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.skillTileActive {
+  border-width: 2.5px;
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+}
+
+.skillTileActive:hover:not(:disabled) {
+  transform: none;
+}
+
+.skillTileGlyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 10px;
+}
+
+.skillTileGlyph svg {
+  width: 26px;
+  height: 26px;
+}
+
+.skillTileName {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Minutes stepper ---------- */
+
+.minutesBlock {
+  display: flex;
+  flex-direction: column;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.stepBtn:active:not(:disabled) {
+  transform: translate(2px, 3px) scale(0.97);
+  box-shadow: 0 0 0 var(--ink, #1b1a2f);
+}
+
+.stepBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+}
+
+.numberBlock,
+.fixedMinutes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.fixedMinutes {
+  padding: 4px 0 2px;
+}
+
+.number {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
+  font-size: clamp(54px, 16vw, 68px);
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #1b1a2f);
+}
+
+.unit {
+  margin-top: 4px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink, #1b1a2f);
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.preset {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--ink, #1b1a2f);
+  border: 2px dashed rgba(27, 26, 47, 0.55);
+  border-radius: 12px;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.preset:hover:not(:disabled) {
+  border-style: solid;
+}
+
+.preset[aria-pressed='true'] {
+  background: var(--marigold, #f6a723);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.preset:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- Rescue / bonus notice ---------- */
+
+.noticeWrap {
+  margin-top: 12px;
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  background: var(--marigold-light, #ffc64b);
+  color: var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.noticeBonus {
+  background: var(--paper, #f3e4cb);
+  border-style: dashed;
+  box-shadow: none;
+}
+
+/* ---------- Note + photo fields ---------- */
+
+.noteField,
+.photoField {
+  display: flex;
+  flex-direction: column;
+  margin-top: 14px;
+}
+
+.textInput {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.textInput::placeholder {
+  color: rgba(27, 26, 47, 0.62);
+}
+
+.textInput:disabled {
+  opacity: 0.65;
+}
+
+.fileInput {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 6px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  border: 2px dashed var(--ink, #1b1a2f);
+  border-radius: 12px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.fileInput::file-selector-button {
+  min-height: 34px;
+  margin-right: 10px;
+  padding: 5px 12px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 9px;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.helper {
+  margin: 6px 2px 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: rgba(27, 26, 47, 0.78);
+}
+
+.fieldError {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--vermilion-deep, #c7361c);
+  border-radius: 6px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.photoPreviewWrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.photoPreview {
+  display: block;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.photoRemove {
+  min-height: 44px;
+  padding: 8px 4px;
+  background: transparent;
+  color: var(--ink, #1b1a2f);
+  border: 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* ---------- Error + actions ---------- */
+
+.error {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--vermilion-deep, #c7361c);
+  border-radius: 6px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+/* ---------- Completion state ---------- */
+
+.doneWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  text-align: center;
+}
+
+.doneSeal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--leaf, #1e7a52);
+  color: var(--cream, #fbf1de);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+}
+
+.doneLine {
+  margin: 0 0 4px;
+  max-width: 30ch;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink, #1b1a2f);
+  text-wrap: balance;
+}
+
+/* ---------- Screen-reader-only live region ---------- */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Focus ---------- */
+
+.dialog[open] :focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 3px;
+}
+
+.dialog[open] .title:focus-visible {
+  outline: none;
+}
+
+.dialog[open] .textInput:focus-visible,
+.dialog[open] .fileInput:focus-visible {
+  outline-offset: 1px;
+}
+
+/* ---------- Centred card from 600px ---------- */
+
+@media (min-width: 600px) {
+  .dialog[open] {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    border-bottom: 2.5px solid var(--ink, #1b1a2f);
+    border-radius: 26px;
+    box-shadow: 6px 7px 0 var(--ink, #1b1a2f);
+    padding-bottom: 24px;
+  }
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes sheetLift {
+  from {
+    opacity: 0;
+    transform: translateY(42px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheetFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: sheetFade 140ms linear both;
+  }
+
+  .dialog[open]::backdrop {
+    animation: backdropIn 140ms linear both;
+  }
+
+  .stepBtn,
+  .skillTile {
+    transition: none;
+  }
+
+  .stepBtn:active:not(:disabled),
+  .skillTile:hover:not(:disabled) {
+    transform: none;
+  }
+}

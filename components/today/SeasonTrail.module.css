@@ -159,6 +159,38 @@
   color: var(--cream, #fbf1de);
 }
 
+/* ---------- Ink tone: the same trail on the warm paper field ---------- */
+
+.ink .label {
+  color: var(--ink, #1b1a2f);
+}
+
+.ink .done,
+.ink .bonus,
+.ink .uturn {
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.ink .rest {
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px dashed var(--ink, #1b1a2f);
+}
+
+.ink .upcoming {
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px dashed rgba(27, 26, 47, 0.62);
+  opacity: 1;
+}
+
+.ink .neutral {
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid rgba(27, 26, 47, 0.62);
+  opacity: 1;
+}
+
 @media (max-height: 700px) {
   .trail {
     margin-top: 10px;

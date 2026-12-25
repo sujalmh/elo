@@ -8,9 +8,10 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "typegen": "next typegen",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "bun run typecheck && bun run test && bun run build",
+    "verify": "bun run typegen && bun run typecheck && bun run test && bun run build",
     "probes": "bun run scripts/day0-probes.ts"
   },
   "dependencies": {

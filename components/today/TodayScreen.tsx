@@ -187,7 +187,12 @@ export function TodayScreen({ profile, today, preview = false }: TodayScreenProp
       showRescueLink = today.isScheduled;
       break;
     case 'continue_checkin':
-      primary = { label: 'Continue your proof', onClick: () => openSheet('full'), mic: true };
+      // The check-in already exists for today (one per Proof Day) — go straight to the recorder.
+      primary = {
+        label: 'Continue your proof',
+        onClick: () => router.push(recordHref(today, preview, 'full')),
+        mic: true,
+      };
       break;
     case 'awaiting_answer':
       primary = { label: 'Answer Ollie', onClick: goOllie, mic: true };

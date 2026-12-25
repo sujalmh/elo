@@ -20,6 +20,11 @@ export interface AuthDialogProps {
   /** null = closed; otherwise the dialog opens on this tab. */
   mode: AuthMode | null;
   onClose: () => void;
+  /**
+   * Optional handler for a completed sign-in/sign-up. When provided it runs instead of the
+   * default router.push/router.refresh so callers (e.g. the invite landing) can route onward.
+   */
+  onSignedIn?: (res: Extract<AuthResponse, { status: 'signed_in' }>) => void;
 }
 
 const NETWORK_ERROR = "Couldn't reach Elo. Check your connection and try again.";
@@ -40,7 +45,14 @@ function readServerMessage(body: unknown): string | null {
  * /api/auth/signup or /api/auth/login. Never fakes success; every failure
  * shows an inline role="alert" message.
  */
-export function AuthDialog({ mode, onClose }: AuthDialogProps) {
+export function AuthDialog(props: AuthDialogProps) {
+  // Remount the dialog body whenever the requested mode changes (closed → signup/signin,
+  // or switching tabs on open) so the visible tab and fields always start in sync with
+  // the mode that opened the dialog.
+  return <AuthDialogBody key={props.mode ?? 'closed'} {...props} />;
+}
+
+function AuthDialogBody({ mode, onClose, onSignedIn }: AuthDialogProps) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<AuthMode>(mode ?? 'signup');
@@ -182,6 +194,10 @@ export function AuthDialog({ mode, onClose }: AuthDialogProps) {
     }
 
     if (data && data.status === 'signed_in') {
+      if (onSignedIn) {
+        onSignedIn(data);
+        return; // keep the button busy while the caller routes onward
+      }
       const target =
         data.nextPath ||
         (data.crew

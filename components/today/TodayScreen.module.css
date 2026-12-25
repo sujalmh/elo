@@ -61,7 +61,8 @@
   width: 100%;
   max-width: 460px;
   margin: 0 auto;
-  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  /* Clear the fixed dock (80px) plus the raised mic token (~30px above it) with breathing room. */
+  padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
 }
 
 .scatter,

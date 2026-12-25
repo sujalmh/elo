@@ -1,0 +1,1173 @@
+/**
+ * Elo shared seam: route paths and request/response types shared by the Next.js
+ * routes (server) and the UI (client). Owned by the manager — backend and UI
+ * both build against this file. Do not change shapes without telling the other
+ * side; add fields compatibly when possible.
+ *
+ * Conventions
+ * - All JSON unless noted. Errors: { error: { code, message, requestId?, retryable? } }.
+ * - Timestamps are ISO-8601 UTC strings. `proofDate` is YYYY-MM-DD in IST.
+ * - `daysOfWeek` is indexed 0..6 with 0 = Sunday (JS `Date#getDay()` order).
+ * - `preferredTime` is 24h "HH:MM" in Asia/Kolkata.
+ * - FormData field names are the camelCase field names below.
+ * - The client never computes scores, cutoffs, caps, streaks or copy text.
+ *   Use the values the server returns (and pure helpers in lib/domain).
+ */
+
+/* ------------------------------------------------------------------ */
+/* Product constants                                                    */
+/* ------------------------------------------------------------------ */
+
+export const APP_NAME = 'Elo';
+export const APP_TAGLINE = 'Your daily proof, rated.';
+export const TIMEZONE = 'Asia/Kolkata';
+
+export const MAX_CREW_MEMBERS = 8;
+export const MIN_CREW_MEMBERS = 2;
+export const SEASON_LENGTH_DAYS = 5;
+/** Issue #1 = 25 Dec 2026 (Proof Day starts 04:00 IST). */
+export const ISSUE_ONE_PROOF_DATE = '2026-12-25';
+export const PROOF_DAY_START_HOUR_IST = 4;
+
+/** Proof-audio uploads per user per Proof Day, including discarded takes. */
+export const PROOF_UPLOAD_CAP = 3;
+/** One post-rejection/void re-record attempt per Proof Day. */
+export const RE_RECORD_LIMIT = 1;
+
+export const FULL_PROOF_MIN_SECONDS = 10;
+export const FULL_PROOF_MAX_SECONDS = 28;
+export const RESCUE_MIN_SECONDS = 8;
+export const RESCUE_MAX_SECONDS = 15;
+export const ANSWER_MIN_SECONDS = 10;
+export const ANSWER_MAX_SECONDS = 20;
+export const ANSWER_MIN_WORDS = 8;
+export const TYPED_PROOF_MIN_WORDS = 20;
+export const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+export const MAX_CUSTOM_QUOTE_CHARS = 80;
+
+export const RESCUE_SCORE_CAP = 6.0;
+export const PRISM_VERIFY_THRESHOLD_DEFAULT = 0.7;
+export const PRISM_SAFETY_REJECT_THRESHOLD = 0.75;
+export const PRISM_ON_TASK_THRESHOLD = 0.75;
+
+/** Proof Score values that can occur (0–10, one decimal). */
+export const VALID_PROOF_SCORES = [0, 1.7, 3.3, 5, 6.7, 8.3, 10] as const;
+/** Proof Score values that can occur for a Rescue (capped at 6.0). */
+export const VALID_RESCUE_SCORES = [0, 1.7, 3.3, 5, 6] as const;
+
+export const LEAGUE_WEIGHTS = { growth: 0.05, quality: 0.55, consistency: 0.4 } as const;
+
+/* ------------------------------------------------------------------ */
+/* Vocabulary                                                           */
+/* ------------------------------------------------------------------ */
+
+export type ProofMode = 'full' | 'rescue' | 'bonus';
+
+export type EventType = 'teach_it' | 'tricky_bit' | 'from_memory' | 'remix' | 'before_after';
+
+/** Fixed order by Season day 1..5. */
+export const EVENT_ORDER: readonly EventType[] = [
+  'teach_it',
+  'tricky_bit',
+  'from_memory',
+  'remix',
+  'before_after',
+];
+
+/** Canonical Elo UI wording (design/ui-plan.md §4 supersedes old working names). */
+export const EVENT_LABEL: Record<EventType, string> = {
+  teach_it: 'Teach It',
+  tricky_bit: 'Tricky Bit',
+  from_memory: 'From Memory',
+  remix: 'Remix',
+  before_after: 'Before & After',
+};
+
+export type DeclaredLevel = 'new' | 'some' | 'comfortable';
+
+export const LEVEL_LABELS: Record<DeclaredLevel, string> = {
+  new: 'New to this',
+  some: 'Know a little',
+  comfortable: 'Comfortable',
+};
+
+/** Ollie's voice languages (11). English is the default. */
+export type OllieLang =
+  | 'en-IN'
+  | 'hi-IN'
+  | 'bn-IN'
+  | 'gu-IN'
+  | 'kn-IN'
+  | 'ml-IN'
+  | 'mr-IN'
+  | 'od-IN'
+  | 'pa-IN'
+  | 'ta-IN'
+  | 'te-IN';
+
+export const OLLIE_LANGS: readonly OllieLang[] = [
+  'en-IN',
+  'hi-IN',
+  'bn-IN',
+  'gu-IN',
+  'kn-IN',
+  'ml-IN',
+  'mr-IN',
+  'od-IN',
+  'pa-IN',
+  'ta-IN',
+  'te-IN',
+];
+
+export const OLLIE_LANG_LABELS: Record<OllieLang, string> = {
+  'en-IN': 'English',
+  'hi-IN': 'Hindi',
+  'bn-IN': 'Bengali',
+  'gu-IN': 'Gujarati',
+  'kn-IN': 'Kannada',
+  'ml-IN': 'Malayalam',
+  'mr-IN': 'Marathi',
+  'od-IN': 'Odia',
+  'pa-IN': 'Punjabi',
+  'ta-IN': 'Tamil',
+  'te-IN': 'Telugu',
+};
+
+export type AvatarColor = 'marigold' | 'leaf' | 'indigo' | 'vermilion' | 'sky' | 'rose';
+
+export type CrewRole = 'admin' | 'member';
+
+export type CheckKey = 'evidence' | 'explain' | 'struggle';
+
+export const CHECK_KEYS: readonly CheckKey[] = ['evidence', 'explain', 'struggle'];
+
+export type Tier = 0 | 1 | 2;
+
+/**
+ * Machine status. `needs_witness` is displayed to users as "Needs a Crewmate"
+ * (mechanics unchanged). `void` = voided by flags.
+ */
+export type ProofStatus =
+  | 'draft'
+  | 'uploaded'
+  | 'transcribing'
+  | 'phase_a'
+  | 'awaiting_answer'
+  | 'scoring'
+  | 'scored'
+  | 'needs_witness'
+  | 'rejected'
+  | 'failed'
+  | 'void';
+
+export type FlagReason = 'fake' | 'irrelevant' | 'unsafe' | 'other';
+
+export const FLAG_REASONS: readonly FlagReason[] = ['fake', 'irrelevant', 'unsafe', 'other'];
+
+export type NotebookStatus = 'learned' | 'retained' | 'needs_relearning';
+
+export type OllieLangCode = OllieLang;
+
+/* ------------------------------------------------------------------ */
+/* Route paths                                                          */
+/* ------------------------------------------------------------------ */
+
+export const API = {
+  health: '/api/health',
+  auth: {
+    signup: '/api/auth/signup',
+    login: '/api/auth/login',
+    logout: '/api/auth/logout',
+  },
+  bootstrap: '/api/app/bootstrap',
+  profile: '/api/profile',
+  plan: '/api/plan',
+  skillFocus: '/api/skill/focus',
+  onboarding: {
+    ladder: '/api/onboarding/ladder',
+    complete: '/api/onboarding/complete',
+  },
+  crews: {
+    create: '/api/crews',
+    join: '/api/crews/join',
+    joinInvite: '/api/crews/join', // alias of join
+    me: '/api/crews/me',
+    invite: '/api/crews/invite',
+    preview: (code: string) => `/api/crews/invite/${encodeURIComponent(code)}`,
+  },
+  checkins: '/api/checkins',
+  proofs: {
+    submit: '/api/proofs',
+    recallQuestions: '/api/proofs/recall-questions',
+    receipt: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/receipt`,
+    answer: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/answer`,
+    retry: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/retry`,
+    witness: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/witness`,
+    cheer: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/cheer`,
+    audioUrl: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/audio-url`,
+    shareCard: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/share-card`,
+  },
+  crewOverview: '/api/crew/overview',
+  skillOverview: '/api/skill/overview',
+  remindersIcs: '/api/reminders/ics',
+  accountDelete: '/api/account/delete',
+  events: '/api/events',
+  cronRetention: '/api/cron/retention',
+} as const;
+
+export const PAGES = {
+  landing: '/',
+  howItWorks: '/how-it-works',
+  privacy: '/privacy',
+  join: (code: string) => `/join/${encodeURIComponent(code)}`,
+  share: (cardId: string) => `/share/${encodeURIComponent(cardId)}`,
+  onboarding: '/onboarding',
+  today: '/app/today',
+  crew: '/app/crew',
+  skill: '/app/skill',
+  settings: '/app/settings',
+  /** Full-screen recorder. Query: checkinId, mode ('full'|'rescue'|'bonus'), preview=1 for fixture scaffold. */
+  record: '/app/today/record',
+  /** Ollie asks + answer turn (Day 2). */
+  ollie: (proofId: string) => `/app/today/ollie/${encodeURIComponent(proofId)}`,
+  /** Marked Card receipt. */
+  receipt: (proofId: string) => `/app/today/receipt/${encodeURIComponent(proofId)}`,
+  /** Needs a Crewmate / vouch review full-screen. */
+  vouch: (proofId: string) => `/app/today/vouch/${encodeURIComponent(proofId)}`,
+} as const;
+
+/** Public landing card path used inside share copy text. */
+export function shareLandingPath(cardId: string): string {
+  return `/share/${cardId}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* API envelope                                                         */
+/* ------------------------------------------------------------------ */
+
+export interface ApiErrorBody {
+  error: {
+    code: ApiErrorCode | (string & {});
+    message: string;
+    requestId?: string;
+    retryable?: boolean;
+  };
+}
+
+export type ApiErrorCode =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'validation_error'
+  | 'conflict'
+  | 'crew_full'
+  | 'already_in_crew'
+  | 'invalid_code'
+  | 'already_checked_in'
+  | 'upload_cap_reached'
+  | 'duplicate_audio'
+  | 'asr_unclear'
+  | 'audio_too_long'
+  | 'audio_too_short'
+  | 'unsupported_mime'
+  | 'file_too_large'
+  | 'invalid_quote'
+  | 'quote_blocked'
+  | 'credits_exhausted'
+  | 'budget_guard'
+  | 'ai_disabled'
+  | 'ai_unavailable'
+  | 'vouch_unavailable'
+  | 'rate_limited'
+  | 'not_scheduled'
+  | 'season_closed'
+  | 'internal_error';
+
+/* ------------------------------------------------------------------ */
+/* Profile, skill, plan                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface Profile {
+  id: string;
+  displayName: string;
+  ollieLang: OllieLang;
+  avatarColor: AvatarColor;
+  /** Whether the user has completed onboarding. */
+  onboardedAt: string | null;
+  createdAt: string;
+}
+
+export interface LadderLevel {
+  n: 1 | 2 | 3 | 4 | 5;
+  title: string;
+  /** Exactly 3 can-do statements. */
+  canDo: [string, string, string];
+  exampleProof: string;
+}
+
+export interface Ladder {
+  levels: LadderLevel[]; // 5 levels
+  starterTask: string;
+  firstWeekPlan: string;
+  cheatSheet: [string, string, string];
+  source: 'ai' | 'template';
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  declaredLevel: DeclaredLevel;
+  ladder: Ladder;
+  focusMilestone: string;
+  active: boolean;
+}
+
+export interface HabitPlan {
+  id: string;
+  /** 0 = Sunday … 6 = Saturday. At least 2 true. */
+  daysOfWeek: boolean[];
+  /** 5–120 minutes. */
+  minutesTarget: number;
+  /** "HH:MM" 24h IST, 06:00–21:59. */
+  preferredTime: string;
+  ifThenText: string;
+  cueAfter: string;
+  cuePlace: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Auth                                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface SignupRequest {
+  email: string;
+  password: string;
+  displayName: string;
+  consent: true;
+  age18: true;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export type AuthResponse =
+  | {
+      status: 'signed_in';
+      profile: Profile;
+      crew: CrewSummary | null;
+      needsOnboarding: boolean;
+      nextPath: string;
+    }
+  | {
+      status: 'confirm_email';
+      email: string;
+    };
+
+export interface LogoutResponse {
+  ok: true;
+}
+
+/* ------------------------------------------------------------------ */
+/* Crews                                                                */
+/* ------------------------------------------------------------------ */
+
+export interface CrewInvite {
+  code: string;
+  path: string; // /join/CODE
+  url: string; // absolute
+  shareText: string;
+}
+
+export interface CrewSummary {
+  id: string;
+  name: string;
+  memberCount: number;
+  maxMembers: number;
+  role: CrewRole;
+  /** Present only for the Crew admin; null for members. */
+  invite: CrewInvite | null;
+}
+
+export interface CreateCrewRequest {
+  name: string;
+}
+
+export interface CreateCrewResponse {
+  crew: CrewSummary;
+  nextPath: string;
+}
+
+export interface JoinCrewRequest {
+  code: string;
+}
+
+export interface JoinCrewResponse {
+  crew: CrewSummary;
+  nextPath: string;
+}
+
+export interface RenameCrewRequest {
+  name: string;
+}
+
+export interface RenameCrewResponse {
+  crew: CrewSummary;
+}
+
+export interface RotateInviteRequest {
+  rotate: true;
+}
+
+export interface RotateInviteResponse {
+  invite: CrewInvite;
+}
+
+export interface LeaveCrewResponse {
+  ok: true;
+}
+
+/** Public invite landing payload (no auth). */
+export interface InvitePreviewResponse {
+  code: string;
+  crewName: string;
+  memberCount: number;
+  maxMembers: number;
+  full: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface LadderRequest {
+  skill: string;
+  declaredLevel: DeclaredLevel;
+  minutes: number;
+  language: OllieLang;
+}
+
+export interface LadderResponse {
+  ladder: Ladder;
+}
+
+export interface OnboardingCompleteRequest {
+  skill: {
+    name: string;
+    declaredLevel: DeclaredLevel;
+    ladder: Ladder;
+    focusMilestone: string;
+  };
+  plan: {
+    daysOfWeek: boolean[];
+    minutesTarget: number;
+    preferredTime: string;
+    ifThenText: string;
+    cueAfter: string;
+    cuePlace: string;
+  };
+  ollieLang: OllieLang;
+}
+
+export interface OnboardingCompleteResponse {
+  ok: true;
+  nextPath: string;
+}
+
+export interface UpdateProfileRequest {
+  displayName?: string;
+  ollieLang?: OllieLang;
+}
+
+export interface UpdateProfileResponse {
+  profile: Profile;
+}
+
+export interface UpdatePlanRequest {
+  daysOfWeek?: boolean[];
+  minutesTarget?: number;
+  preferredTime?: string;
+  ifThenText?: string;
+  cueAfter?: string;
+  cuePlace?: string;
+}
+
+export interface UpdatePlanResponse {
+  plan: HabitPlan;
+  /** Plan changes apply from the next Proof Day. */
+  effectiveFrom: string;
+}
+
+export interface UpdateSkillFocusRequest {
+  focusMilestone: string;
+}
+
+export interface UpdateSkillFocusResponse {
+  skill: Skill;
+}
+
+/* ------------------------------------------------------------------ */
+/* Bootstrap & Today                                                    */
+/* ------------------------------------------------------------------ */
+
+export type TodayCta =
+  | 'start'
+  | 'continue_checkin'
+  | 'awaiting_answer'
+  | 'see_card'
+  | 'waiting_for_crewmate'
+  | 'retry_rejected'
+  | 'rest'
+  | 'bonus_in_progress'
+  | 'see_bonus_receipt'
+  | 'technical_pending';
+
+export interface SeasonDayState {
+  day: 1 | 2 | 3 | 4 | 5;
+  proofDate: string;
+  event: EventType;
+  status:
+    | 'done'
+    | 'rest'
+    | 'missed'
+    | 'paused'
+    | 'today'
+    | 'upcoming'
+    | 'uturn'
+    | 'technical_pending'
+    | 'bonus';
+  /** Proof Score for `done` days (null otherwise). */
+  score: number | null;
+}
+
+export interface StreakSummary {
+  current: number;
+  state: 'active' | 'paused' | 'new' | 'rest';
+  uTurnUsed: boolean;
+  uTurnAvailable: boolean;
+  comebackEarned: boolean;
+  seasonDays: SeasonDayState[];
+}
+
+export interface TwoMinPlan {
+  minutes: number;
+  /** One concrete tiny action built from the focus milestone + last feedback. */
+  action: string;
+  focusMilestone: string;
+}
+
+export interface CheckinSummary {
+  id: string;
+  mode: 'full' | 'rescue';
+  isBonus: boolean;
+  loggedMinutes: number;
+  logNote: string | null;
+  /** Server-derived Show Up tile value (0–2). */
+  showUp: 0 | 1 | 2;
+  createdAt: string;
+}
+
+export interface CheckResult {
+  value: Tile;
+  /** True when Prism was low-confidence and the value was set to neutral 1. */
+  uncertain: boolean;
+  /** Only ever a server-validated quote; null when none/not shown. */
+  quote: string | null;
+}
+
+export interface ProofGrid {
+  showUp: 0 | 1 | 2;
+  evidence: 0 | 1 | 2;
+  explain: 0 | 1 | 2;
+  struggle: 0 | 1 | 2;
+  growth: 0 | 1 | 2;
+}
+
+export type Tile = 0 | 1 | 2;
+
+export interface UncertainFlags {
+  evidence?: boolean;
+  explain?: boolean;
+  struggle?: boolean;
+}
+
+export interface ProofSummary {
+  id: string;
+  proofDate: string;
+  issueNo: number;
+  event: EventType;
+  mode: ProofMode;
+  status: ProofStatus;
+  isBaseline: boolean;
+  isRescue: boolean;
+  isBonus: boolean;
+  /** Scored value 0–10 (already capped for Rescue); null unless status === 'scored'. */
+  proofScore: number | null;
+  /** True when a Rescue score was capped at 6.0. */
+  capped: boolean;
+  checks: Record<CheckKey, CheckResult> | null;
+  grid: ProofGrid | null;
+  uncertain?: UncertainFlags | null;
+  transcript?: string | null;
+  errorCode?: string | null;
+  createdAt: string;
+  scoredAt: string | null;
+}
+
+export interface TodayState {
+  proofDate: string;
+  issueNo: number;
+  seasonNo: number;
+  seasonDay: 1 | 2 | 3 | 4 | 5;
+  event: EventType;
+  /** ISO UTC instant of the 04:00 IST cutoff ending this Proof Day. */
+  cutoffAt: string;
+  isScheduled: boolean;
+  plan: HabitPlan;
+  fullThreshold: number;
+  checkin: CheckinSummary | null;
+  proof: ProofSummary | null;
+  cta: TodayCta;
+  reminderDue: boolean;
+  streak: StreakSummary;
+  twoMinPlan: TwoMinPlan;
+  focusMilestone: string;
+  nextEvent: EventType | null;
+  uploadsUsed: number;
+  uploadsRemaining: number;
+}
+
+export interface BootstrapResponse {
+  profile: Profile;
+  /** null → the Crew gate (create or join a Crew). */
+  crew: CrewSummary | null;
+  needsOnboarding: boolean;
+  /** Present only when the user has a Crew and has finished onboarding. */
+  today: TodayState | null;
+  /** True when Sarvam credits are exhausted (402) — show the read-only banner. */
+  creditsExhausted: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Check-in                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface CheckinRequest {
+  minutes: number;
+  note?: string;
+  /** Bonus practice: only allowed on a planned rest day with no proof yet. */
+  bonus?: boolean;
+  /** True when started via "Short on time? Try the 2-minute version". */
+  rescue?: boolean;
+}
+
+export interface CheckinResponse {
+  checkinId: string;
+  proofDate: string;
+  mode: 'full' | 'rescue';
+  isBonus: boolean;
+  fullThreshold: number;
+  showUp: 0 | 1 | 2;
+  cutoffAt: string;
+  uploadsRemaining: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Recall questions (From Memory pre-step)                              */
+/* ------------------------------------------------------------------ */
+
+export interface RecallQuestionsRequest {
+  checkinId: string;
+}
+
+export interface RecallQuestion {
+  textEn: string;
+  textNative: string;
+  /** Signed/private audio URL from Bulbul; null when TTS failed (show text). */
+  audioUrl: string | null;
+}
+
+export interface RecallQuestionsResponse {
+  promptId: string;
+  expiresAt: string;
+  questions: [RecallQuestion, RecallQuestion];
+  sourceProofIds: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Proof submit / answer / receipt                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * POST /api/proofs — multipart/form-data.
+ * Fields: proofCheckinId, audio (Blob) OR typedText, durationMs?, recallPromptId?, discardProofId?.
+ * Header: Idempotency-Key (UUID per take).
+ */
+export interface ProofSubmitFields {
+  proofCheckinId: string;
+  typedText?: string;
+  durationMs?: number;
+  recallPromptId?: string;
+  discardProofId?: string;
+}
+
+export interface ProofQuestion {
+  /** Word-for-word follow-up question shown in Ollie's scroll. */
+  text: string;
+  /** Same question in the user's Ollie language native script. */
+  textNative: string;
+  /** Bulbul MP3 URL (private/signed); null when TTS failed → show text. */
+  audioUrl: string | null;
+  /** BCP-47 language of the audio line. */
+  languageCode: OllieLang;
+}
+
+export type ProofSubmitResponse =
+  | {
+      outcome: 'awaiting_answer';
+      proof: ProofSummary;
+      question: ProofQuestion;
+      next: { answerPath: string };
+    }
+  | {
+      /** Cold Recall / Rescue / Bonus / immediate Needs a Crewmate / rejected. */
+      outcome: 'resolved';
+      receipt: ReceiptResponse;
+    };
+
+/**
+ * POST /api/proofs/:id/answer — multipart/form-data or JSON.
+ * Fields: audio (Blob) OR typedText (≥8 words) OR skipped=true.
+ * Header: Idempotency-Key.
+ */
+export interface AnswerSubmitFields {
+  typedText?: string;
+  skipped?: boolean;
+}
+
+export interface ReceiptFeedback {
+  /** One encouraging, specific Ollie sentence. */
+  ollieLine: string;
+  /** One line of specific feedback per check. */
+  perCheck: Record<CheckKey, string>;
+  /** "Then → Now" comparison note, Before & After only. */
+  beforeAfterNote: string | null;
+}
+
+export interface ShareCardPreview {
+  issueNo: number;
+  event: EventType;
+  proofScore: number;
+  capped: boolean;
+  isRescue: boolean;
+  isBaseline: boolean;
+  grid: ProofGrid;
+  streak: number;
+  quote: string;
+  sharerName: string;
+  skillName: string | null;
+  beat: { k: number; of: number } | null;
+  url: string;
+  text: string;
+}
+
+export interface ShareCardResponse {
+  cardId: string;
+  url: string;
+  text: string;
+  preview: ShareCardPreview;
+}
+
+export interface ReceiptTracker {
+  streak: StreakSummary;
+  seasonDay: number;
+  seasonTotal: number;
+  /** Notebook entry created/updated by this proof, if any. */
+  notebook: { title: string; status: NotebookStatus } | null;
+}
+
+export interface ReceiptResponse {
+  proof: ProofSummary;
+  /** null when needs_witness or rejected (no score feedback). */
+  feedback: ReceiptFeedback | null;
+  tracker: ReceiptTracker;
+  share: {
+    /** 2–3 validated verbatim quote candidates. Empty for typed-only proofs. */
+    candidates: string[];
+    /** Existing card for this proof, if one was already created. */
+    card: ShareCardResponse | null;
+  };
+  next: { todayPath: string; shareCardPath?: string };
+}
+
+/* ------------------------------------------------------------------ */
+/* Witness, cheer, audio, share card                                    */
+/* ------------------------------------------------------------------ */
+
+export type WitnessRequest =
+  | { action: 'vouch' }
+  | { action: 'flag'; reason: FlagReason };
+
+export interface WitnessResponse {
+  ok: true;
+  proofId: string;
+  action: 'vouch' | 'flag';
+  /** Status after the action. */
+  proofStatus: ProofStatus;
+  /** True when a flag crossed the void threshold (or a vouch scored the proof). */
+  resolved: boolean;
+  flagCount: number;
+  voidThreshold: number;
+}
+
+export interface CheerResponse {
+  ok: true;
+  proofId: string;
+  cheerCount: number;
+  cheeredByMe: boolean;
+}
+
+export interface AudioUrlRequest {
+  kind: 'proof' | 'answer';
+}
+
+export interface AudioUrlResponse {
+  url: string;
+  expiresInSeconds: number;
+}
+
+export interface ShareCardRequest {
+  quote: string;
+  /** True when the quote is the user's own line (moderated). */
+  custom?: boolean;
+  skillVisible: boolean;
+}
+
+/**
+ * Input for the canonical share copy text (lib/domain/shareCard.ts).
+ * `skillName: null` hides the skill line; `beat: null` omits the Beat line
+ * (Baseline and Rescue cards). Bonus proofs never create a card.
+ */
+export interface ShareCardTextInput {
+  issueNo: number;
+  event: EventType;
+  proofScore: number;
+  capped: boolean;
+  isRescue: boolean;
+  isBaseline: boolean;
+  skillName: string | null;
+  streak: number;
+  grid: ProofGrid;
+  quote: string;
+  beat: { k: number; of: number } | null;
+  url: string;
+}
+
+/** Public landing payload for /share/[cardId]. No audio, transcript, email or IDs. */
+export interface ShareCardData {
+  cardId: string;
+  issueNo: number;
+  proofDate: string;
+  event: EventType;
+  proofScore: number;
+  capped: boolean;
+  isRescue: boolean;
+  grid: ProofGrid;
+  streak: number;
+  quote: string;
+  sharerName: string;
+  skillName: string | null;
+  beat: { k: number; of: number } | null;
+  /** P0: always null (painted placeholder shown). Opt-in real photo later. */
+  practicePhotoUrl: string | null;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Crew overview: boards, league, streak, feed                          */
+/* ------------------------------------------------------------------ */
+
+export interface CrewMemberView {
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  role: CrewRole;
+  joinedAt: string;
+  currentStreak: number;
+  isMe: boolean;
+}
+
+export interface BoardMemberBase {
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  isMe: boolean;
+}
+
+export interface DailyBoardEntry extends BoardMemberBase {
+  proofId: string;
+  rank: number;
+  proofScore: number;
+  capped: boolean;
+  grid: ProofGrid;
+  checks: { evidence: Tile; explain: Tile; struggle: Tile };
+  isDailyChamp: boolean;
+  streak: number;
+}
+
+export interface DailyBoard {
+  /** Today's full ranked proofs only, sorted by Proof Score (ties Explain → Evidence). */
+  ranked: DailyBoardEntry[];
+  dailyChampIds: string[];
+  /** First full proof today or still unplaced ("Baseline today" / "Baseline pending"). */
+  baselineToday: (BoardMemberBase & { proofScore: number | null; grid: ProofGrid | null; isBaselineToday: boolean })[];
+  /** No proof submitted yet today. */
+  pending: BoardMemberBase[];
+  /** Planned rest today. */
+  rest: BoardMemberBase[];
+  /** Rescue proofs today (feed only, not ranked). */
+  rescues: (BoardMemberBase & { proofScore: number | null; grid: ProofGrid | null })[];
+}
+
+export type LeagueMemberStatus = 'unplaced' | 'baseline_set' | 'ranked';
+
+export interface LeagueRow {
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  isMe: boolean;
+  /** 1..n for eligible members (shared rank on ties); null when not eligible. */
+  rank: number | null;
+  eligible: boolean;
+  status: LeagueMemberStatus;
+  /** League Score 0–100 rounded to 1 decimal; null until eligible. */
+  leagueScore: number | null;
+  /** 0–1 indexes; null until they have the required proofs. */
+  growthIndex: number | null;
+  quality: number | null;
+  consistency: number | null;
+  anchor: number | null;
+  /** Weighted points that sum to leagueScore: 100 × weight × index. */
+  points: { growth: number; quality: number; consistency: number } | null;
+  proofsCounted: number;
+  mostImproved: boolean;
+}
+
+export interface SeasonLeague {
+  seasonNo: number;
+  asOfProofDate: string;
+  closed: boolean;
+  /** Eligible rows sorted by rank, then ineligible members. */
+  rows: LeagueRow[];
+  mostImprovedUserIds: string[];
+  explainer: {
+    formula: string;
+    weights: { growth: 5; quality: 55; consistency: 40 };
+    anchorRule: string;
+    eligibility: string;
+  };
+}
+
+export interface CrewStreakSummary {
+  current: number;
+  todaySubmitted: number;
+  /** ceil(0.6 × todayScheduled), min 1; 0 when nobody is scheduled (neutral). */
+  todayRequired: number;
+  todayScheduled: number;
+  todayState: 'pending' | 'met' | 'neutral' | 'missed';
+  explanation: string;
+}
+
+export interface FeedItem {
+  proofId: string;
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  isMe: boolean;
+  proofDate: string;
+  issueNo: number;
+  event: EventType;
+  mode: ProofMode;
+  status: 'scored' | 'needs_witness';
+  proofScore: number | null;
+  capped: boolean;
+  isBaseline: boolean;
+  isRescue: boolean;
+  grid: ProofGrid | null;
+  checks: Record<CheckKey, CheckResult> | null;
+  uncertain?: UncertainFlags | null;
+  transcript: string | null;
+  quote: string | null;
+  audio: { available: boolean; seconds: number | null };
+  cheerCount: number;
+  cheeredByMe: boolean;
+  canVouch: boolean;
+  canFlag: boolean;
+  canCheer: boolean;
+  vouchedByDisplayName: string | null;
+  myWitnessAction: 'vouch' | 'flag' | null;
+  createdAt: string;
+}
+
+export interface CrewOverviewResponse {
+  crew: CrewSummary;
+  season: {
+    seasonNo: number;
+    proofDate: string;
+    issueNo: number;
+    day: 1 | 2 | 3 | 4 | 5;
+    totalDays: 5;
+    event: EventType;
+    closed: boolean;
+  };
+  myRole: CrewRole;
+  members: CrewMemberView[];
+  todayBoard: DailyBoard;
+  league: SeasonLeague;
+  crewStreak: CrewStreakSummary;
+  /** True until the viewer has submitted today's proof (no rest-day exception). */
+  feedLocked: boolean;
+  /** null when locked — no proof fields leak. */
+  feed: FeedItem[] | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Skill overview (tracker)                                             */
+/* ------------------------------------------------------------------ */
+
+export interface SkillStats {
+  /** Season Proof Quality (mean Proof Score incl. Baseline + Rescue at cap); null when none. */
+  proofQuality: number | null;
+  growthIndex: number | null;
+  consistency: number | null;
+  totalMinutes: number;
+  proofsFull: number;
+  proofsRescue: number;
+  currentStreak: number;
+}
+
+export type PracticeLogStatus =
+  | 'scored'
+  | 'needs_witness'
+  | 'technical_pending'
+  | 'missed'
+  | 'rest'
+  | 'pending'
+  | 'rejected'
+  | 'void';
+
+export interface PracticeLogEntry {
+  proofId: string | null;
+  proofDate: string;
+  issueNo: number;
+  event: EventType;
+  dayStatus: PracticeLogStatus;
+  loggedMinutes: number | null;
+  isRescue: boolean;
+  isBonus: boolean;
+  isBaseline: boolean;
+  proofScore: number | null;
+  capped: boolean;
+  grid: ProofGrid | null;
+  checks: Record<CheckKey, CheckResult> | null;
+  uncertain?: UncertainFlags | null;
+  transcript: string | null;
+  feedback: { perCheck: Record<CheckKey, string>; ollieLine: string; beforeAfterNote: string | null } | null;
+  audio: { available: boolean; seconds: number | null };
+  shareCard: { cardId: string; url: string } | null;
+}
+
+export interface NotebookEntry {
+  id: string;
+  proofId: string;
+  title: string;
+  status: NotebookStatus;
+  event: EventType;
+  proofDate: string;
+  updatedAt: string;
+}
+
+export interface SkillOverviewResponse {
+  skill: Skill;
+  plan: HabitPlan;
+  stats: SkillStats;
+  practiceLog: PracticeLogEntry[];
+  notebook: NotebookEntry[];
+  twoMinPlan: TwoMinPlan;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reminders, account, events, health                                   */
+/* ------------------------------------------------------------------ */
+
+export interface DeleteAccountRequest {
+  confirmation: 'DELETE';
+}
+
+export interface DeleteAccountResponse {
+  ok: true;
+}
+
+export type AnalyticsEventName =
+  | 'auth_completed'
+  | 'crew_created'
+  | 'crew_joined'
+  | 'onboarding_step_completed'
+  | 'ladder_generated'
+  | 'if_then_saved'
+  | 'reminder_banner_shown'
+  | 'reminder_ics_downloaded'
+  | 'checkin_started'
+  | 'rescue_offered'
+  | 'rescue_started'
+  | 'recording_submitted'
+  | 'proof_uploaded'
+  | 'transcript_ready'
+  | 'phase_a_completed'
+  | 'followup_asked'
+  | 'followup_answered'
+  | 'prism_gate'
+  | 'proof_scored'
+  | 'needs_witness'
+  | 'vouched'
+  | 'flag_raised'
+  | 'proof_void'
+  | 'card_generated'
+  | 'card_shared'
+  | 'share_link_opened'
+  | 'feed_opened'
+  | 'cheer_sent'
+  | 'u_turn_used'
+  | 'comeback_badge'
+  | 'season_closed'
+  | 'account_deleted';
+
+export interface AnalyticsEventRequest {
+  name: AnalyticsEventName;
+  props?: Record<string, string | number | boolean | null>;
+}
+
+export interface AnalyticsEventResponse {
+  ok: true;
+}
+
+export interface HealthResponse {
+  ok: boolean;
+  db: 'ok' | 'unconfigured' | 'error';
+  version: string;
+  time: string;
+  services: {
+    sarvamConfigured: boolean;
+    supabaseConfigured: boolean;
+  };
+}
+
+export interface RetentionResponse {
+  deletedObjects: number;
+  purgedRows: number;
+}

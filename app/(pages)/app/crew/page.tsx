@@ -4,7 +4,7 @@ import { getSessionUser } from '@/lib/authz';
 import { PAGES, type CrewOverviewResponse } from '@/lib/contracts';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import { getCrewOverview } from '@/lib/services/crewOverview';
-import { fixtureCrewOverview, fixtureCrewOverviewLocked } from '@/lib/fixtures';
+import { fixtureActivities, fixtureCrewOverview, fixtureCrewOverviewLocked } from '@/lib/fixtures';
 import { CrewScreen } from '@/components/crew/CrewScreen';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +33,7 @@ export default async function CrewPage({ searchParams }: CrewPageProps) {
         initialOverview={params.state === 'locked' ? fixtureCrewOverviewLocked : fixtureCrewOverview}
         profileName="Riya"
         preview
+        previewActivities={fixtureActivities}
       />
     );
   }

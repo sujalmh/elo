@@ -1,0 +1,136 @@
+/* Compact secondary response toggles for activities — no filled primary per view. */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  background: var(--cream, #fbf1de);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 11px;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:hover:not(:disabled) {
+  background: #fff8ea;
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+}
+
+.btn[aria-pressed='true'] {
+  background: var(--marigold-light, #ffc64b);
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f), 0 0 0 2px var(--cream, #fbf1de) inset;
+}
+
+.btn:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.btn:focus-visible,
+.snoozeBtn:focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 2px;
+}
+
+.check {
+  font-weight: 900;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.snooze {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 10px;
+  background: var(--paper, #f3e4cb);
+  border: 2px dashed var(--ink, #1b1a2f);
+  border-radius: 12px;
+}
+
+.snoozePrompt {
+  width: 100%;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink, #1b1a2f);
+}
+
+.snoozeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  background: var(--cream, #fbf1de);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 10px;
+  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+}
+
+.snoozeBtn:hover:not(:disabled) {
+  background: #fff8ea;
+}
+
+.snoozeBtn:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.snoozeCancel {
+  background: transparent;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.error {
+  padding: 7px 10px;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink, #1b1a2f);
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-left: 5px solid var(--vermilion-deep, #c7361c);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}

@@ -10,6 +10,7 @@ import {
   EVENT_LABEL,
   PAGES,
   SEASON_LENGTH_DAYS,
+  type ActivitySummary,
   type Profile,
   type ProofMode,
   type SkillSummary,
@@ -25,6 +26,7 @@ import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { LogPracticeSheet, type LogPracticeMode } from '@/components/checkin/LogPracticeSheet';
+import { TodayActivities } from '@/components/activity/TodayActivities';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
   formatPreferredTime,
@@ -203,14 +205,22 @@ export interface TodayScreenProps {
   /** Every active skill on the learner's shelf; synthesized from today when missing. */
   skills?: SkillSummary[];
   preview?: boolean;
+  /** Dev preview activities from @/lib/fixtures; real mode fetches from the API. */
+  previewActivities?: ActivitySummary[] | null;
 }
 
 /**
  * Today — calm, non-repetitive tracker on the warm paper field.
  * ONE rich skills strip (per-skill stats + Elo) → ONE action card for the selected skill →
- * ONE recent-practice list, with quiet cue/plan/reminder details below the fold.
+ * ONE quiet activities list → ONE recent-practice list, with quiet cue/plan/reminder details below.
  */
-export function TodayScreen({ profile, today, skills, preview = false }: TodayScreenProps) {
+export function TodayScreen({
+  profile,
+  today,
+  skills,
+  preview = false,
+  previewActivities = null,
+}: TodayScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
   const uid = useId();
@@ -855,6 +865,15 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
 
             <div className={styles.cta}>{ctaBlock}</div>
           </section>
+
+          {/* ----- ONE quiet activities list between the action card and recent practice ----- */}
+          <div className={styles.activitiesSlot}>
+            <TodayActivities
+              proofDate={today.proofDate}
+              preview={preview}
+              previewActivities={previewActivities}
+            />
+          </div>
 
           {/* ----- ONE recent practice list (no duplicate polaroid strip) ----- */}
           <section className={styles.recent} aria-labelledby={recentHeadingId} data-testid="today-recent">

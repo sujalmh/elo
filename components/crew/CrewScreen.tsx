@@ -6,6 +6,7 @@ import {
   API,
   EVENT_LABEL,
   PAGES,
+  type ActivitySummary,
   type AudioUrlResponse,
   type CheerResponse,
   type CrewOverviewResponse,
@@ -23,6 +24,7 @@ import { ProofFive } from '@/components/proof/ProofFive';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook } from '@/components/skills/skillTheme';
 import { CopyInviteButton } from './CopyInviteButton';
+import { CrewActivities } from './CrewActivities';
 import styles from './CrewScreen.module.css';
 
 export interface CrewScreenProps {
@@ -30,6 +32,8 @@ export interface CrewScreenProps {
   profileName: string;
   /** Dev fixture preview: never calls APIs; cheer toggles locally, audio shows a note. */
   preview?: boolean;
+  /** Dev preview activities from @/lib/fixtures; real mode fetches from the API. */
+  previewActivities?: ActivitySummary[] | null;
 }
 
 /** Fixture proofs that already have a typed receipt preview route. */
@@ -270,7 +274,12 @@ function FeedBody({ item }: { item: FeedItem }) {
 /* Screen                                                              */
 /* ------------------------------------------------------------------ */
 
-export function CrewScreen({ initialOverview, profileName, preview = false }: CrewScreenProps) {
+export function CrewScreen({
+  initialOverview,
+  profileName,
+  preview = false,
+  previewActivities = null,
+}: CrewScreenProps) {
   const router = useRouter();
   const [overview, setOverview] = useState<CrewOverviewResponse | null>(initialOverview);
 
@@ -1053,6 +1062,14 @@ export function CrewScreen({ initialOverview, profileName, preview = false }: Cr
               </ul>
             )}
           </section>
+
+          {/* ---------- Activities (placed after Proof feed, before Crewmates) ---------- */}
+          <CrewActivities
+            proofDate={season.proofDate}
+            myRole={myRole}
+            preview={preview}
+            previewActivities={previewActivities}
+          />
 
           {/* ---------- Crewmates ---------- */}
           <section className={styles.section} aria-labelledby="crew-members-title" data-testid="crew-members">

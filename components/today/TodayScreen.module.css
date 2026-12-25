@@ -875,6 +875,14 @@
 
 /* ---------- ONE recent practice list ---------- */
 
+.activitiesSlot {
+  margin-top: 24px;
+}
+
+.activitiesSlot + .recent {
+  margin-top: 0;
+}
+
 .recent {
   margin-top: 24px;
 }

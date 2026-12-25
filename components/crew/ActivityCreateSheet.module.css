@@ -1,0 +1,315 @@
+/* Plan an activity — native <dialog> bottom sheet (cream paper, painted ink border). */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink, #1b1a2f);
+  overflow: hidden;
+}
+
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+.dialog::backdrop {
+  background: rgba(20, 29, 86, 0.64);
+}
+
+.dialog[open]::backdrop {
+  animation: backdropIn 200ms ease-out both;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  padding: 24px 20px calc(56px + env(safe-area-inset-bottom, 0px));
+  animation: sheetLift 280ms cubic-bezier(0.2, 1.25, 0.3, 1) both;
+}
+
+.tape {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  width: 62px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--marigold, #f6a723);
+  border: 2px solid var(--ink, #1b1a2f);
+  transform: translateX(-50%) rotate(-2deg);
+  pointer-events: none;
+}
+
+.title {
+  margin: 6px 0 0;
+  text-align: center;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
+  font-size: 27px;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink, #1b1a2f);
+}
+
+.title:focus {
+  outline: none;
+}
+
+.intro {
+  margin: 8px auto 20px;
+  max-width: 36ch;
+  text-align: center;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(27, 26, 47, 0.82);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.label {
+  font-weight: 800;
+  font-size: 13.5px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--ink, #1b1a2f);
+  background: #fff8ea;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 11px;
+}
+
+.textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 1px;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  min-width: 0;
+}
+
+.checkRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--paper, #f3e4cb);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.checkbox {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--indigo, #1e2a78);
+  cursor: pointer;
+}
+
+.checkCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkLabel {
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.checkHint {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(27, 26, 47, 0.78);
+}
+
+.helper {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(27, 26, 47, 0.78);
+}
+
+.error {
+  padding: 8px 11px;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink, #1b1a2f);
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-left: 6px solid var(--vermilion-deep, #c7361c);
+  border-radius: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.submit {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 14px;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--ink, #1b1a2f);
+  background: var(--marigold, #f6a723);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+}
+
+.submit:hover:not(:disabled) {
+  background: var(--marigold-light, #ffc64b);
+}
+
+.submit:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.cancel {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 16px;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink, #1b1a2f);
+  background: var(--cream, #fbf1de);
+  border: 2px dashed var(--ink, #1b1a2f);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.cancel:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.dialog[open] :focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 2px;
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+@media (min-width: 600px) {
+  .dialog[open] {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .sheet {
+    border-bottom: 2.5px solid var(--ink, #1b1a2f);
+    border-radius: 26px;
+    box-shadow: 6px 7px 0 var(--ink, #1b1a2f);
+    padding-bottom: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .dialog[open]::backdrop {
+    animation: sheetFade 140ms linear both;
+  }
+}
+
+@keyframes sheetLift {
+  from {
+    opacity: 0;
+    transform: translateY(42px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheetFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

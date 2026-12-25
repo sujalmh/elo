@@ -5,6 +5,7 @@ import { getSessionUser } from '@/lib/authz';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import { PAGES } from '@/lib/contracts';
 import {
+  fixtureActivities,
   fixtureProfile,
   fixtureSkillSummaries,
   fixtureToday,
@@ -41,6 +42,7 @@ export default async function TodayPage({
         today={today}
         skills={fixtureSkillSummaries}
         preview
+        previewActivities={fixtureActivities}
       />
     );
   }

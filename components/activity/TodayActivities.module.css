@@ -1,0 +1,147 @@
+/* Quiet compact "Today's activities" list — sits between the action card and recent practice. */
+
+.section {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.title {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink, #1b1a2f);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  padding: 13px 14px 14px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 16px;
+  box-shadow: 3px 3px 0 var(--ink, #1b1a2f);
+  min-width: 0;
+}
+
+.rowTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.titleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.activityTitle {
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 7px;
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  background: var(--paper, #f3e4cb);
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 6px;
+}
+
+.time {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.callLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: rgba(27, 26, 47, 0.86);
+}
+
+.callIcon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.callToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 11px;
+  margin-top: 9px;
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  background: transparent;
+  border: 2px dashed var(--ink, #1b1a2f);
+  border-radius: 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.callToggle[aria-pressed='true'] {
+  background: var(--paper, #f3e4cb);
+  border-style: solid;
+}
+
+.callToggle:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.callToggle:focus-visible {
+  outline: 3px solid var(--indigo, #1e2a78);
+  outline-offset: 2px;
+}
+
+.responses {
+  margin-top: 10px;
+}
+
+@media (max-width: 360px) {
+  .rowTop {
+    flex-wrap: wrap;
+  }
+}

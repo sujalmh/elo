@@ -2,7 +2,7 @@
 
 **Your daily proof, rated.**
 
-Elo is a skill-and-habit tracker for small friend groups. Everyone picks their own skill, practises daily, gives one short voice proof, answers one question from Ollie the owl, and climbs a fair Season League with their Crew.
+Elo is a skill-and-habit tracker for small friend groups. Everyone builds a shelf of skills they are learning, logs what they practised, gives one short voice proof, answers one question from Ollie the owl, and climbs a fair Season League with their Crew.
 
 **Sarvam AI Year-End Hackathon 2026 · Track T4 Learn a New Skill**
 
@@ -11,15 +11,18 @@ Elo is a skill-and-habit tracker for small friend groups. Everyone picks their o
 - **Design:** [Painted League board](design/sketch-board.webp) · [UI plan](design/ui-plan.md) · [preview](design/elo-preview.html) · [full board](design/sketch-board.html)
 - **Plans (reference):** [feature plan](research/feature-plan.md) · [product spec](research/reference/product-spec.md) · [architecture](research/reference/architecture.md) · [implementation plan](research/reference/implementation-plan.md) · [research](research/reference/plan.md)
 
-## What works today (end of Day 1)
+## What works today (Day 1 + feedback pass)
 
 - **Auth, consent and Crews** — email sign-up/sign-in with 18+ consent, Crew create/join by 6-character code or invite link (`/join/[code]`), 2–8 members, one active Crew per user.
-- **Onboarding** (`/onboarding`) — painted skill picker → level → 5-level ladder (Sarvam 105B/fallback, with a template fallback) → weekly plan, if-then cue and reminder time → Ollie language (11 options) → baseline preview.
-- **Today** (`/app/today`) — real server bootstrap: Issue, Season day, event, due-reminder banner, Season Trail, streak, 2-minute plan, cue, `.ics` download; check-in sheet with auto-Rescue threshold; works end to end into the recorder (mic + typed fallback + local drafts).
-- **Marked Card receipt preview** (`/app/today/receipt/[proofId]`) — scored, Rescue-capped and Needs a Crewmate states in Painted League, with a Proof Card share-text preview.
+- **Conversational onboarding** (`/onboarding`) — Crew gate stays; then Ollie chat (text, quick replies, voice) collects one or more skills, suggests sensible defaults (minutes, days, time) and lets you keep chatting to tweak. "Start practising" unlocks as soon as one skill is named; the server builds a 5-level ladder and focus for each skill (Sarvam 105B/fallback with a template fallback).
+- **Personalised Today** (`/app/today`) — skill shelf strip, selected-skill hero card in its theme colour (glyph, focus, weekly minutes vs target, 7-day bars, stats), "Log what you did" sheet (skill, minutes, what you worked on, optional practice photo jpeg/png/webp ≤ 4 MB), Talk with Ollie, the 2-minute Rescue, recent practice sessions with photo thumbs, Season Trail, streak and `.ics` download. When today's ranked proof is already in, the log completes as extra practice instead of opening the recorder.
+- **Ollie voice agent** — reusable chat sheet (mic via Saaras, Bulbul replies with a mute toggle, typed fallback, suggestions) on Today, Skill and onboarding; real Ollie asks screen (`/app/today/ollie/[proofId]`) with question audio and replay, a 10–20s mic answer, a typed answer (8+ words) or "I don't know"; "Hear Ollie" on the receipt.
+- **Skill shelf and tracker** (`/app/skill`) — My Shelf deck of painted skill cards, add a skill via Ollie, selected-skill tracker with weekly bars, Season stats, ladder, editable focus, practice log with notes and photos (including logs without a proof), Ollie's Notebook, "Hear Ollie's take" and the 2-minute plan.
+- **Marked Card receipt** (`/app/today/receipt/[proofId]`) — real author-only receipt built server-side: practice photo inside the Practice Arch, "What you worked on" from the check-in note, skill name, Hear Ollie, scored / Rescue-capped / Needs a Crewmate / Bonus states, and the Proof Card share-text preview (dev-only fixture ids remain for visual QA).
+- **Recorder** (`/app/today/record`) — real check-in context (skill + event), mic recording with live cues, typed fallback and local drafts; works end to end into Ollie's follow-up (or straight to the receipt for cold recall, Rescue, Bonus).
 - **Settings** (`/app/settings`) — profile, language, plan, `.ics`, invite link, leave Crew, typed-confirmation account deletion, sign out.
-- **Public pages** — landing with working auth dialog, `/how-it-works` explainer, `/privacy` notice.
-- **Backend (merged on `main`)** — Supabase schema with deny-all RLS and service-role-only RPCs, two-phase proof pipeline (Saaras → 105B/fallback + Prism → Bulbul → answer → Prism tiers → server gating/scoring), receipts, share cards, Vouch/Flag, Crew and Skill overview APIs, retention and account deletion. Ollie-asks, Vouch, Ladder/feed, Proof Card landing and full tracker UI wiring land next (Day 2–3).
+- **Public pages** — landing with working auth dialog, `/how-it-works` explainer (new prompt names and shelf flow), `/privacy` notice.
+- **Backend** — Supabase schema with deny-all RLS and service-role-only RPCs, migration `0004_multiskill_photos_voice` (multi-skill shelf, practice photos, Ollie follow-up context), two-phase proof pipeline (Saaras → 105B/fallback + Prism → Bulbul → answer → Prism tiers → server gating/scoring), receipts, share cards, Vouch/Flag, Crew and Skill overview APIs, retention and account deletion. Ollie chat/speak and voice transcription routes plus Vouch, Crew Ladder/feed and Proof Card landing UI land next.
 
 ## Scoring in one screen
 
@@ -57,8 +60,8 @@ Raw evidence is git-ignored in `research/probes/day0-results.json` (synthetic fi
 ```bash
 bun install
 cp .env.example .env.local   # fill Supabase URL/keys, Sarvam key, secrets
-# Apply supabase/migrations/0001_init.sql → 0002_rls.sql → 0003_functions.sql
-# Create the private storage buckets (proof-audio, tts-audio):
+# Apply supabase/migrations/0001_init.sql → 0002_rls.sql → 0003_functions.sql → 0004_multiskill_photos_voice.sql
+# Create the private storage buckets (proof-audio, tts-audio, practice-photos):
 bun scripts/setup-storage.ts
 bun run dev                  # http://localhost:3000
 bun run verify               # typegen + tsc + vitest + next build
@@ -68,11 +71,11 @@ VERIFY_BASE_URL=http://localhost:3111 bun scripts/verify-proofs.ts   # live proo
 
 Stack: Next.js 16 (App Router, TypeScript strict), CSS Modules on Painted League tokens, Supabase (Postgres + Auth + private Storage, BFF with service-role server access and deny-all RLS), Sarvam AI, Vitest, Vercel (`bom1` project).
 
-## Honest limits (as of Day 1)
+## Honest limits (as of Day 1 + feedback pass)
 
 - **Physical device QA is not done yet.** Mic capture, MIME handling and playback have been verified only in desktop Chrome (including a fake-mic MediaRecorder run); Android Chrome and iPhone Safari are the Day-2 hard gate.
 - **105B structured JSON is unreliable** (11–12/20). Ladders still try 105B first; Phase A, Cold Recall and other JSON use `deepseekv4.1-flash-1214` first with 105B as fallback. If both fail, the proof becomes Needs a Crewmate rather than a fake score.
 - **Email confirmation** is still ON at the Supabase project level (`mailer_autoconfirm=false`); beta signup creates already-confirmed accounts through the server's admin path, and the confirm-email notice UX remains as a fallback.
-- **UI still being wired:** Ollie asks + answer screen, Vouch review, Crew Ladder/feed, Proof Card landing (`/share/[cardId]`), full Skill tracker (ladder, stats, log, Notebook) and live receipt fetch are next. In production, Today is live; `/app/today/record` works after a real check-in; `/app/today/receipt/[proofId]` is still a development preview until Day 2 wiring.
+- **UI still being wired:** Vouch review, Crew Ladder/feed, Proof Card landing (`/share/[cardId]`) and the Speaker/Crew feed remain next. Ollie chat/speak and voice transcription UI ships with graceful fallbacks until the matching backend routes land; onboarding chat falls back to a local skill extractor if the chat route is unavailable.
 - Notifications are in-app due banner plus `.ics` only; no push.
 - No clinical claims; 18+ only.

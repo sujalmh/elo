@@ -1,6 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import ReceiptScreen from '@/components/proof/ReceiptScreen';
-import type { ReceiptResponse } from '@/lib/contracts';
+import { getSessionUser } from '@/lib/authz';
+import { AppError } from '@/lib/domain/errors';
+import { PAGES, type ReceiptResponse } from '@/lib/contracts';
+import { getProfile } from '@/lib/services/profiles';
+import { buildReceipt } from '@/lib/services/receipt';
 import {
   fixtureReceiptNeedsCrewmate,
   fixtureReceiptRescue,
@@ -11,6 +15,7 @@ export const dynamic = 'force-dynamic';
 
 interface ReceiptPageProps {
   params: Promise<{ proofId: string }>;
+  searchParams: Promise<{ preview?: string }>;
 }
 
 interface ReceiptFixtureEntry {
@@ -37,28 +42,65 @@ const DEV_RECEIPTS: Record<string, ReceiptFixtureEntry> = {
   },
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Marked Card receipt route (`/app/today/receipt/[proofId]`).
  *
- * Development renders the typed fixture receipts keyed by proof id; unknown
- * ids 404. Production Day 0 redirects to Today until the real receipt API is
- * wired (Day 2 handoff: swap the fixture lookup for the API call).
+ * Real flow: author-only receipt built server-side from the proof row; an
+ * `awaiting_answer` proof redirects to Ollie's question screen. Dev-only
+ * fixture ids (`fx-proof-…`) still render the typed preview receipts for QA.
  */
-export default async function ReceiptPage({ params }: ReceiptPageProps) {
+export default async function ReceiptPage({ params, searchParams }: ReceiptPageProps) {
   const { proofId } = await params;
+  const sp = await searchParams;
+  const isDev = process.env.NODE_ENV !== 'production';
 
-  if (process.env.NODE_ENV === 'production') {
-    redirect('/app/today');
+  if (isDev && (DEV_RECEIPTS[proofId] || sp.preview === '1')) {
+    const entry = DEV_RECEIPTS[proofId] ?? DEV_RECEIPTS['fx-proof-riya-day2'];
+    if (entry) {
+      return (
+        <ReceiptScreen
+          receipt={entry.receipt}
+          profileName={entry.profileName}
+          skillName={entry.skillName}
+        />
+      );
+    }
   }
 
-  const entry = DEV_RECEIPTS[proofId];
-  if (!entry) notFound();
+  const user = await getSessionUser();
+  if (!user) redirect(PAGES.landing);
+
+  if (!UUID_RE.test(proofId)) notFound();
+
+  let receipt: ReceiptResponse;
+  try {
+    receipt = await buildReceipt(user.id, proofId);
+  } catch (error) {
+    if (error instanceof AppError) notFound();
+    throw error;
+  }
+
+  if (receipt.proof.status === 'awaiting_answer') {
+    redirect(PAGES.ollie(proofId));
+  }
+
+  let profileName = 'You';
+  try {
+    const profile = await getProfile(user.id);
+    if (profile.displayName && profile.displayName.trim().length > 0) {
+      profileName = profile.displayName.trim();
+    }
+  } catch {
+    /* fall back to a neutral name */
+  }
 
   return (
     <ReceiptScreen
-      receipt={entry.receipt}
-      profileName={entry.profileName}
-      skillName={entry.skillName}
+      receipt={receipt}
+      profileName={profileName}
+      skillName={receipt.skillName ?? null}
     />
   );
 }

@@ -11,7 +11,7 @@ import styles from './page.module.css';
 export const metadata: Metadata = {
   title: 'How Elo works — Elo',
   description:
-    'The daily ritual, five events, Proof 5 and Proof Score, the 2-minute Rescue, and the fair Season League — a short guide to Elo.',
+    'The daily ritual, five shared prompts, Ollie’s voice, Proof 5 and Proof Score, the 2-minute Rescue, and the fair Season League — a short guide to Elo.',
 };
 
 /* ------------------------------------------------------------------ */
@@ -20,41 +20,41 @@ export const metadata: Metadata = {
 
 const STEPS: { title: string; text: string }[] = [
   {
-    title: 'Pick one skill and a weekly plan',
-    text: 'Choose a five-level ladder of can-do milestones and one if-then cue that ties practice to your day.',
+    title: 'Build your shelf with Ollie',
+    text: 'Say what you want to get better at — one skill or a few, typed or spoken. Ollie sets up a five-level ladder, a weekly plan and one if-then cue for each skill.',
   },
   {
-    title: 'Check in after you practise',
-    text: 'Log the minutes you put in. Elo compares them with your own plan, never with anyone else’s.',
+    title: 'Log what you did',
+    text: 'After you practise, log your minutes, what you worked on and an optional photo. Elo compares them with your own plan, never with anyone else’s.',
   },
   {
     title: 'Give one proof',
-    text: 'Record 10 to 28 seconds on today’s event, or type at least 20 words.',
+    text: 'Record 10 to 28 seconds for today’s prompt, or type at least 20 words.',
   },
   {
     title: 'Answer one follow-up',
-    text: 'For standard events Ollie asks one curious question. Answer in 10 to 20 seconds, type it, or say “I don’t know”.',
+    text: 'For standard prompts Ollie asks one curious question. Answer in 10 to 20 seconds, type it, or say “I don’t know”.',
   },
   {
     title: 'Collect your card',
-    text: 'Get a Proof Score and a Proof 5 grid, then share a spoiler-free Proof Card or listen to your Crew.',
+    text: 'Get a Proof Score and a Proof 5 grid, then share a spoiler-free Proof Card, hear Ollie read the note, or listen to your Crew.',
   },
 ];
 
 const EVENTS: { name: string; text: string }[] = [
-  { name: 'Teach It', text: 'Teach one thing you learned today, with an example.' },
+  { name: 'Practice update', text: 'Tell Ollie what you worked on today and one example from it.' },
   {
-    name: 'Tricky Bit',
+    name: 'Tricky bit',
     text: 'Name one thing that still feels tricky, and one small fix you’ll try.',
   },
   {
-    name: 'From Memory',
+    name: 'From memory',
     text: 'Answer two questions from your earlier proofs, asked before you record.',
   },
-  { name: 'Remix', text: 'Apply the day’s twist to your skill.' },
+  { name: 'Try it another way', text: 'Show how today’s idea works in a new situation.' },
   {
-    name: 'Before & After',
-    text: 'Redo the Season’s Day 1 idea and see what changed.',
+    name: 'Then and now',
+    text: 'Tell Ollie what you can do now that you couldn’t on Day 1.',
   },
 ];
 
@@ -199,8 +199,9 @@ export default function HowItWorksPage() {
             <h1 className={styles.heroTitle}>How Elo works</h1>
             <p className={styles.heroTagline}>Your daily proof, rated.</p>
             <p className={styles.heroLede}>
-              Elo is a daily practice ritual for small Crews. You practise one skill, give one
-              short proof, and Ollie asks one curious question. Here is the whole system, in
+              Elo is a daily practice ritual for small Crews. Keep a shelf of skills you’re
+              growing, log what you did, and give one short proof. Ollie listens, asks one curious
+              question, and your Crew climbs a fair Season League. Here is the whole system, in
               plain words.
             </p>
             <div className={styles.heroActions}>
@@ -243,10 +244,11 @@ export default function HowItWorksPage() {
         <section className={`${styles.section} ${styles.eventsSection}`} aria-labelledby="how-events">
           <div className={styles.wrap}>
             <h2 id="how-events" className={styles.h2}>
-              Five events, one for everyone
+              Five prompts, one for everyone
             </h2>
             <p className={styles.sectionLede}>
-              Every Season runs five days, one event per day, shared by the whole Crew.
+              Every Season runs five days, one shared prompt per day. Your tracker leads; the
+              prompt is a gentle nudge, not a curriculum.
             </p>
             <ul className={styles.events}>
               {EVENTS.map((event, index) => (

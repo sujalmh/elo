@@ -5,11 +5,11 @@ export const EVENTS = ['teach_it', 'tricky_bit', 'from_memory', 'remix', 'before
 export type EventType = (typeof EVENTS)[number];
 
 export const EVENT_LABELS: Record<EventType, string> = {
-  teach_it: 'Teach It',
-  tricky_bit: 'Tricky Bit',
-  from_memory: 'From Memory',
-  remix: 'Remix',
-  before_after: 'Before & After',
+  teach_it: 'Practice update',
+  tricky_bit: 'Tricky bit',
+  from_memory: 'From memory',
+  remix: 'Try it another way',
+  before_after: 'Then and now',
 };
 
 export const CHECKS = ['evidence', 'explain', 'struggle'] as const;

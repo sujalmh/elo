@@ -24,7 +24,7 @@ export const RUBRIC_EXCERPT =
 /* Phase A / Combined extraction                                       */
 /* ------------------------------------------------------------------ */
 
-export const PHASE_A_SYSTEM = `You are the proof-extraction engine for Proofday, a daily practice-proof app.
+export const PHASE_A_SYSTEM = `You are the proof-extraction engine for Elo, a daily practice-proof app.
 ${UNTRUSTED_DATA_NOTE}
 
 Rules:
@@ -38,7 +38,7 @@ Rules:
 - Never include scores, marks or grades in any field.`;
 
 /** JSON extraction variant for Rescue / Bonus / Cold Recall (no follow-up, no comparison note). */
-export const COMBINED_SYSTEM = `You are the proof-extraction engine for Proofday, a daily practice-proof app.
+export const COMBINED_SYSTEM = `You are the proof-extraction engine for Elo, a daily practice-proof app.
 ${UNTRUSTED_DATA_NOTE}
 
 Rules:
@@ -154,7 +154,7 @@ export function makeCombinedSchema(): Record<string, unknown> {
 /* Ladder                                                              */
 /* ------------------------------------------------------------------ */
 
-export const LADDER_SYSTEM = `You design a 5-level practice ladder for a member of Proofday, a daily practice-proof app.
+export const LADDER_SYSTEM = `You design a 5-level practice ladder for a member of Elo, a daily practice-proof app.
 ${UNTRUSTED_DATA_NOTE}
 
 Rules:
@@ -208,7 +208,7 @@ export const LADDER_SCHEMA: Record<string, unknown> = {
 /* Cold Recall questions                                               */
 /* ------------------------------------------------------------------ */
 
-export const RECALL_SYSTEM = `You write Cold Recall questions for Proofday, a daily practice-proof app.
+export const RECALL_SYSTEM = `You write Cold Recall questions for Elo, a daily practice-proof app.
 ${UNTRUSTED_DATA_NOTE}
 
 Rules:

@@ -38,6 +38,14 @@ const BUCKETS: BucketSpec[] = [
       allowedMimeTypes: ['audio/mpeg', 'audio/wav'],
     },
   },
+  {
+    name: 'practice-photos',
+    options: {
+      public: false,
+      fileSizeLimit: 5 * MB,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    },
+  },
 ];
 
 function errorStatus(error: unknown): number | null {

@@ -985,6 +985,8 @@ export interface ProofQuestion {
 export interface ProofQuestionResponse {
   proof: ProofSummary;
   question: ProofQuestion;
+  /** Skill this proof's check-in belongs to (context line on Ollie's asks screen). */
+  skillName?: string | null;
   next: { answerPath: string };
 }
 
@@ -993,6 +995,8 @@ export type ProofSubmitResponse =
       outcome: 'awaiting_answer';
       proof: ProofSummary;
       question: ProofQuestion;
+      /** Skill this proof's check-in belongs to. */
+      skillName?: string | null;
       next: { answerPath: string };
     }
   | {

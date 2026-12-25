@@ -21,7 +21,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
 import { getSkillAndPlanById } from '@/lib/services/profiles';
 import { buildFeedback } from '@/lib/services/feedback';
-import { resolveNotebookTitle } from '@/lib/scoring/progression';
+import { deriveNotebookStatus, resolveNotebookTitle, type NotebookEntryInput, type NotebookTransitionProof } from '@/lib/scoring/progression';
 import { seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { vouchResult, type CheckTiers, type TiersByCheck } from '@/lib/scoring/gates';
 import { showUpTile } from '@/lib/scoring/proofScore';
@@ -329,6 +329,10 @@ export async function vouchProof(
 
   // Notebook entry + deterministic transitions for later From Memory / Before & After proofs.
   await ensureNotebookAndTransitions(admin, proof, quotes, skillName, skill?.focusMilestone ?? '');
+  // A late Vouch can make earlier/later transitions applicable (e.g. a vouched From Memory
+  // backup or an earlier Baseline referenced by a later Before & After proof): recompute the
+  // member's Notebook statuses from all scored proofs with the pure progression rule.
+  await recomputeNotebookStatuses(admin, proof.user_id);
 
   return {
     ok: true,
@@ -527,4 +531,84 @@ export async function cheerProof(
     .eq('kind', 'cheer');
   if (countError) dbFail('cheer count', countError);
   return { ok: true, proofId: proof.id, cheerCount: count ?? 0, cheeredByMe: true };
+}
+
+
+/**
+ * Recompute every Notebook entry status for a user from scored proofs using the pure
+ * progression rule (latest later From Memory / Before & After transition wins). Used after
+ * Vouch so a newly scored proof can trigger or receive transitions consistently.
+ */
+async function recomputeNotebookStatuses(admin: SupabaseClient, userId: string): Promise<void> {
+  const [{ data: entries, error: entriesError }, { data: proofs, error: proofsError }] = await Promise.all([
+    admin.from('notebook_entries').select('id, proof_id, status').eq('user_id', userId),
+    admin
+      .from('proofs')
+      .select('id, proof_date, created_at, event_type, checks_json, source_proof_ids')
+      .eq('user_id', userId)
+      .eq('status', 'scored')
+      .order('proof_date', { ascending: true })
+      .order('created_at', { ascending: true }),
+  ]);
+  if (entriesError || proofsError) {
+    console.error('[witness] notebook recompute read failed', { code: (entriesError ?? proofsError)?.code });
+    return;
+  }
+  const entryRows = (entries ?? []) as Array<{ id: string; proof_id: string; status: string }>;
+  if (entryRows.length === 0) return;
+  const proofRows = (proofs ?? []) as Array<{
+    id: string;
+    proof_date: string;
+    event_type: string;
+    checks_json: unknown;
+    source_proof_ids: unknown;
+  }>;
+
+  // Sequence = creation order within a proof date (rows already ordered by created_at).
+  const sequenceById = new Map<string, number>();
+  const dayCounters = new Map<string, number>();
+  for (const row of proofRows) {
+    const next = (dayCounters.get(row.proof_date) ?? 0) + 1;
+    dayCounters.set(row.proof_date, next);
+    sequenceById.set(row.id, next);
+  }
+  const entryProofIds = new Set(entryRows.map((entry) => entry.proof_id));
+  const entryInputs: NotebookEntryInput[] = [];
+  for (const row of proofRows) {
+    if (!entryProofIds.has(row.id)) continue;
+    entryInputs.push({
+      proofId: row.id,
+      proofDate: row.proof_date,
+      sequence: sequenceById.get(row.id),
+      event: row.event_type as NotebookEntryInput['event'],
+      title: null,
+    });
+  }
+  const transitionProofs: NotebookTransitionProof[] = proofRows.map((row) => {
+    const explainRaw = asRecord(asRecord(row.checks_json)?.explain)?.value;
+    const explain = explainRaw === 0 || explainRaw === 1 || explainRaw === 2 ? explainRaw : 0;
+    const sources = Array.isArray(row.source_proof_ids)
+      ? row.source_proof_ids.filter((id): id is string => typeof id === 'string')
+      : [];
+    return {
+      id: row.id,
+      proofDate: row.proof_date,
+      sequence: sequenceById.get(row.id),
+      event: row.event_type as NotebookTransitionProof['event'],
+      explain,
+      sourceProofIds: sources,
+    };
+  });
+
+  for (const entry of entryRows) {
+    if (!entryInputs.some((input) => input.proofId === entry.proof_id)) continue;
+    const nextStatus = deriveNotebookStatus(entry.proof_id, entryInputs, transitionProofs);
+    if (nextStatus === entry.status) continue;
+    const { error } = await admin
+      .from('notebook_entries')
+      .update({ status: nextStatus })
+      .eq('id', entry.id)
+      .eq('user_id', userId);
+    if (error) console.error('[witness] notebook recompute update failed', { code: error.code });
+  }
 }

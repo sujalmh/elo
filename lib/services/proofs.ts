@@ -1311,6 +1311,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
     outcome: 'awaiting_answer',
     proof: summary,
     question,
+    skillName: skill.name ?? null,
     next: { answerPath: PAGES.ollie(proofId) },
   };
 }
@@ -2449,6 +2450,14 @@ export async function getProofQuestion(
     : null;
   const text = (proof.question_text ?? '').trim();
   const textNative = (proof.question_native ?? '').trim();
+  const { data: checkinSkill } = await admin
+    .from('checkins')
+    .select('skill_id, skills(name)')
+    .eq('id', proof.checkin_id)
+    .maybeSingle();
+  const joinedSkill = (checkinSkill as { skills?: { name?: unknown } | Array<{ name?: unknown }> | null } | null)?.skills;
+  const skillRecord = Array.isArray(joinedSkill) ? joinedSkill[0] : joinedSkill;
+  const skillName = typeof skillRecord?.name === 'string' && skillRecord.name.trim() ? skillRecord.name.trim() : null;
   return {
     proof: mapProofSummary(proof as unknown as Parameters<typeof mapProofSummary>[0]),
     question: {
@@ -2457,6 +2466,7 @@ export async function getProofQuestion(
       audioUrl,
       languageCode,
     },
+    skillName,
     next: { answerPath: PAGES.ollie(proof.id) },
   };
 }

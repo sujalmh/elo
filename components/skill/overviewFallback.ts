@@ -143,6 +143,7 @@ export function alignOverviewToSummary(
     return {
       ...base,
       plan: basePlan,
+      elo: base.elo ?? summary.elo ?? null,
       practiceLog: Array.isArray(base.practiceLog) ? base.practiceLog : [],
       notebook: Array.isArray(base.notebook) ? base.notebook : [],
       twoMinPlan: base.twoMinPlan ?? {
@@ -154,6 +155,7 @@ export function alignOverviewToSummary(
   }
 
   return {
+    elo: summary.elo ?? null,
     skill: {
       id: summary.id,
       name: summary.name,

@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -11,7 +11,6 @@ import {
   PAGES,
   SEASON_LENGTH_DAYS,
   type Profile,
-  type ProofGrid,
   type ProofMode,
   type SkillSummary,
   type TodayRecentSession,
@@ -28,14 +27,10 @@ import { skillTheme } from '@/components/skills/skillTheme';
 import { LogPracticeSheet, type LogPracticeMode } from '@/components/checkin/LogPracticeSheet';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
-  DAY_INITIAL,
-  DAY_SHORT,
   formatPreferredTime,
   formatProofDate,
   normalizeWeekMinutes,
-  weekdayForWeekIndex,
 } from '@/components/skill/overviewFallback';
-import { SeasonTrail } from './SeasonTrail';
 import styles from './TodayScreen.module.css';
 
 /** Day 0 fixture persona (Riya, guitar) keeps the guitar motif on the avatar medallion. */
@@ -111,60 +106,46 @@ function safeMinutes(value: number | null | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
 }
 
-interface ProofTrendInfo {
-  score: number | null;
-  text: string;
-  /** 'trend' rows render as score + arrow phrase; 'label' rows render as "Latest proof 5.0/10". */
-  kind: 'trend' | 'label' | 'none';
-  direction: 'up' | 'down' | 'flat';
+/** Real trailing run from weekMinutes (index 6 = today): consecutive days with minutes ending today or yesterday. */
+function trailingRun(week: number[]): number {
+  let index = week.length - 1;
+  if (index < 0) return 0;
+  if (week[index] <= 0) index -= 1;
+  let run = 0;
+  for (; index >= 0 && week[index] > 0; index -= 1) run += 1;
+  return run;
 }
 
-/** Latest proof score + change from the previous scored session, from recentSessions (newest first). */
-function proofTrendFor(
-  today: TodayState,
-  selected: SkillSummary,
-  recent: TodayRecentSession[],
-): ProofTrendInfo {
-  const sameSkill = !today.skillId || today.skillId === selected.id;
-  const scored = sameSkill
-    ? recent.filter(
-        (s): s is TodayRecentSession & { proofScore: number } =>
-          s.status === 'scored' && typeof s.proofScore === 'number' && Number.isFinite(s.proofScore),
-      )
-    : [];
-  const latest = scored[0];
-  const previous = scored[1];
+interface TileProofState {
+  text: string;
+  /** True when today already has a proof or logged practice for this skill. */
+  isToday: boolean;
+}
 
-  if (latest) {
-    const score = latest.proofScore;
-    if (previous) {
-      const diff = score - previous.proofScore;
-      if (Math.abs(diff) < 0.05) {
-        return { score, text: 'same as last time', kind: 'trend', direction: 'flat' };
-      }
-      return {
-        score,
-        text: `${diff > 0 ? '\u2191' : '\u2193'} ${Math.abs(diff).toFixed(1)} from last time`,
-        kind: 'trend',
-        direction: diff > 0 ? 'up' : 'down',
-      };
-    }
-    const last = selected.lastProofScore;
-    const isFirst =
-      selected.totalProofs <= 1 && (last == null || Math.abs(last - score) < 0.05);
-    return {
-      score,
-      text: isFirst ? 'First scored proof' : 'Latest proof',
-      kind: 'label',
-      direction: 'flat',
-    };
-  }
-
-  const last = selected.lastProofScore;
+/** Truthful latest-proof state for a shelf tile. */
+function tileProofState(skill: SkillSummary): TileProofState {
+  if (skill.todayHasProof) return { text: 'Proof in', isToday: true };
+  if (skill.todayCheckinId) return { text: 'Logged', isToday: true };
+  const last = skill.lastProofScore;
   if (typeof last === 'number' && Number.isFinite(last)) {
-    return { score: last, text: 'Last proof', kind: 'label', direction: 'flat' };
+    return { text: `Last proof ${last.toFixed(1)}/10`, isToday: false };
   }
-  return { score: null, text: 'No proof yet', kind: 'none', direction: 'flat' };
+  if (safeMinutes(skill.totalProofs) === 0) return { text: 'First proof', isToday: false };
+  return { text: 'No proof yet', isToday: false };
+}
+
+/** Elo copy for a tile, or null when the rating API has no data yet (never faked). */
+function eloParts(skill: SkillSummary): { rating: string; rank: string; delta: string | null; up: boolean } | null {
+  const elo = skill.elo;
+  if (!elo || typeof elo.rating !== 'number' || !Number.isFinite(elo.rating)) return null;
+  const rank = typeof elo.rank === 'number' && Number.isFinite(elo.rank) ? `#${elo.rank}` : 'Unranked';
+  let delta: string | null = null;
+  let up = false;
+  if (typeof elo.delta === 'number' && Number.isFinite(elo.delta) && elo.delta !== 0) {
+    up = elo.delta > 0;
+    delta = up ? `+${Math.abs(elo.delta)}` : `\u2212${Math.abs(elo.delta)}`;
+  }
+  return { rating: `Elo ${Math.round(elo.rating)}`, rank, delta, up };
 }
 
 const PIP_LABEL: Record<string, (day: number) => string> = {
@@ -198,38 +179,6 @@ function pipClass(status: string): string {
   }
 }
 
-const PROOF_TILES: ReadonlyArray<{ key: keyof ProofGrid; label: string }> = [
-  { key: 'showUp', label: 'Show up' },
-  { key: 'evidence', label: 'Evidence' },
-  { key: 'explain', label: 'Explain' },
-  { key: 'struggle', label: 'Struggle' },
-  { key: 'growth', label: 'Growth' },
-];
-
-const WEEK_RING_RADIUS = 26;
-const WEEK_RING_CIRC = 2 * Math.PI * WEEK_RING_RADIUS;
-
-function FlameBadge({ streak }: { streak: number }) {
-  return (
-    <span className={styles.flameBadge} aria-hidden="true">
-      <svg className={styles.flameSvg} viewBox="0 0 32 36" focusable="false">
-        <path
-          d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
-          fill="#E4472B"
-          stroke="#1B1A2F"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
-          fill="#FFC64B"
-        />
-      </svg>
-      <span className={styles.flameNum}>{streak}</span>
-    </span>
-  );
-}
-
 function SealStar() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
@@ -253,17 +202,16 @@ export interface TodayScreenProps {
 }
 
 /**
- * Today — personalised tracker on the warm paper field.
- * Painted skill shelf, the selected skill's weekly tracker card, today's nudge,
- * one filled CTA driven by `today.cta`, Season Trail and recent practice.
+ * Today — calm, non-repetitive tracker on the warm paper field.
+ * ONE rich skills strip (per-skill stats + Elo) → ONE action card for the selected skill →
+ * ONE recent-practice list, with quiet cue/plan/reminder details below the fold.
  */
 export function TodayScreen({ profile, today, skills, preview = false }: TodayScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
   const uid = useId();
   const shelfHeadingId = `${uid}-shelf`;
-  const heroHeadingId = `${uid}-hero`;
-  const nudgeHeadingId = `${uid}-nudge`;
+  const actionHeadingId = `${uid}-action`;
   const recentHeadingId = `${uid}-recent`;
   const cueHeadingId = `${uid}-cue`;
   const planHeadingId = `${uid}-plan`;
@@ -307,35 +255,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
   const avatarLabel = streak > 0 ? `${displayName}, ${streak} session streak` : `${displayName}, profile`;
   const showBanner = today.reminderDue && !reminderDismissed;
 
-  /* ----- Weekly minutes strip (index 6 = today) ----- */
-  const rawWeek = normalizeWeekMinutes(selected.weekMinutes);
-  const minutesTodayFallback = selected.id === today.skillId ? Math.max(0, today.minutesToday ?? 0) : 0;
-  const week = rawWeek.some((value) => value > 0)
-    ? rawWeek
-    : minutesTodayFallback > 0
-      ? [0, 0, 0, 0, 0, 0, minutesTodayFallback]
-      : rawWeek;
-  const maxWeek = Math.max(...week, 1);
-
-  /* ----- Weekly ring (real numbers, clamped fill) ----- */
-  const weekMinutes = safeMinutes(selected.minutesThisWeek);
-  const weeklyTarget = safeMinutes(selected.weeklyTargetMinutes);
-  const rawPct = weeklyTarget > 0 ? (weekMinutes / weeklyTarget) * 100 : 0;
-  const ringFillPct = Math.max(0, Math.min(100, rawPct));
-  const ringOffset = WEEK_RING_CIRC * (1 - ringFillPct / 100);
-  const pctLabel = weeklyTarget > 0 ? `${Math.round(rawPct)}%` : null;
-  const ringAria =
-    weeklyTarget > 0
-      ? `${weekMinutes} of ${weeklyTarget} minutes this week, ${Math.round(rawPct)} percent of the weekly target`
-      : `${weekMinutes} minutes this week`;
-  const ringStyle = {
-    strokeDasharray: WEEK_RING_CIRC,
-    strokeDashoffset: ringOffset,
-    '--ring-full': `${WEEK_RING_CIRC}`,
-    '--ring-offset': `${ringOffset}`,
-  } as CSSProperties;
-
-  /* ----- Streak + season pips + proof trend + Proof 5 gems ----- */
+  /* ----- Season pips (compact, inside the action card only) ----- */
   const seasonPips =
     seasonDays.length > 0
       ? seasonDays.map((day) => ({ day: day.day as number, status: day.status as string }))
@@ -344,13 +264,22 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
           status: i + 1 === today.seasonDay ? 'today' : i + 1 < today.seasonDay ? 'done' : 'upcoming',
         }));
   const seasonTotal = seasonDays.length > 0 ? seasonDays.length : SEASON_LENGTH_DAYS;
-  const trend = proofTrendFor(today, selected, recentSessionsFor(today));
-  const proofGrid = today.proof?.grid ?? null;
-  const gemsBelongToSelected = !today.dayProofSkillName || today.dayProofSkillName === selected.name;
-  const showGems = Boolean(proofGrid) && gemsBelongToSelected;
-  const gemsAria = proofGrid
-    ? `Proof 5 today: ${PROOF_TILES.map((tile) => `${tile.label} ${proofGrid[tile.key]} of 2`).join(', ')}`
-    : '';
+  const seasonAria = `Season: ${seasonPips
+    .map((pip) => (PIP_LABEL[pip.status] ?? PIP_LABEL.upcoming)(pip.day))
+    .join(', ')}`;
+
+  /* ----- Per-skill action-card context (selected skill's own plan) ----- */
+  const sameAsToday = today.skillId ? selected.id === today.skillId : skillList.length <= 1;
+  const selectedFocus =
+    selected.focusMilestone || today.focusMilestone || 'Pick a focus from your ladder.';
+  const cueText = selected.plan?.ifThenText?.trim() || today.plan.ifThenText;
+  const reminderTime = selected.plan?.preferredTime || today.plan.preferredTime;
+  const twoMin = sameAsToday
+    ? { minutes: today.twoMinPlan.minutes, action: today.twoMinPlan.action }
+    : {
+        minutes: 2,
+        action: `Spend 2 minutes on ${selectedFocus}. Then tell Ollie what you did.`,
+      };
 
   const otherProofNote =
     today.proofAlreadySubmitted && today.dayProofSkillName && today.dayProofSkillName !== selected.name
@@ -704,7 +633,6 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
           </div>
           <div className={styles.avatarWrap} role="img" aria-label={avatarLabel}>
             <Medallion initial={initial} color={profile.avatarColor} size="lg" motif={motif} />
-            {streak > 0 ? <FlameBadge streak={streak} /> : null}
           </div>
         </header>
 
@@ -738,7 +666,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
         ) : null}
 
         <main className={styles.main}>
-          {/* ----- Skill shelf strip ----- */}
+          {/* ----- ONE skills strip: rich per-skill tiles (name, week progress, run, proof, Elo) ----- */}
           <section
             className={styles.shelfSection}
             aria-labelledby={shelfHeadingId}
@@ -758,6 +686,36 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                 const cardVisual = skillTheme(skill.themeKey);
                 const isCurrent = skill.id === selected.id;
                 const cardIcon = skill.icon ?? 'custom';
+                const sMinutes = safeMinutes(skill.minutesThisWeek);
+                const sTarget = safeMinutes(skill.weeklyTargetMinutes);
+                const sPct = sTarget > 0 ? Math.max(0, Math.min(100, Math.round((sMinutes / sTarget) * 100))) : 0;
+                const sWeek = normalizeWeekMinutes(skill.weekMinutes);
+                const run = trailingRun(sWeek);
+                const daysCount = safeMinutes(skill.daysThisWeek);
+                const runLabel =
+                  run > 0
+                    ? `${run} day run`
+                    : `${daysCount} ${daysCount === 1 ? 'day' : 'days'} this week`;
+                const proof = tileProofState(skill);
+                const elo = eloParts(skill);
+                const ariaBits = [
+                  skill.name,
+                  sTarget > 0
+                    ? `${sMinutes} of ${sTarget} minutes this week, ${sPct} percent of target`
+                    : `${sMinutes} minutes this week`,
+                  `${daysCount} ${daysCount === 1 ? 'day' : 'days'} practised this week`,
+                ];
+                if (typeof skill.lastProofScore === 'number' && Number.isFinite(skill.lastProofScore)) {
+                  ariaBits.push(`last proof ${skill.lastProofScore.toFixed(1)} out of 10`);
+                }
+                if (proof.isToday || typeof skill.lastProofScore !== 'number' || !Number.isFinite(skill.lastProofScore)) {
+                  ariaBits.push(proof.text);
+                }
+                if (elo) {
+                  ariaBits.push(
+                    `${elo.rating}${elo.rank === 'Unranked' ? ', unranked' : `, rank ${elo.rank.replace('#', '')}`}${elo.delta ? `, ${elo.up ? 'up' : 'down'} ${elo.delta.replace(/[^0-9]/g, '')}` : ''}`,
+                  );
+                }
                 return (
                   <div className={styles.shelfCell} role="listitem" key={skill.id}>
                     <button
@@ -765,7 +723,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                       className={styles.shelfCard}
                       style={{ background: cardVisual.bg, color: cardVisual.ink }}
                       aria-current={isCurrent ? 'true' : undefined}
-                      aria-label={`${skill.name}, ${skill.minutesThisWeek} of ${skill.weeklyTargetMinutes} minutes this week`}
+                      aria-label={ariaBits.join(', ')}
                       data-testid={`shelf-skill-${skill.id}`}
                       onClick={() => {
                         void selectSkill(skill.id);
@@ -776,11 +734,39 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                           On Today
                         </span>
                       ) : null}
-                      <span className={styles.shelfGlyph} aria-hidden="true">
-                        <SkillGlyph icon={cardIcon} />
+                      <span className={styles.shelfTop}>
+                        <span className={styles.shelfGlyph} aria-hidden="true">
+                          <SkillGlyph icon={cardIcon} />
+                        </span>
+                        <span className={styles.shelfName}>{skill.name}</span>
                       </span>
-                      <span className={styles.shelfName}>{skill.name}</span>
-                      <span className={styles.shelfMinutes}>{skill.minutesThisWeek} min this week</span>
+                      <span className={styles.shelfProgressRow}>
+                        <span className={styles.shelfProgressText}>
+                          {sTarget > 0 ? `${sMinutes} / ${sTarget} min` : `${sMinutes} min`}
+                        </span>
+                        <span className={styles.shelfBar} aria-hidden="true">
+                          <span className={styles.shelfBarFill} style={{ width: `${sPct}%` }} />
+                        </span>
+                      </span>
+                      <span className={styles.shelfMeta}>
+                        <span className={styles.shelfRun}>{runLabel}</span>
+                        <span className={`${styles.shelfProof} ${proof.isToday ? styles.shelfProofToday : ''}`}>
+                          {proof.text}
+                        </span>
+                      </span>
+                      {elo ? (
+                        <span className={styles.shelfElo} data-testid={`shelf-elo-${skill.id}`}>
+                          <span className={styles.shelfEloRating}>{elo.rating}</span>
+                          <span className={styles.shelfEloRank}>{elo.rank}</span>
+                          {elo.delta ? (
+                            <span
+                              className={`${styles.shelfEloDelta} ${elo.up ? styles.shelfEloUp : styles.shelfEloDown}`}
+                            >
+                              {elo.delta}
+                            </span>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </button>
                   </div>
                 );
@@ -810,191 +796,63 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
             ) : null}
           </section>
 
-          {/* ----- Selected skill tracker card ----- */}
+          {/* ----- ONE selected-skill action card (no repeated skill name/glyph) ----- */}
           <section
-            className={styles.heroCard}
-            style={{ background: visual.bg, color: visual.ink }}
-            aria-labelledby={heroHeadingId}
+            className={styles.actionCard}
+            aria-labelledby={actionHeadingId}
             data-testid="today-hero"
           >
-            <div className={styles.heroTop}>
-              <div className={styles.heroTitles}>
-                <p className={styles.heroKicker}>Today&apos;s skill</p>
-                <div className={styles.heroNameRow}>
-                  <span className={styles.heroGlyph} aria-hidden="true">
-                    <SkillGlyph icon={icon} />
-                  </span>
-                  <h2 id={heroHeadingId} className={styles.heroName}>
-                    {selected.name}
-                  </h2>
-                </div>
-                <p className={styles.heroFocus}>
-                  {selected.focusMilestone || today.focusMilestone || 'Pick a focus from your ladder.'}
-                </p>
-              </div>
-
-              <div className={styles.ringWrap}>
-                <svg className={styles.ringSvg} viewBox="0 0 72 72" aria-hidden="true" focusable="false">
-                  <circle className={styles.ringTrack} cx="36" cy="36" r={WEEK_RING_RADIUS} />
-                  <circle
-                    className={styles.ringFill}
-                    cx="36"
-                    cy="36"
-                    r={WEEK_RING_RADIUS}
-                    style={ringStyle}
-                  />
-                </svg>
-                <div className={styles.ringCenter} role="img" aria-label={ringAria}>
-                  <span className={styles.ringNum}>{weekMinutes}</span>
-                  <span className={styles.ringOf}>
-                    {weeklyTarget > 0 ? `of ${weeklyTarget} min` : 'min this week'}
-                  </span>
-                  {pctLabel ? <span className={styles.ringPct}>{pctLabel}</span> : null}
-                </div>
-              </div>
-            </div>
-
-            <div className={styles.heroStats}>
-              <div className={styles.weekBars} role="group" aria-label="Minutes over the last seven days">
-                {week.map((minutes, index) => {
-                  const weekday = weekdayForWeekIndex(today.proofDate, index);
-                  const height = minutes > 0 ? Math.max(10, Math.round((minutes / maxWeek) * 100)) : 0;
-                  const isToday = index === 6;
-                  return (
-                    <span key={index} className={`${styles.weekCol} ${isToday ? styles.weekColToday : ''}`}>
-                      <span className={styles.weekTrack}>
-                        <span
-                          className={`${styles.weekFill} ${isToday ? styles.weekFillToday : ''}`}
-                          style={{ height: `${height}%`, animationDelay: `${60 + index * 45}ms` }}
-                          role="img"
-                          aria-label={`${index === 6 ? 'Today, ' : ''}${DAY_SHORT[weekday]}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
-                        />
-                      </span>
-                      <span
-                        className={`${styles.weekDay} ${isToday ? styles.weekDayToday : ''}`}
-                        aria-hidden="true"
-                      >
-                        {DAY_INITIAL[weekday]}
-                      </span>
-                    </span>
-                  );
-                })}
-              </div>
-
-              <div className={styles.statCol}>
-                <div className={styles.statRow}>
-                  <span
-                    className={styles.seasonPips}
-                    role="img"
-                    aria-label={`Season: ${seasonPips
-                      .map((pip) => (PIP_LABEL[pip.status] ?? PIP_LABEL.upcoming)(pip.day))
-                      .join(', ')}`}
-                  >
-                    {seasonPips.map((pip) => (
-                      <span
-                        key={pip.day}
-                        className={`${styles.pip} ${pipClass(pip.status)}`}
-                        style={pip.status === 'today' ? { background: visual.accent } : undefined}
-                      />
-                    ))}
-                  </span>
-                  <span className={styles.statText}>
-                    Day {today.seasonDay} of {seasonTotal}
-                  </span>
-                </div>
-
-                <div className={styles.statRow}>
-                  <span className={styles.statFlame} aria-hidden="true">
-                    <svg viewBox="0 0 32 36" width="12" height="14" focusable="false">
-                      <path
-                        d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
-                        fill="#E4472B"
-                        stroke="#1B1A2F"
-                        strokeWidth="2.4"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
-                        fill="#FFC64B"
-                      />
-                    </svg>
-                  </span>
-                  <span className={styles.statText}>
-                    <strong className={styles.statNum}>{streak}</strong> {streak === 1 ? 'day' : 'days'} streak
-                  </span>
-                </div>
-
-                <div className={styles.statRow}>
-                  {trend.score != null && trend.kind === 'trend' ? (
-                    <span
-                      className={`${styles.trend} ${trend.direction === 'down' ? styles.trendDown : ''}`}
-                    >
-                      <strong className={styles.statNum}>{trend.score.toFixed(1)}</strong>
-                      <span className={styles.statOf}>/10</span> {trend.text}
-                    </span>
-                  ) : trend.score != null ? (
-                    <span className={styles.trend}>
-                      {trend.text} <strong className={styles.statNum}>{trend.score.toFixed(1)}</strong>
-                      <span className={styles.statOf}>/10</span>
-                    </span>
-                  ) : (
-                    <span className={styles.trend}>{trend.text}</span>
-                  )}
-                </div>
-
-                {showGems && proofGrid ? (
-                  <div className={styles.statRow}>
-                    <span className={styles.gems} role="img" aria-label={gemsAria}>
-                      {PROOF_TILES.map((tile) => {
-                        const value = proofGrid[tile.key];
-                        return (
-                          <svg
-                            key={tile.key}
-                            className={`${styles.gem} ${value >= 2 ? styles.gemFull : value === 1 ? styles.gemHalf : ''}`}
-                            viewBox="0 0 12 12"
-                            width="10"
-                            height="10"
-                            aria-hidden="true"
-                            focusable="false"
-                          >
-                            <path
-                              d="M6 1 L11 6 L6 11 L1 6 Z"
-                              fill={value >= 2 ? 'currentColor' : value === 1 ? visual.accent : 'none'}
-                              stroke="currentColor"
-                              strokeWidth="1.5"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        );
-                      })}
-                    </span>
-                    <span className={styles.gemsLabel}>Proof 5 today</span>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            {otherProofNote ? <p className={styles.heroNote}>{otherProofNote}</p> : null}
-          </section>
-
-          {/* ----- Today's nudge ----- */}
-          <section className={styles.nudge} aria-labelledby={nudgeHeadingId}>
-            <div className={styles.nudgeHead}>
-              <h2 id={nudgeHeadingId} className={styles.nudgeTitle}>
-                Today
-              </h2>
+            <h2 id={actionHeadingId} className={styles.srOnly}>
+              Today&apos;s practice
+            </h2>
+            <div className={styles.actionTop}>
               <span className={styles.eventPlate}>{EVENT_LABEL[today.event]}</span>
+              <span className={styles.streakStat}>
+                <span className={styles.statFlame} aria-hidden="true">
+                  <svg viewBox="0 0 32 36" width="13" height="15" focusable="false">
+                    <path
+                      d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
+                      fill="#E4472B"
+                      stroke="#1B1A2F"
+                      strokeWidth="2.4"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
+                      fill="#FFC64B"
+                    />
+                  </svg>
+                </span>
+                <span className={styles.streakText}>
+                  <strong className={styles.streakNum}>{streak}</strong> {streak === 1 ? 'day' : 'days'} streak
+                </span>
+              </span>
             </div>
-            <p className={styles.nudgePrompt}>{EVENT_CHAT_PROMPT[today.event]}</p>
+
+            <p className={styles.actionPrompt}>{EVENT_CHAT_PROMPT[today.event]}</p>
+            <p className={styles.actionFocus}>{selectedFocus}</p>
+
+            <div className={styles.seasonRow}>
+              <span className={styles.seasonPips} role="img" aria-label={seasonAria}>
+                {seasonPips.map((pip) => (
+                  <span
+                    key={pip.day}
+                    className={`${styles.pip} ${pipClass(pip.status)}`}
+                    style={pip.status === 'today' ? { background: visual.bg } : undefined}
+                  />
+                ))}
+              </span>
+              <span className={styles.seasonText}>
+                Day {today.seasonDay} of {seasonTotal}
+              </span>
+            </div>
+
+            {otherProofNote ? <p className={styles.actionNote}>{otherProofNote}</p> : null}
+
+            <div className={styles.cta}>{ctaBlock}</div>
           </section>
 
-          {/* ----- CTA ----- */}
-          <div className={styles.cta}>{ctaBlock}</div>
-
-          {/* ----- Season Trail ----- */}
-          <SeasonTrail days={seasonDays} seasonDay={today.seasonDay} tone="ink" />
-
-          {/* ----- Recent practice ----- */}
+          {/* ----- ONE recent practice list (no duplicate polaroid strip) ----- */}
           <section className={styles.recent} aria-labelledby={recentHeadingId} data-testid="today-recent">
             <div className={styles.recentHead}>
               <h2 id={recentHeadingId} className={styles.sectionTitle}>
@@ -1005,65 +863,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
               </Link>
             </div>
             {recent.length > 0 ? (
-              <>
-                <div
-                  className={styles.photoStrip}
-                  role="list"
-                  aria-label="Recent practice photos"
-                  data-testid="today-photo-strip"
-                >
-                  {recent.map((session, index) => {
-                    const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
-                    const statusLabel = recentStatusText(session);
-                    const canLink = Boolean(session.proofId) && session.status !== 'practice';
-                    const photoInner = (
-                      <>
-                        <span className={styles.photoFrame} style={{ background: visual.soft }}>
-                          {session.photoUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              className={styles.photoImg}
-                              src={session.photoUrl}
-                              alt=""
-                              loading="lazy"
-                            />
-                          ) : (
-                            <SkillGlyph icon={icon} className={styles.photoGlyph} />
-                          )}
-                          <span className={styles.photoScore}>
-                            {session.proofScore != null && session.status === 'scored'
-                              ? `${session.proofScore.toFixed(1)}/10`
-                              : statusLabel}
-                          </span>
-                        </span>
-                        <span className={styles.photoTitle}>{title}</span>
-                        <span className={styles.photoMeta}>
-                          {formatProofDate(session.proofDate)}, {session.minutes} min
-                        </span>
-                      </>
-                    );
-                    return (
-                      <div
-                        className={styles.photoCell}
-                        role="listitem"
-                        key={`photo-${session.proofDate}-${session.proofId ?? 'practice'}-${index}`}
-                      >
-                        {canLink && session.proofId ? (
-                          <Link
-                            href={PAGES.receipt(session.proofId)}
-                            className={styles.photoCard}
-                            aria-label={`${title}. ${formatProofDate(session.proofDate)}, ${session.minutes} min, ${statusLabel}. Open card`}
-                          >
-                            {photoInner}
-                          </Link>
-                        ) : (
-                          <div className={styles.photoCard}>{photoInner}</div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <ul className={styles.sessionList}>
+              <ul className={styles.sessionList}>
                 {recent.map((session, index) => {
                   const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
                   const when = formatProofDate(session.proofDate);
@@ -1118,14 +918,13 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                     </li>
                   );
                 })}
-                </ul>
-              </>
+              </ul>
             ) : (
               <p className={styles.emptyNote}>Your first log will show up here.</p>
             )}
           </section>
 
-          {/* ----- Cue + 2-minute plan + reminder ----- */}
+          {/* ----- Quiet below-the-fold details: cue, 2-minute version, reminder ----- */}
           <div className={styles.extras}>
             <section className={styles.cueBlock} aria-labelledby={cueHeadingId}>
               <div className={styles.cueHead}>
@@ -1136,7 +935,7 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                   Change
                 </Link>
               </div>
-              <p className={styles.cueText}>{today.plan.ifThenText}</p>
+              <p className={styles.cueText}>{cueText}</p>
             </section>
 
             <section className={styles.planBlock} aria-labelledby={planHeadingId}>
@@ -1144,11 +943,11 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                 <h2 id={planHeadingId} className={styles.planTitle}>
                   Your 2-minute version
                 </h2>
-                <p className={styles.planMinutes}>{today.twoMinPlan.minutes} minutes</p>
-                <p className={styles.planBody}>{today.twoMinPlan.action}</p>
+                <p className={styles.planMinutes}>{twoMin.minutes} minutes</p>
+                <p className={styles.planBody}>{twoMin.action}</p>
               </div>
               <p className={styles.reminderRow}>
-                <span>Reminder at {formatPreferredTime(today.plan.preferredTime)}</span>
+                <span>Reminder at {formatPreferredTime(reminderTime)}</span>
                 <a href={API.remindersIcs} download className={styles.textLink}>
                   Download .ics
                 </a>

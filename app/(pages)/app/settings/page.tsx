@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/authz';
 import { PAGES } from '@/lib/contracts';
 import { getBootstrap } from '@/lib/services/bootstrap';
+import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 
 export const dynamic = 'force-dynamic';
@@ -23,5 +24,12 @@ export default async function SettingsPage() {
   const boot = await getBootstrap(user.id);
   if (!boot.crew || boot.needsOnboarding || !boot.today) redirect(PAGES.onboarding);
 
-  return <SettingsScreen profile={boot.profile} crew={boot.crew} plan={boot.today.plan} />;
+  return (
+    <SettingsScreen
+      profile={boot.profile}
+      crew={boot.crew}
+      plan={boot.today.plan}
+      skills={ensureSkills(boot.skills, boot.today)}
+    />
+  );
 }

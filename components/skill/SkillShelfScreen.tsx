@@ -7,6 +7,8 @@ import {
   API,
   EVENT_LABEL,
   PAGES,
+  type GlobalLeaderboardResponse,
+  type HabitPlan,
   type NotebookStatus,
   type PracticeLogEntry,
   type PracticeLogStatus,
@@ -24,6 +26,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
+import { adaptIfThenText } from '@/components/skills/planIfThen';
 import { ensureSkills } from './synthesizeSkill';
 import {
   alignOverviewToSummary,
@@ -69,6 +72,44 @@ function notebookStatusText(status: NotebookStatus | string): string {
   const cleaned = String(status ?? '').replace(/_/g, ' ').trim();
   if (!cleaned) return 'In notebook';
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+const SCHEDULE_MINUTES_MIN = 5;
+const SCHEDULE_MINUTES_MAX = 120;
+const SCHEDULE_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function scheduleTimeOptions(current: string): string[] {
+  const out: string[] = [];
+  for (let minutes = 6 * 60; minutes <= 21 * 60 + 30; minutes += 30) {
+    const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+    const mm = String(minutes % 60).padStart(2, '0');
+    out.push(`${hh}:${mm}`);
+  }
+  if (current && SCHEDULE_TIME_RE.test(current) && !out.includes(current)) {
+    out.push(current);
+    out.sort();
+  }
+  return out;
+}
+
+function formatEloRating(rating: number): string {
+  const rounded = Math.round(rating * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function eloDeltaText(delta: number | null | undefined, proofsRated?: number): string | null {
+  if (delta == null || !Number.isFinite(delta)) return null;
+  if (proofsRated !== undefined && proofsRated < 1) return null;
+  if (delta === 0) return '0';
+  return `${delta > 0 ? '+' : ''}${formatEloRating(delta)}`;
+}
+
+function formatPlayerCount(value: number): string {
+  try {
+    return new Intl.NumberFormat('en-IN').format(Math.max(0, Math.round(value)));
+  } catch {
+    return String(value);
+  }
 }
 
 function plannedDayCount(daysOfWeek: boolean[] | undefined): number {
@@ -118,6 +159,8 @@ export interface SkillShelfScreenProps {
   skills: SkillSummary[];
   preview?: boolean;
   initialOverview?: SkillOverviewResponse | null;
+  /** Dev preview only: sample global ladder data (real UI hides the ladder until the API is live). */
+  previewLeaderboard?: GlobalLeaderboardResponse | null;
 }
 
 /**
@@ -132,6 +175,7 @@ export function SkillShelfScreen({
   skills,
   preview = false,
   initialOverview = null,
+  previewLeaderboard = null,
 }: SkillShelfScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
@@ -190,6 +234,22 @@ export function SkillShelfScreen({
   const [focusMsg, setFocusMsg] = useState<string | null>(null);
   const [focusError, setFocusError] = useState<string | null>(null);
 
+  const [editingPlan, setEditingPlan] = useState(false);
+  const [planDays, setPlanDays] = useState<boolean[]>(() => [false, true, true, true, true, true, false]);
+  const [planMinutes, setPlanMinutes] = useState(20);
+  const [planTime, setPlanTime] = useState('19:30');
+  const [planIfThen, setPlanIfThen] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planMsg, setPlanMsg] = useState<string | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+
+  const [ladderOpen, setLadderOpen] = useState(false);
+  const [ladderLoading, setLadderLoading] = useState(false);
+  const [ladderError, setLadderError] = useState<string | null>(null);
+  const [ladderData, setLadderData] = useState<GlobalLeaderboardResponse | null>(null);
+  const [ladderHidden, setLadderHidden] = useState(false);
+  const ladderDialogRef = useRef<HTMLDialogElement | null>(null);
+
   const latestRef = useRef({ skillsState, today });
   latestRef.current = { skillsState, today };
 
@@ -199,7 +259,38 @@ export function SkillShelfScreen({
     setEditingFocus(false);
     setFocusMsg(null);
     setFocusError(null);
+    setEditingPlan(false);
+    setPlanMsg(null);
+    setPlanError(null);
+    setLadderOpen(false);
+    setLadderData(null);
+    setLadderError(null);
+    setLadderLoading(false);
+    setLadderHidden(false);
   }, [selectedId]);
+
+  /* Open/close the global ladder dialog with the native modal API. */
+  useEffect(() => {
+    const dialog = ladderDialogRef.current;
+    if (!dialog) return;
+    if (ladderOpen) {
+      if (!dialog.open) {
+        try {
+          if (typeof dialog.showModal === 'function') dialog.showModal();
+          else dialog.setAttribute('open', '');
+        } catch {
+          dialog.setAttribute('open', '');
+        }
+      }
+    } else if (dialog.open) {
+      try {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      } catch {
+        dialog.removeAttribute('open');
+      }
+    }
+  }, [ladderOpen]);
 
   /* Fetch the selected skill's overview (or align the preview fixture). */
   useEffect(() => {
@@ -370,6 +461,146 @@ export function SkillShelfScreen({
     }
   };
 
+  const startEditPlan = () => {
+    const currentPlan = overview?.plan ?? selectedSummary?.plan ?? today.plan;
+    setPlanDays(Array.from({ length: 7 }, (_, index) => Boolean(currentPlan.daysOfWeek?.[index])));
+    setPlanMinutes(currentPlan.minutesTarget || 20);
+    setPlanTime(currentPlan.preferredTime || '19:30');
+    setPlanIfThen(currentPlan.ifThenText || '');
+    setPlanError(null);
+    setPlanMsg(null);
+    setEditingPlan(true);
+  };
+
+  const savePlan = async () => {
+    if (savingPlan) return;
+    const targetId = selectedId;
+    const targetName = detail?.skill.name || selectedSummary?.name || 'this skill';
+    const dayCount = planDays.filter(Boolean).length;
+    if (dayCount < 2) {
+      setPlanError('Pick at least 2 practice days for this skill.');
+      return;
+    }
+    if (!Number.isInteger(planMinutes) || planMinutes < SCHEDULE_MINUTES_MIN || planMinutes > SCHEDULE_MINUTES_MAX) {
+      setPlanError(`Minutes target must be a whole number from ${SCHEDULE_MINUTES_MIN} to ${SCHEDULE_MINUTES_MAX}.`);
+      return;
+    }
+    if (!SCHEDULE_TIME_RE.test(planTime)) {
+      setPlanError('Pick a preferred time for this skill.');
+      return;
+    }
+    const rawIfThen = planIfThen.trim();
+    if (rawIfThen.length < 1 || rawIfThen.length > 200) {
+      setPlanError('Write a short if-then sentence (1 to 200 characters).');
+      return;
+    }
+    const ifThen = adaptIfThenText(rawIfThen, {
+      minutesTarget: planMinutes,
+      preferredTime: planTime,
+    });
+    setPlanIfThen(ifThen);
+
+    const applyLocally = (next: Partial<HabitPlan>) => {
+      setOverview((prev) =>
+        prev ? { ...prev, plan: { ...prev.plan, ...next } } : prev,
+      );
+      setSkillsState((prev) =>
+        prev.map((skill) =>
+          skill.id === targetId ? { ...skill, plan: { ...skill.plan, ...next } } : skill,
+        ),
+      );
+    };
+
+    setPlanError(null);
+    setPlanMsg(null);
+
+    if (preview) {
+      applyLocally({
+        daysOfWeek: [...planDays],
+        minutesTarget: planMinutes,
+        preferredTime: planTime,
+        ifThenText: ifThen,
+      });
+      setEditingPlan(false);
+      setPlanMsg(`Schedule saved for ${targetName}.`);
+      return;
+    }
+
+    setSavingPlan(true);
+    try {
+      const res = await fetch(API.plan, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          skillId: targetId,
+          daysOfWeek: planDays,
+          minutesTarget: planMinutes,
+          preferredTime: planTime,
+          ifThenText: ifThen,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { plan?: HabitPlan; effectiveFrom?: string; error?: { message?: string } }
+        | null;
+      if (!res.ok || !data?.plan) {
+        setPlanError(data?.error?.message || "We couldn't save that schedule just now. Please try again.");
+        setSavingPlan(false);
+        return;
+      }
+      applyLocally(data.plan);
+      setEditingPlan(false);
+      setPlanMsg(
+        `Schedule saved for ${targetName}. Applies from ${data.effectiveFrom ?? 'the next Proof Day'}.`,
+      );
+      setSavingPlan(false);
+      router.refresh();
+    } catch {
+      setPlanError('Could not reach Elo to save that schedule. Check your connection and try again.');
+      setSavingPlan(false);
+    }
+  };
+
+  const openLadder = async () => {
+    const name = detail?.skill.name || selectedSummary?.name || '';
+    if (!name) return;
+    setLadderError(null);
+    setLadderData(null);
+    if (preview) {
+      if (!previewLeaderboard) return;
+      setLadderData({ ...previewLeaderboard, skillName: name });
+      setLadderOpen(true);
+      return;
+    }
+    setLadderOpen(true);
+    setLadderLoading(true);
+    try {
+      const res = await fetch(
+        `${API.leaderboard}?skill=${encodeURIComponent(name)}&limit=50`,
+        { credentials: 'same-origin', cache: 'no-store' },
+      );
+      if (res.status === 404) {
+        /* API not live yet: hide the global ladder entirely rather than faking it. */
+        setLadderOpen(false);
+        setLadderLoading(false);
+        setLadderHidden(true);
+        return;
+      }
+      const data = (await res.json().catch(() => null)) as
+        | (GlobalLeaderboardResponse & { error?: { message?: string } })
+        | null;
+      if (!res.ok || !data || !Array.isArray(data.entries)) {
+        setLadderError(data?.error?.message || "We couldn't load the global ladder right now.");
+        setLadderLoading(false);
+        return;
+      }
+      setLadderData(data);
+      setLadderLoading(false);
+    } catch {
+      setLadderError('Could not reach Elo to load the global ladder. Check your connection and try again.');
+      setLadderLoading(false);
+    }
+  };
+
   const talkOllie = () => {
     const name = overview?.skill.name || selectedSummary?.name || 'this skill';
     openChat({
@@ -401,6 +632,15 @@ export function SkillShelfScreen({
     action: `Spend two minutes on ${selectedSummary?.name ?? 'your skill'}: ${detailFocus || 'one small step you can show'}.`,
     focusMilestone: detailFocus,
   };
+  const skillElo = detail?.elo ?? selectedSummary?.elo ?? null;
+  const hasElo = Boolean(skillElo && Number.isFinite(skillElo.rating));
+  const ladderSkillName = detail?.skill.name || selectedSummary?.name || '';
+  const canOpenLadder = hasElo && !ladderHidden && Boolean(ladderSkillName);
+  const planTimeOptions = scheduleTimeOptions(planTime);
+  const ladderEntries = ladderData?.entries ?? [];
+  const showPinnedMe = Boolean(
+    ladderData && ladderData.myRank != null && !ladderEntries.some((entry) => entry.isMe),
+  );
 
   return (
     <div className={styles.screen}>
@@ -474,6 +714,12 @@ export function SkillShelfScreen({
                     <span className={styles.cardProgress}>
                       {skill.minutesThisWeek} of {skill.weeklyTargetMinutes} min
                     </span>
+                    {skill.elo && Number.isFinite(skill.elo.rating) ? (
+                      <span className={styles.cardElo} data-testid={`skill-card-elo-${skill.id}`}>
+                        <span>Elo {formatEloRating(skill.elo.rating)}</span>
+                        {skill.elo.rank != null ? <span>#{skill.elo.rank}</span> : null}
+                      </span>
+                    ) : null}
                   </button>
                 </div>
               );
@@ -552,6 +798,32 @@ export function SkillShelfScreen({
                 </h2>
                 <p className={styles.heroFocus}>{detailFocus || 'Pick a focus from your ladder.'}</p>
               </div>
+              {hasElo && skillElo ? (
+                <div className={styles.heroEloRow} data-testid="skill-elo">
+                  <p className={styles.heroElo}>
+                    <span className={styles.heroEloRating}>Elo {formatEloRating(skillElo.rating)}</span>
+                    <span className={styles.heroEloRank}>
+                      {skillElo.rank != null ? `Global rank #${skillElo.rank}` : 'Unrated'}
+                    </span>
+                    {eloDeltaText(skillElo.delta, skillElo.proofsRated) ? (
+                      <span className={styles.heroEloDelta}>
+                        {eloDeltaText(skillElo.delta, skillElo.proofsRated)} from latest proof
+                      </span>
+                    ) : null}
+                  </p>
+                  {canOpenLadder ? (
+                    <Button
+                      type="button"
+                      variant="underline"
+                      size="md"
+                      onClick={() => void openLadder()}
+                      data-testid="skill-global-ladder-toggle"
+                    >
+                      Global ladder
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               <Button
                 type="button"
                 variant="secondary"
@@ -914,43 +1186,200 @@ export function SkillShelfScreen({
               </div>
               <div className={styles.planCard}>
                 <h3 className={styles.planTitle}>Your weekly plan</h3>
-                <dl className={styles.planList}>
-                  <div className={styles.planRow}>
-                    <dt>Practice days</dt>
-                    <dd>{planDaysLine(plan.daysOfWeek)}</dd>
-                  </div>
-                  <div className={styles.planRow}>
-                    <dt>Minutes target</dt>
-                    <dd>{plan.minutesTarget} minutes</dd>
-                  </div>
-                  <div className={styles.planRow}>
-                    <dt>Preferred time</dt>
-                    <dd>{formatPreferredTime(plan.preferredTime)}</dd>
-                  </div>
-                  <div className={styles.planRow}>
-                    <dt>Your if-then sentence</dt>
-                    <dd className={styles.ifThenText}>{plan.ifThenText}</dd>
-                  </div>
-                </dl>
-                <div className={styles.planActions}>
-                  <ButtonLink href={PAGES.settings} variant="underline" size="md">
-                    Change plan
-                  </ButtonLink>
-                  <Button
-                    type="button"
-                    variant="underline"
-                    size="md"
-                    onClick={() =>
-                      openChat({
-                        surface: 'coach',
-                        skillId: selectedId || undefined,
-                        intro: 'I want to tweak my practice plan.',
-                      })
-                    }
+                {editingPlan ? (
+                  <form
+                    className={styles.scheduleForm}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void savePlan();
+                    }}
+                    noValidate
                   >
-                    Ask Ollie to tweak it
-                  </Button>
-                </div>
+                    <p className={styles.scheduleNote}>
+                      Schedule for {detail?.skill.name || selectedSummary?.name || 'this skill'}. Other
+                      skills keep their own days and time.
+                    </p>
+                    <fieldset className={styles.scheduleFieldset}>
+                      <legend className={styles.scheduleLabel}>Practice days</legend>
+                      <div className={styles.dayRow}>
+                        {DAY_ORDER_MONDAY_FIRST.map((dayIndex) => {
+                          const active = Boolean(planDays[dayIndex]);
+                          return (
+                            <button
+                              key={dayIndex}
+                              type="button"
+                              className={`${styles.dayToggle} ${active ? styles.dayToggleActive : ''}`}
+                              aria-pressed={active}
+                              aria-label={`${DAY_SHORT[dayIndex]} practice day`}
+                              data-testid={`skill-schedule-day-${dayIndex}`}
+                              disabled={savingPlan}
+                              onClick={() =>
+                                setPlanDays((prev) =>
+                                  prev.map((value, index) => (index === dayIndex ? !value : value)),
+                                )
+                              }
+                            >
+                              {DAY_SHORT[dayIndex]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                    <div className={styles.scheduleRow}>
+                      <div className={styles.scheduleField}>
+                        <label className={styles.scheduleLabel} htmlFor={`${uid}-plan-time`}>
+                          Preferred time
+                        </label>
+                        <select
+                          id={`${uid}-plan-time`}
+                          className={styles.scheduleInput}
+                          value={planTime}
+                          onChange={(event) => setPlanTime(event.target.value)}
+                          disabled={savingPlan}
+                          data-testid="skill-schedule-time"
+                        >
+                          {planTimeOptions.map((option) => (
+                            <option key={option} value={option}>
+                              {formatPreferredTime(option)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className={styles.scheduleField}>
+                        <span className={styles.scheduleLabel}>Minutes target</span>
+                        <div className={styles.minutesStepper}>
+                          <button
+                            type="button"
+                            className={styles.stepBtn}
+                            aria-label="Fewer minutes"
+                            disabled={savingPlan || planMinutes <= SCHEDULE_MINUTES_MIN}
+                            onClick={() =>
+                              setPlanMinutes((value) => Math.max(SCHEDULE_MINUTES_MIN, value - 5))
+                            }
+                          >
+                            −
+                          </button>
+                          <span className={styles.minutesValue} data-testid="skill-schedule-minutes">
+                            {planMinutes} min
+                          </span>
+                          <button
+                            type="button"
+                            className={styles.stepBtn}
+                            aria-label="More minutes"
+                            disabled={savingPlan || planMinutes >= SCHEDULE_MINUTES_MAX}
+                            onClick={() =>
+                              setPlanMinutes((value) => Math.min(SCHEDULE_MINUTES_MAX, value + 5))
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <div className={styles.scheduleField}>
+                      <label className={styles.scheduleLabel} htmlFor={`${uid}-plan-ifthen`}>
+                        Your if-then sentence
+                      </label>
+                      <input
+                        id={`${uid}-plan-ifthen`}
+                        className={styles.scheduleInput}
+                        type="text"
+                        value={planIfThen}
+                        maxLength={200}
+                        onChange={(event) => setPlanIfThen(event.target.value)}
+                        disabled={savingPlan}
+                        data-testid="skill-schedule-ifthen"
+                      />
+                    </div>
+                    {planError ? (
+                      <p className={styles.inlineError} role="alert">
+                        {planError}
+                      </p>
+                    ) : null}
+                    <div className={styles.scheduleActions}>
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="md"
+                        disabled={savingPlan}
+                        data-testid="skill-schedule-save"
+                      >
+                        {savingPlan ? 'Saving…' : 'Save schedule'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="underline"
+                        size="md"
+                        disabled={savingPlan}
+                        onClick={() => {
+                          setEditingPlan(false);
+                          setPlanError(null);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <dl className={styles.planList}>
+                      <div className={styles.planRow}>
+                        <dt>Practice days</dt>
+                        <dd>{planDaysLine(plan.daysOfWeek)}</dd>
+                      </div>
+                      <div className={styles.planRow}>
+                        <dt>Minutes target</dt>
+                        <dd>{plan.minutesTarget} minutes</dd>
+                      </div>
+                      <div className={styles.planRow}>
+                        <dt>Preferred time</dt>
+                        <dd>{formatPreferredTime(plan.preferredTime)}</dd>
+                      </div>
+                      <div className={styles.planRow}>
+                        <dt>Your if-then sentence</dt>
+                        <dd className={styles.ifThenText}>{plan.ifThenText}</dd>
+                      </div>
+                    </dl>
+                    {planError ? (
+                      <p className={styles.inlineError} role="alert">
+                        {planError}
+                      </p>
+                    ) : null}
+                    <div className={styles.planActions}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={startEditPlan}
+                        data-testid="skill-schedule-edit"
+                      >
+                        Change schedule
+                      </Button>
+                      <ButtonLink href={PAGES.settings} variant="underline" size="md">
+                        Change plan
+                      </ButtonLink>
+                      <Button
+                        type="button"
+                        variant="underline"
+                        size="md"
+                        onClick={() =>
+                          openChat({
+                            surface: 'coach',
+                            skillId: selectedId || undefined,
+                            intro: 'I want to tweak my practice plan.',
+                          })
+                        }
+                      >
+                        Ask Ollie to tweak it
+                      </Button>
+                    </div>
+                  </>
+                )}
+                {planMsg ? (
+                  <p className={styles.inlineOk} role="status">
+                    {planMsg}
+                  </p>
+                ) : null}
               </div>
             </section>
 
@@ -968,6 +1397,152 @@ export function SkillShelfScreen({
       </div>
 
       <Dock active="skill" />
+
+      <dialog
+        ref={ladderDialogRef}
+        className={styles.ladderDialog}
+        aria-labelledby="global-ladder-title"
+        data-testid="global-ladder-sheet"
+        onCancel={(event) => {
+          event.preventDefault();
+          setLadderOpen(false);
+        }}
+        onClick={(event) => {
+          if (event.target === ladderDialogRef.current) setLadderOpen(false);
+        }}
+      >
+        <div className={styles.ladderSheet}>
+          <div className={styles.ladderHead}>
+            <div>
+              <p className={styles.ladderKicker}>Global ladder</p>
+              <h2 id="global-ladder-title" className={styles.ladderTitle}>
+                {ladderData?.skillName || ladderSkillName || 'Skill'}
+              </h2>
+            </div>
+            <button
+              type="button"
+              className={styles.ladderClose}
+              aria-label="Close global ladder"
+              onClick={() => setLadderOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+
+          {ladderLoading ? (
+            <p className={styles.ladderNote} role="status">
+              Opening the global ladder…
+            </p>
+          ) : ladderError ? (
+            <div className={styles.ladderErrorBox} role="alert">
+              <p className={styles.ladderNote}>{ladderError}</p>
+              <Button type="button" variant="secondary" size="md" onClick={() => void openLadder()}>
+                Try again
+              </Button>
+            </div>
+          ) : ladderData ? (
+            <>
+              <div className={styles.ladderStanding} data-testid="global-ladder-me">
+                {ladderData.myRank != null ? (
+                  <>
+                    <p className={styles.ladderRankBig}>#{ladderData.myRank}</p>
+                    <div className={styles.ladderStandingCopy}>
+                      <span className={styles.ladderStandingLabel}>Your global rank</span>
+                      <span className={styles.ladderStandingStats}>
+                        {ladderData.myRating != null ? (
+                          <span>Elo {formatEloRating(ladderData.myRating)}</span>
+                        ) : null}
+                        {eloDeltaText(ladderData.myDelta, 1) ? (
+                          <span>{eloDeltaText(ladderData.myDelta, 1)} from latest proof</span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className={styles.ladderStandingCopy}>
+                    <span className={styles.ladderStandingLabel}>Unrated on this ladder</span>
+                    <span className={styles.ladderNote}>
+                      Give a scored proof to earn your first rating. Everyone starts at 1000.
+                    </span>
+                  </div>
+                )}
+              </div>
+              <p className={styles.ladderCount}>
+                {formatPlayerCount(ladderData.totalPlayers)}{' '}
+                {ladderData.totalPlayers === 1 ? 'rated player' : 'rated players'}
+              </p>
+
+              {ladderEntries.length === 0 && !showPinnedMe ? (
+                <p className={styles.ladderNote}>
+                  No rated proofs in {ladderData.skillName} yet. Be the first on this ladder.
+                </p>
+              ) : (
+                <ol className={styles.ladderList}>
+                  {ladderEntries.map((entry, index) => {
+                    const delta = eloDeltaText(entry.delta, entry.proofsRated);
+                    const tone =
+                      entry.delta == null || entry.delta === 0
+                        ? 'flat'
+                        : entry.delta > 0
+                          ? 'up'
+                          : 'down';
+                    return (
+                      <li
+                        key={`${entry.rank}-${entry.displayName}-${index}`}
+                        className={`${styles.ladderRow} ${entry.isMe ? styles.ladderRowMe : ''}`}
+                        data-testid={`global-ladder-row-${entry.rank}`}
+                      >
+                        <span className={styles.ladderRank}>{entry.rank}</span>
+                        <span className={styles.ladderName}>
+                          {entry.displayName}
+                          {entry.isMe ? ' (you)' : ''}
+                        </span>
+                        <span className={styles.ladderRating}>Elo {formatEloRating(entry.rating)}</span>
+                        <span className={styles.ladderDelta} data-tone={tone}>
+                          {delta ?? '—'}
+                        </span>
+                      </li>
+                    );
+                  })}
+                  {showPinnedMe && ladderData ? (
+                    <li className={`${styles.ladderRow} ${styles.ladderRowMe}`} data-testid="global-ladder-me-row">
+                      <span className={styles.ladderRank}>{ladderData.myRank}</span>
+                      <span className={styles.ladderName}>{profile.displayName} (you)</span>
+                      <span className={styles.ladderRating}>
+                        {ladderData.myRating != null ? `Elo ${formatEloRating(ladderData.myRating)}` : '—'}
+                      </span>
+                      <span
+                        className={styles.ladderDelta}
+                        data-tone={
+                          ladderData.myDelta == null || ladderData.myDelta === 0
+                            ? 'flat'
+                            : ladderData.myDelta > 0
+                              ? 'up'
+                              : 'down'
+                        }
+                      >
+                        {eloDeltaText(ladderData.myDelta, 1) ?? '—'}
+                      </span>
+                    </li>
+                  ) : null}
+                </ol>
+              )}
+
+              <p className={styles.ladderRule}>
+                Elo-style rating from scored proofs: base 1000, K=32. Baseline and Rescue (capped)
+                count; bonus practice and practice-only logs don&apos;t. Needs a Crewmate counts once
+                vouched.
+              </p>
+            </>
+          ) : null}
+
+          <div className={styles.ladderFoot}>
+            <Button type="button" variant="underline" size="md" onClick={() => setLadderOpen(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      </dialog>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { SkillShelfScreen } from '@/components/skill/SkillShelfScreen';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { alignOverviewToSummary } from '@/components/skill/overviewFallback';
 import {
+  fixtureGlobalLeaderboard,
   fixtureProfile,
   fixtureSkillOverview,
   fixtureSkillSummaries,
@@ -54,6 +55,7 @@ export default async function SkillPage({
         skills={previewSkills}
         preview
         initialOverview={initialOverview}
+        previewLeaderboard={fixtureGlobalLeaderboard}
       />
     );
   }

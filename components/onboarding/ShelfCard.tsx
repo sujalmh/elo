@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { OnboardingProposal } from '@/lib/contracts';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
@@ -12,40 +13,24 @@ import {
   MIN_MINUTES,
   sanitizePlan,
 } from '@/components/ollie/onboardingFallback';
+import {
+  DAY_TOGGLES,
+  MINUTE_STEP,
+  buildTimeOptions,
+  cleanSkillPlan,
+  formatScheduleSummary,
+  planKey,
+  skillSlug,
+  type SkillPlan,
+} from './schedule';
 import styles from './OnboardingFlow.module.css';
-
-const MINUTE_STEP = 5;
-
-/** Display order Mon → Sun; each entry maps to daysOfWeek[index] where 0 = Sunday. */
-const DAY_TOGGLES: ReadonlyArray<{ index: number; short: string; long: string }> = [
-  { index: 1, short: 'Mon', long: 'Monday' },
-  { index: 2, short: 'Tue', long: 'Tuesday' },
-  { index: 3, short: 'Wed', long: 'Wednesday' },
-  { index: 4, short: 'Thu', long: 'Thursday' },
-  { index: 5, short: 'Fri', long: 'Friday' },
-  { index: 6, short: 'Sat', long: 'Saturday' },
-  { index: 0, short: 'Sun', long: 'Sunday' },
-];
-
-function buildTimeOptions(current: string): Array<{ value: string; label: string }> {
-  const options: Array<{ value: string; label: string }> = [];
-  for (let minutes = 6 * 60; minutes <= 21 * 60 + 30; minutes += 30) {
-    const h = Math.floor(minutes / 60);
-    const m = minutes % 60;
-    const value = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    const h12 = h % 12 === 0 ? 12 : h % 12;
-    const ampm = h < 12 ? 'am' : 'pm';
-    options.push({ value, label: `${h12}:${String(m).padStart(2, '0')} ${ampm}` });
-  }
-  if (!options.some((option) => option.value === current)) {
-    options.push({ value: current, label: current });
-    options.sort((a, b) => a.value.localeCompare(b.value));
-  }
-  return options;
-}
 
 export interface ShelfCardProps {
   proposal: OnboardingProposal;
+  /** Resolve the schedule for a skill (defaults for new skills, overrides otherwise). */
+  planFor: (skillName: string) => SkillPlan;
+  /** Persist one skill's schedule change. */
+  onSkillPlanChange: (skillName: string, plan: SkillPlan) => void;
   onChange: (next: OnboardingProposal) => void;
   onStart: () => void;
   submitting: boolean;
@@ -54,36 +39,28 @@ export interface ShelfCardProps {
 }
 
 /**
- * Live "Your shelf" proposal card: skill rows with painted glyphs and Remove,
- * minutes stepper, Mon–Sun day toggles (≥2 kept), preferred time select and
- * the single filled primary "Start practising".
+ * Live "Your shelf" proposal card: each skill row carries its own schedule line
+ * (`Mon–Fri · 7:30 pm · 20 min`) and an inline "Change schedule" panel with
+ * minutes stepper, Mon–Sun day toggles (≥2 kept) and preferred time select,
+ * plus the single filled primary "Start practising".
  */
-export function ShelfCard({ proposal, onChange, onStart, submitting, startError, preview }: ShelfCardProps) {
-  const plan = sanitizePlan(proposal.plan);
+export function ShelfCard({
+  proposal,
+  planFor,
+  onSkillPlanChange,
+  onChange,
+  onStart,
+  submitting,
+  startError,
+  preview,
+}: ShelfCardProps) {
   const skills = proposal.skills.slice(0, MAX_SKILLS);
-  const daysCount = plan.daysOfWeek.filter(Boolean).length;
-  const timeOptions = buildTimeOptions(plan.preferredTime);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const canStart = skills.length >= 1 && !submitting;
 
-  const setPlan = (patch: Partial<OnboardingProposal['plan']>) => {
-    onChange({ ...proposal, plan: sanitizePlan({ ...plan, ...patch }, plan) });
-  };
-
-  const changeMinutes = (direction: 1 | -1) => {
-    const next = Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, plan.minutesTarget + direction * MINUTE_STEP));
-    if (next === plan.minutesTarget) return;
-    setPlan({ minutesTarget: next });
-  };
-
-  const toggleDay = (index: number) => {
-    const selected = plan.daysOfWeek[index] === true;
-    if (selected && daysCount <= MIN_DAYS) return;
-    const daysOfWeek = [...plan.daysOfWeek];
-    daysOfWeek[index] = !selected;
-    setPlan({ daysOfWeek });
-  };
-
   const removeSkill = (index: number) => {
+    const removed = skills[index];
+    if (removed && planKey(removed.name) === expandedKey) setExpandedKey(null);
     onChange({ ...proposal, skills: skills.filter((_, i) => i !== index) });
   };
 
@@ -104,139 +81,222 @@ export function ShelfCard({ proposal, onChange, onStart, submitting, startError,
 
       {skills.length === 0 ? (
         <p className={styles.shelfEmpty}>
-          Name a skill above (or tap a quick reply) and it will appear here with its own painted tile.
+          Name a skill above (or tap a quick reply) and it will appear here with its own painted tile and
+          practice schedule.
         </p>
       ) : (
         <ul className={styles.skillList} aria-label="Skills on your shelf">
           {skills.map((skill, index) => {
+            const key = planKey(skill.name);
+            const slug = skillSlug(skill.name);
             const look = fallbackSkillLook(skill.name);
             const visual = skillTheme(look.themeKey);
+            const plan = cleanSkillPlan(planFor(skill.name));
+            const daysCount = plan.daysOfWeek.filter(Boolean).length;
+            const timeOptions = buildTimeOptions(plan.preferredTime);
+            const open = expandedKey === key;
+            const panelId = `onboarding-schedule-panel-${slug}`;
+            const timeId = `onboarding-time-${slug}`;
+
+            const setPlan = (patch: Partial<SkillPlan>) => {
+              const next = sanitizePlan({ ...plan, ...patch }, plan);
+              onSkillPlanChange(skill.name, next);
+            };
+
+            const changeMinutes = (direction: 1 | -1) => {
+              const next = Math.min(
+                MAX_MINUTES,
+                Math.max(MIN_MINUTES, plan.minutesTarget + direction * MINUTE_STEP),
+              );
+              if (next === plan.minutesTarget) return;
+              setPlan({ minutesTarget: next });
+            };
+
+            const toggleDay = (dayIndex: number) => {
+              const selected = plan.daysOfWeek[dayIndex] === true;
+              if (selected && daysCount <= MIN_DAYS) return;
+              const daysOfWeek = [...plan.daysOfWeek];
+              daysOfWeek[dayIndex] = !selected;
+              setPlan({ daysOfWeek });
+            };
+
             return (
-              <li key={`${skill.name}-${index}`} className={styles.skillRow}>
-                <span
-                  className={styles.skillGlyphWrap}
-                  style={{ background: visual.soft }}
-                  aria-hidden="true"
-                >
-                  <SkillGlyph icon={look.icon} className={styles.skillGlyph} />
-                </span>
-                <span className={styles.skillInfo}>
-                  <span className={styles.skillName}>{skill.name}</span>
-                  <span className={styles.skillLevel}>{LEVEL_SHORT[skill.declaredLevel]}</span>
-                </span>
-                <button
-                  type="button"
-                  className={styles.removeBtn}
-                  aria-label={`Remove ${skill.name} from your shelf`}
-                  title={`Remove ${skill.name}`}
-                  disabled={submitting}
-                  onClick={() => removeSkill(index)}
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
+              <li key={`${skill.name}-${index}`} className={styles.skillItem} data-testid={`onboarding-skill-${slug}`}>
+                <div className={styles.skillRow}>
+                  <span
+                    className={styles.skillGlyphWrap}
+                    style={{ background: visual.soft }}
                     aria-hidden="true"
-                    focusable="false"
                   >
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </button>
+                    <SkillGlyph icon={look.icon} className={styles.skillGlyph} />
+                  </span>
+                  <span className={styles.skillInfo}>
+                    <span className={styles.skillName}>{skill.name}</span>
+                    <span className={styles.skillLevel}>{LEVEL_SHORT[skill.declaredLevel]}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.removeBtn}
+                    data-testid={`onboarding-remove-${slug}`}
+                    aria-label={`Remove ${skill.name} from your shelf`}
+                    title={`Remove ${skill.name}`}
+                    disabled={submitting}
+                    onClick={() => removeSkill(index)}
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className={styles.skillScheduleRow}>
+                  <span
+                    className={styles.skillScheduleLine}
+                    data-testid={`onboarding-schedule-summary-${slug}`}
+                  >
+                    {formatScheduleSummary(plan)}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.scheduleToggle}
+                    data-testid={`onboarding-schedule-toggle-${slug}`}
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    aria-label={`${open ? 'Hide' : 'Change'} schedule for ${skill.name}`}
+                    disabled={submitting}
+                    onClick={() => setExpandedKey(open ? null : key)}
+                  >
+                    {open ? 'Done' : 'Change schedule'}
+                  </button>
+                </div>
+
+                {open ? (
+                  <div
+                    id={panelId}
+                    className={styles.schedulePanel}
+                    role="group"
+                    aria-label={`${skill.name} schedule`}
+                  >
+                    <div className={styles.scheduleField}>
+                      <span className={styles.controlLabel}>
+                        {skill.name} minutes per session
+                      </span>
+                      <div
+                        className={styles.stepperRow}
+                        role="group"
+                        aria-label={`${skill.name} minutes per session`}
+                      >
+                        <button
+                          type="button"
+                          className={styles.stepBtn}
+                          data-testid={`onboarding-minutes-minus-${slug}`}
+                          aria-label={`Fewer minutes for ${skill.name}`}
+                          disabled={plan.minutesTarget <= MIN_MINUTES || submitting}
+                          onClick={() => changeMinutes(-1)}
+                        >
+                          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                            <path d="M4 10h12" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                          </svg>
+                        </button>
+                        <span className={styles.minutesValue} aria-live="polite">
+                          {plan.minutesTarget}
+                          <span className={styles.minutesUnit}>min</span>
+                        </span>
+                        <button
+                          type="button"
+                          className={styles.stepBtn}
+                          data-testid={`onboarding-minutes-plus-${slug}`}
+                          aria-label={`More minutes for ${skill.name}`}
+                          disabled={plan.minutesTarget >= MAX_MINUTES || submitting}
+                          onClick={() => changeMinutes(1)}
+                        >
+                          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                            <path d="M4 10h12M10 4v12" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className={styles.scheduleField}>
+                      <span className={styles.controlLabel}>
+                        {skill.name} practice days
+                      </span>
+                      <div
+                        className={styles.dayGrid}
+                        role="group"
+                        aria-label={`${skill.name} practice days`}
+                      >
+                        {DAY_TOGGLES.map((day) => {
+                          const selected = plan.daysOfWeek[day.index] === true;
+                          const locked = selected && daysCount <= MIN_DAYS;
+                          return (
+                            <button
+                              key={day.index}
+                              type="button"
+                              className={styles.dayBtn}
+                              data-testid={`onboarding-day-${slug}-${day.index}`}
+                              aria-pressed={selected}
+                              aria-label={`${skill.name} ${day.long}`}
+                              disabled={locked || submitting}
+                              title={
+                                locked
+                                  ? `Keep at least 2 practice days for ${skill.name}`
+                                  : `${skill.name} ${day.long}`
+                              }
+                              onClick={() => toggleDay(day.index)}
+                            >
+                              {day.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className={styles.dayHint}>
+                        {daysCount < MIN_DAYS
+                          ? `Pick at least 2 practice days for ${skill.name}.`
+                          : `${daysCount} days chosen · keep at least 2`}
+                      </span>
+                      <span className="sr-only" aria-live="polite">
+                        {skill.name}: {daysCount} practice {daysCount === 1 ? 'day' : 'days'} selected. Pick at
+                        least 2 days.
+                      </span>
+                    </div>
+
+                    <div className={styles.scheduleField}>
+                      <label htmlFor={timeId} className={styles.controlLabel}>
+                        {skill.name} preferred time
+                      </label>
+                      <select
+                        id={timeId}
+                        className={styles.timeSelect}
+                        data-testid={`onboarding-time-${slug}`}
+                        value={plan.preferredTime}
+                        disabled={submitting}
+                        onChange={(event) => setPlan({ preferredTime: event.target.value })}
+                      >
+                        {timeOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             );
           })}
         </ul>
       )}
-
-      <div className={styles.planBlock}>
-        <div>
-          <span className={styles.controlLabel} id="onboarding-minutes-label">
-            Minutes per session
-          </span>
-          <div className={styles.stepperRow} role="group" aria-labelledby="onboarding-minutes-label">
-            <button
-              type="button"
-              className={styles.stepBtn}
-              aria-label="Fewer minutes"
-              disabled={plan.minutesTarget <= MIN_MINUTES || submitting}
-              onClick={() => changeMinutes(-1)}
-            >
-              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M4 10h12" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-              </svg>
-            </button>
-            <span className={styles.minutesValue} aria-live="polite">
-              {plan.minutesTarget}
-              <span className={styles.minutesUnit}>min</span>
-            </span>
-            <button
-              type="button"
-              className={styles.stepBtn}
-              data-testid="onboarding-minutes-plus"
-              aria-label="More minutes"
-              disabled={plan.minutesTarget >= MAX_MINUTES || submitting}
-              onClick={() => changeMinutes(1)}
-            >
-              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <path d="M4 10h12M10 4v12" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <span className={styles.controlLabel} id="onboarding-days-label">
-            Practice days
-          </span>
-          <div className={styles.dayGrid} role="group" aria-labelledby="onboarding-days-label">
-            {DAY_TOGGLES.map((day) => {
-              const selected = plan.daysOfWeek[day.index] === true;
-              const locked = selected && daysCount <= MIN_DAYS;
-              return (
-                <button
-                  key={day.index}
-                  type="button"
-                  className={styles.dayBtn}
-                  data-testid={`onboarding-day-${day.index}`}
-                  aria-pressed={selected}
-                  aria-label={day.long}
-                  disabled={locked || submitting}
-                  title={locked ? 'Keep at least 2 practice days' : day.long}
-                  onClick={() => toggleDay(day.index)}
-                >
-                  {day.short}
-                </button>
-              );
-            })}
-          </div>
-          <span className="sr-only" aria-live="polite">
-            {daysCount} practice {daysCount === 1 ? 'day' : 'days'} selected. Pick at least 2 days.
-          </span>
-        </div>
-
-        <div>
-          <label htmlFor="onboarding-time" className={styles.controlLabel}>
-            Preferred time
-          </label>
-          <select
-            id="onboarding-time"
-            className={styles.timeSelect}
-            value={plan.preferredTime}
-            disabled={submitting}
-            onChange={(event) => setPlan({ preferredTime: event.target.value })}
-          >
-            {timeOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
 
       {startError ? (
         <p className={styles.startError} role="alert">
@@ -262,7 +322,9 @@ export function ShelfCard({ proposal, onChange, onStart, submitting, startError,
             Retry
           </Button>
         ) : (
-          <p className={styles.startHint}>You can change all of this later in Settings.</p>
+          <p className={styles.startHint}>
+            Each skill keeps its own days, time and minutes. You can change this later in Settings.
+          </p>
         )}
       </div>
     </section>

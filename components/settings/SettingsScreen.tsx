@@ -12,18 +12,25 @@ import {
   type HabitPlan,
   type OllieLang,
   type Profile,
+  type SkillSummary,
+  type UpdatePlanRequest,
 } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { LeafSprig, Rosette, Star4 } from '@/components/brand/Motifs';
 import { BackButton } from '@/components/ui/BackButton';
 import { Button } from '@/components/ui/Button';
 import { Dock } from '@/components/ui/Dock';
+import { SkillGlyph } from '@/components/skills/SkillGlyph';
+import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
+import { adaptIfThenText } from '@/components/skills/planIfThen';
 import styles from './SettingsScreen.module.css';
 
 export interface SettingsScreenProps {
   profile: Profile;
   crew: CrewSummary;
   plan: HabitPlan;
+  /** Every active shelf skill (with its own plan); lets the plan form edit one skill at a time. */
+  skills?: SkillSummary[];
 }
 
 /** Monday-first display order; the stored array stays 0 = Sunday per contracts. */
@@ -75,9 +82,9 @@ function CheckMark() {
   );
 }
 
-function StatusLine({ text }: { text: string | null }) {
+function StatusLine({ text, testId }: { text: string | null; testId?: string }) {
   return (
-    <span role="status" className={styles.status}>
+    <span role="status" className={styles.status} data-testid={testId}>
       {text ? (
         <>
           <CheckMark />
@@ -88,10 +95,10 @@ function StatusLine({ text }: { text: string | null }) {
   );
 }
 
-function ErrorLine({ text }: { text: string | null }) {
+function ErrorLine({ text, testId }: { text: string | null; testId?: string }) {
   if (!text) return null;
   return (
-    <p role="alert" className={styles.error}>
+    <p role="alert" className={styles.error} data-testid={testId}>
       {text}
     </p>
   );
@@ -102,9 +109,14 @@ function ErrorLine({ text }: { text: string | null }) {
  * PATCH /api/profile, PATCH /api/plan, GET /api/reminders/ics, DELETE /api/crews/me,
  * POST /api/account/delete, POST /api/auth/logout.
  */
-export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
+export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenProps) {
   const router = useRouter();
   const uid = useId();
+
+  const skillList = skills ?? [];
+  const initialSkill = skillList.find((skill) => skill.isSelected) ?? skillList[0] ?? null;
+  // The `plan` prop is the selected skill's plan; prefer the skill's own copy when present.
+  const initialPlan: HabitPlan = (initialSkill?.plan ?? plan) || plan;
 
   /* ---------------- Profile (You) ---------------- */
   const [displayName, setDisplayName] = useState(profile.displayName);
@@ -113,14 +125,23 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileStatus, setProfileStatus] = useState<string | null>(null);
 
-  /* ---------------- Plan ---------------- */
-  const [days, setDays] = useState<boolean[]>(() =>
-    Array.from({ length: 7 }, (_, i) => Boolean(plan.daysOfWeek?.[i])),
+  /* ---------------- Plan (per skill) ---------------- */
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(
+    () => initialSkill?.id ?? null,
   );
-  const [minutesTarget, setMinutesTarget] = useState(String(plan.minutesTarget));
-  const [preferredTime, setPreferredTime] = useState(plan.preferredTime);
-  const [savedTime, setSavedTime] = useState(plan.preferredTime);
-  const [ifThenText, setIfThenText] = useState(plan.ifThenText);
+  /** Local copy of every shelf skill's plan so switching tabs shows saved edits. */
+  const [skillPlans, setSkillPlans] = useState<Record<string, HabitPlan>>(() => {
+    const map: Record<string, HabitPlan> = {};
+    for (const skill of skillList) map[skill.id] = skill.plan;
+    return map;
+  });
+  const [days, setDays] = useState<boolean[]>(() =>
+    Array.from({ length: 7 }, (_, i) => Boolean(initialPlan.daysOfWeek?.[i])),
+  );
+  const [minutesTarget, setMinutesTarget] = useState(String(initialPlan.minutesTarget));
+  const [preferredTime, setPreferredTime] = useState(initialPlan.preferredTime);
+  const [savedTime, setSavedTime] = useState(initialPlan.preferredTime);
+  const [ifThenText, setIfThenText] = useState(initialPlan.ifThenText);
   const [planSaving, setPlanSaving] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const [planStatus, setPlanStatus] = useState<string | null>(null);
@@ -218,6 +239,24 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
     setDays((prev) => prev.map((on, i) => (i === index ? !on : on)));
   }
 
+  function selectSkill(skill: SkillSummary) {
+    if (planSaving) return;
+    if (skill.id === selectedSkillId) return;
+    const next = skillPlans[skill.id] ?? skill.plan;
+    setSelectedSkillId(skill.id);
+    setDays(Array.from({ length: 7 }, (_, i) => Boolean(next.daysOfWeek?.[i])));
+    setMinutesTarget(String(next.minutesTarget));
+    setPreferredTime(next.preferredTime);
+    setSavedTime(next.preferredTime);
+    setIfThenText(next.ifThenText);
+    setPlanError(null);
+    setPlanStatus(null);
+    if (planTimer.current) {
+      clearTimeout(planTimer.current);
+      planTimer.current = null;
+    }
+  }
+
   async function handleSavePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (planSaving) return;
@@ -242,18 +281,27 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
       setPlanError('Write a short if-then sentence (1 to 200 characters).');
       return;
     }
+    const adaptedIfThen = adaptIfThenText(trimmedIfThen, {
+      minutesTarget: minutesNum,
+      preferredTime,
+    });
+
+    const selectedSkill = skillList.find((skill) => skill.id === selectedSkillId) ?? null;
 
     setPlanSaving(true);
     try {
+      const payload: UpdatePlanRequest = {
+        daysOfWeek: days,
+        minutesTarget: minutesNum,
+        preferredTime,
+        ifThenText: adaptedIfThen,
+      };
+      if (selectedSkill) payload.skillId = selectedSkill.id;
       const res = await fetch(API.plan, {
         method: 'PATCH',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          daysOfWeek: days,
-          minutesTarget: minutesNum,
-          preferredTime,
-          ifThenText: trimmedIfThen,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json().catch(() => null)) as
         | { plan?: HabitPlan; effectiveFrom?: string }
@@ -267,8 +315,16 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
         setPreferredTime(nextPlan.preferredTime);
         setSavedTime(nextPlan.preferredTime);
         setIfThenText(nextPlan.ifThenText);
+        if (selectedSkill) {
+          setSkillPlans((prev) => ({ ...prev, [selectedSkill.id]: nextPlan }));
+        }
         setPlanSaving(false);
-        announcePlan(`Saved. Applies from ${data.effectiveFrom ?? 'the next Proof Day'}.`);
+        const appliesFrom = data.effectiveFrom ?? 'the next Proof Day';
+        announcePlan(
+          selectedSkill
+            ? `Saved for ${selectedSkill.name}. Applies from ${appliesFrom}.`
+            : `Saved. Applies from ${appliesFrom}.`,
+        );
         return;
       }
       setPlanError(readError(data, 'Could not save your plan. Please try again.'));
@@ -371,6 +427,7 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
   }
 
   const activeDays = days.filter(Boolean).length;
+  const selectedSkill = skillList.find((skill) => skill.id === selectedSkillId) ?? null;
   const roleLine = crew.role === 'admin' ? "You're the Crew admin" : "You're a member";
 
   return (
@@ -459,18 +516,65 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
           </form>
         </section>
 
-        {/* 2 — Your practice plan */}
+        {/* 2 — Your practice plan (per skill when the shelf has skills) */}
         <section className={styles.section} aria-labelledby={`${uid}-plan`}>
           <h2 id={`${uid}-plan`} className={styles.sectionTitle}>
-            Your practice plan
+            Your practice plan{skillList.length > 1 ? 's' : ''}
           </h2>
-          <form className={styles.form} onSubmit={handleSavePlan} noValidate>
+          <p className={styles.sectionLede}>
+            {selectedSkill
+              ? `Each skill keeps its own days, time and minutes. You're editing ${selectedSkill.name} — changes save to that skill only.`
+              : 'Days, time and minutes for your practice.'}
+          </p>
+
+          {skillList.length > 0 ? (
+            <div className={styles.skillPicker} role="group" aria-label="Choose a skill to edit its schedule">
+              {skillList.map((skill) => {
+                const look = fallbackSkillLook(skill.name);
+                const visual = skillTheme(skill.themeKey ?? look.themeKey);
+                const active = skill.id === selectedSkillId;
+                return (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    className={styles.skillPick}
+                    data-testid={`settings-skill-${skill.id}`}
+                    aria-pressed={active}
+                    title={`Edit ${skill.name}'s practice plan`}
+                    disabled={planSaving}
+                    onClick={() => selectSkill(skill)}
+                  >
+                    <span
+                      className={styles.skillPickGlyph}
+                      style={{ background: visual.soft }}
+                      aria-hidden="true"
+                    >
+                      <SkillGlyph icon={skill.icon ?? look.icon} className={styles.skillPickGlyphSvg} />
+                    </span>
+                    <span className={styles.skillPickName}>{skill.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          <form
+            className={styles.form}
+            data-testid="settings-plan-form"
+            aria-label={selectedSkill ? `${selectedSkill.name} practice plan` : 'Practice plan'}
+            onSubmit={handleSavePlan}
+            noValidate
+          >
             <fieldset className={styles.fieldset}>
               <legend className={styles.label}>
-                Practice days{' '}
+                {selectedSkill ? `${selectedSkill.name} practice days` : 'Practice days'}{' '}
                 <span className={styles.legendNote}>{activeDays} chosen, pick at least 2</span>
               </legend>
-              <div className={styles.days} role="group" aria-label="Practice days">
+              <div
+                className={styles.days}
+                role="group"
+                aria-label={selectedSkill ? `${selectedSkill.name} practice days` : 'Practice days'}
+              >
                 {DAY_ORDER.map((day) => {
                   const pressed = days[day.index] === true;
                   return (
@@ -478,7 +582,9 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
                       key={day.index}
                       type="button"
                       className={styles.day}
+                      data-testid={`settings-plan-days-${day.index}`}
                       aria-pressed={pressed}
+                      aria-label={day.label}
                       onClick={() => toggleDay(day.index)}
                     >
                       <span>{day.label}</span>
@@ -496,12 +602,13 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
             <div className={styles.fieldRow}>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor={`${uid}-minutes`}>
-                  Minutes target
+                  {selectedSkill ? `${selectedSkill.name} minutes target` : 'Minutes target'}
                 </label>
                 <input
                   id={`${uid}-minutes`}
                   name="minutesTarget"
                   className={styles.input}
+                  data-testid="settings-plan-minutes"
                   type="number"
                   inputMode="numeric"
                   min={5}
@@ -520,12 +627,13 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor={`${uid}-time`}>
-                  Preferred time
+                  {selectedSkill ? `${selectedSkill.name} preferred time` : 'Preferred time'}
                 </label>
                 <input
                   id={`${uid}-time`}
                   name="preferredTime"
                   className={styles.input}
+                  data-testid="settings-plan-time"
                   type="time"
                   min="06:00"
                   max="21:59"
@@ -545,7 +653,7 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
             <div className={styles.field}>
               <div className={styles.labelRow}>
                 <label className={styles.label} htmlFor={`${uid}-ifthen`}>
-                  Your if-then sentence
+                  {selectedSkill ? `${selectedSkill.name} if-then sentence` : 'Your if-then sentence'}
                 </label>
                 <span className={styles.count} aria-hidden="true">
                   {ifThenText.length}/200
@@ -555,6 +663,7 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
                 id={`${uid}-ifthen`}
                 name="ifThenText"
                 className={styles.input}
+                data-testid="settings-plan-ifthen"
                 type="text"
                 value={ifThenText}
                 maxLength={200}
@@ -567,17 +676,29 @@ export function SettingsScreen({ profile, crew, plan }: SettingsScreenProps) {
                 required
               />
               <p id={`${uid}-ifthen-help`} className={styles.helper}>
-                Changes apply from the next Proof Day.
+                {selectedSkill
+                  ? `Changes apply to ${selectedSkill.name} from the next Proof Day.`
+                  : 'Changes apply from the next Proof Day.'}
               </p>
             </div>
 
-            <ErrorLine text={planError} />
+            <ErrorLine text={planError} testId="settings-plan-error" />
 
             <div className={styles.actions}>
-              <Button type="submit" variant="secondary" size="md" disabled={planSaving}>
-                {planSaving ? 'Saving…' : 'Save plan'}
+              <Button
+                type="submit"
+                variant="secondary"
+                size="md"
+                data-testid="settings-plan-save"
+                disabled={planSaving}
+              >
+                {planSaving
+                  ? 'Saving…'
+                  : selectedSkill
+                    ? `Save ${selectedSkill.name} plan`
+                    : 'Save plan'}
               </Button>
-              <StatusLine text={planStatus} />
+              <StatusLine text={planStatus} testId="settings-plan-status" />
             </div>
           </form>
         </section>

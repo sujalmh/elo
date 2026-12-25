@@ -20,6 +20,7 @@ import {
   type CheckinResponse,
   type CrewOverviewResponse,
   type FeedItem,
+  type GlobalLeaderboardResponse,
   type HabitPlan,
   type InvitePreviewResponse,
   type Ladder,
@@ -407,6 +408,7 @@ export const fixtureSkillSummaries: SkillSummary[] = [
     lastProofScore: 8.3,
     todayCheckinId: null,
     todayHasProof: false,
+    elo: { rating: 1124, rank: 318, delta: 18, proofsRated: 5 },
   },
   {
     id: 'fx-skill-python',
@@ -433,6 +435,7 @@ export const fixtureSkillSummaries: SkillSummary[] = [
     lastProofScore: 6.7,
     todayCheckinId: null,
     todayHasProof: false,
+    elo: { rating: 1042, rank: 1290, delta: -6, proofsRated: 4 },
   },
   {
     id: 'fx-skill-tamil',
@@ -459,8 +462,25 @@ export const fixtureSkillSummaries: SkillSummary[] = [
     lastProofScore: 7.5,
     todayCheckinId: null,
     todayHasProof: false,
+    elo: { rating: 1000, rank: null, delta: null, proofsRated: 0 },
   },
 ];
+
+/** Dev-only preview data for the global ladder sheet (real UI hides when API is absent). */
+export const fixtureGlobalLeaderboard: GlobalLeaderboardResponse = {
+  skillName: 'Guitar',
+  totalPlayers: 2048,
+  myRank: 318,
+  myRating: 1124,
+  myDelta: 18,
+  entries: [
+    { rank: 1, displayName: 'Kabir', rating: 1348, delta: 12, proofsRated: 14 },
+    { rank: 2, displayName: 'Meera', rating: 1312, delta: 4, proofsRated: 11 },
+    { rank: 3, displayName: 'Arjun', rating: 1286, delta: -8, proofsRated: 12 },
+    { rank: 4, displayName: 'Sana', rating: 1231, delta: 16, proofsRated: 9 },
+    { rank: 5, displayName: 'Dev', rating: 1180, delta: 9, proofsRated: 8 },
+  ],
+};
 
 /* ------------------------------------------------------------------ */
 /* Today                                                                */
@@ -523,6 +543,7 @@ const baseToday = {
     action: 'Play C to G five slow times, placing your pinky first, and record one line about where it drags.',
     focusMilestone: 'Switch between C and G without looking at your fretting hand',
   },
+  elo: { rating: 1124, rank: 318, delta: 18, proofsRated: 5 },
 };
 
 export const fixtureToday: TodayState = {

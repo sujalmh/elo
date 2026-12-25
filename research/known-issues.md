@@ -70,6 +70,11 @@ Snapshot: 2026-12-26 ~01:10 UTC / 06:40 IST. Main at time of writing: `1eb8bb3`.
 - QA/demo users created during verification remain in prod DB:
   `asha.elo26@gmail.com`, `ravi.elo26@gmail.com` (crew "Sunday Pickers", code VHQWXD) — reuse or clean up.
 - Vercel deploy from `origin main` auto-builds; always wait for Ready before browser/E2E checks.
+- iOS 26.2 simulator in this environment cannot capture microphone: WebKit logs `RealtimeMediaSource::captureFailed`
+  / `CoreAudioSharedUnit::setMutedState failed` and `MediaRecorderPrivateEncoder::initialize ... audioCodec=-1`,
+  so stopping a take yields an empty blob and the recorder silently resets to idle. Simulator recordings must use
+  the typed-proof path (or a physical device for voice). Optional UX polish: show "Recording failed — try again"
+  instead of silent reset when blob is empty.
 
 ## D. Process mistakes / lessons
 
@@ -95,3 +100,17 @@ Snapshot: 2026-12-26 ~01:10 UTC / 06:40 IST. Main at time of writing: `1eb8bb3`.
 3. More comparison features: screen time, savings, development metrics.
 4. Native mobile app instead of web (push notifications, calls, notifications, stats, workout sync, etc.).
 5. Keep the UI structured and not overwhelming with all these additions.
+
+## F. User feedback round 2 (2026-12-26, to fix/add before/alongside expansion plan)
+
+Mistakes to fix:
+1. **Per-skill schedule** — currently every skill inherits the same day/time. Each skill needs its own
+   preferred time of day and practice days (onboarding, Add skill, Settings/Skill edit, reminders/ICS, Today cue).
+2. **Today/home clutter** — duplicates the same skills in two rows. Keep ONE horizontally scrollable skills row
+   with per-skill stats (minutes/week, streak, latest score/target) and remove redundant rows/cards; keep Today calm.
+
+Addition:
+3. **Elo rating per skill + global leaderboard per skill** — add an Elo-style rating for each skill; whenever a
+   user registers a skill name not yet in the global catalogue, auto-create it there; every skill gets its own
+   global leaderboard (rating, rank, delta). Needs global skill catalogue, rating table/updates from ranked
+   scored proofs, leaderboard API + UI (Skill tab / global ladder).

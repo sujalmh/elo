@@ -249,6 +249,8 @@ export const API = {
   },
   crewOverview: '/api/crew/overview',
   skillOverview: '/api/skill/overview',
+  /** GET /api/leaderboard?skill=<name>&limit=50 → GlobalLeaderboardResponse (auth required). */
+  leaderboard: '/api/leaderboard',
   remindersIcs: '/api/reminders/ics',
   accountDelete: '/api/account/delete',
   events: '/api/events',
@@ -508,6 +510,8 @@ export interface OnboardingSkillInput {
   /** Optional pre-built ladder; when absent the server builds one (AI with template fallback). */
   ladder?: Ladder;
   focusMilestone?: string;
+  /** Optional per-skill schedule; when omitted the server uses the top-level plan. */
+  plan?: OnboardingPlanInput;
 }
 
 export interface OnboardingPlanInput {
@@ -547,6 +551,36 @@ export interface OnboardingCompleteResponse {
   skills?: Array<{ id: string; name: string }>;
 }
 
+/** Elo-style rating + global standing for one skill. */
+export interface SkillElo {
+  rating: number;
+  /** Global rank for this skill; null until the skill has a rated proof. */
+  rank: number | null;
+  /** Rating change from the latest rated proof; null when none/first. */
+  delta: number | null;
+  proofsRated?: number;
+}
+
+/** One row on a skill's global leaderboard (no user IDs or emails). */
+export interface GlobalLeaderboardEntry {
+  rank: number;
+  displayName: string;
+  rating: number;
+  delta: number | null;
+  proofsRated?: number;
+  isMe?: boolean;
+}
+
+/** GET /api/leaderboard?skill=<name>&limit=50 */
+export interface GlobalLeaderboardResponse {
+  skillName: string;
+  totalPlayers: number;
+  myRank: number | null;
+  myRating: number | null;
+  myDelta: number | null;
+  entries: GlobalLeaderboardEntry[];
+}
+
 /** Lightweight shelf card for one tracked skill (used by Today and the Skill shelf). */
 export interface SkillSummary {
   id: string;
@@ -571,6 +605,8 @@ export interface SkillSummary {
   lastProofScore: number | null;
   todayCheckinId: string | null;
   todayHasProof: boolean;
+  /** Elo-style rating + global rank; absent/null until the rating API is live. */
+  elo?: SkillElo | null;
 }
 
 /** POST /api/skills — add another skill to the shelf. */
@@ -578,6 +614,8 @@ export interface AddSkillRequest {
   name: string;
   declaredLevel?: DeclaredLevel;
   focusMilestone?: string;
+  /** Optional schedule for the new skill; when omitted the server gives it its own default plan. */
+  plan?: OnboardingPlanInput;
 }
 
 export interface AddSkillResponse {
@@ -1414,6 +1452,8 @@ export interface SkillOverviewResponse {
   practiceLog: PracticeLogEntry[];
   notebook: NotebookEntry[];
   twoMinPlan: TwoMinPlan;
+  /** Elo-style rating + global rank for this skill; absent/null until the rating API is live. */
+  elo?: SkillElo | null;
 }
 
 /* ------------------------------------------------------------------ */

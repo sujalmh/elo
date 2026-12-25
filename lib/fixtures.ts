@@ -1243,7 +1243,7 @@ export const fixtureShareCardBaselineText = [
   'Teach It',
   '5.0/10',
   'Streak 1🔥',
-  '🟩🟩🟨🟨🟨',
+  '🟨🟩🟨🟨🟨',
   '',
   '"I played the C chord four times"',
   '',

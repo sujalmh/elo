@@ -590,7 +590,6 @@ export function LogPracticeSheet({
                 className={styles.fileInput}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                capture="environment"
                 onChange={handlePhotoChange}
                 disabled={submitting}
                 data-testid="log-photo-input"

@@ -1,12 +1,15 @@
 /**
  * Day-0 keyed probes for the four Sarvam products used by Proofday.
  *
- *   bun scripts/day0-probes.ts                      # run all sections
- *   bun scripts/day0-probes.ts --section=tts,stt    # re-run selected sections
+ *   bun scripts/day0-probes.ts                       # run all 4 core sections
+ *   bun scripts/day0-probes.ts --section=tts,stt     # re-run selected sections
+ *   bun scripts/day0-probes.ts --section=chat-fallback   # same 20 JSON cases on deepseekv4.1-flash-1214
  *
- * Sections: tts (Bulbul v4 Flash), stt (Saaras v4), chat (Sarvam 105B JSON), prism (sarvam-prism).
+ * Sections: tts (Bulbul v4 Flash), stt (Saaras v4), chat (Sarvam 105B JSON), prism (sarvam-prism),
+ *           chat-fallback (optional, deepseekv4.1-flash-1214 with reasoning_effort:"none").
  * Reads SARVAM_API_KEY from the environment (Bun auto-loads .env.local) or parses .env.local.
  * Never prints or writes the key. Writes research/probes/day0-results.json.
+ * Dev helper: PROBE_ONLY=pa01,recall02 runs selected chat cases without writing results.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -2559,6 +2562,18 @@ async function runPrism() {
     totalPrismInputTokens += typedRes.body?.usage?.input_tokens ?? 0;
   }
 
+  // Exact 422 validation quirks useful for adapters (these are expected to fail validation).
+  const quirks: Array<Record<string, unknown>> = [];
+  for (const [name, body] of [
+    ["temperature field on sarvam-prism", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul" } }, temperature: 0.2 }],
+    ["question uses 'instruction' (singular) instead of 'instructions'", { model: MODELS.prism, state: "hello", questions: { x: { type: "noul", instruction: "Is this a greeting?" } } }],
+    ["empty questions map", { model: MODELS.prism, state: "hello", questions: {} }],
+  ] as Array<[string, unknown]>) {
+    const r = await postJson("/v2/systemone", body, 10000, 0);
+    quirks.push({ test: name, status: r.status, error: r.error ?? null });
+    process.stdout.write(`  prism quirk "${name}": HTTP ${r.status} ${(r.error ?? "").slice(0, 130)}\n`);
+  }
+
   const spendInr = round((totalPrismInputTokens / 1e6) * 4, 4);
 
   return {
@@ -2611,6 +2626,7 @@ async function runPrism() {
     gates,
     latency: { p50Ms: percentile(latencies, 50), p95Ms: percentile(latencies, 95), maxMs: Math.max(...latencies), callsMeasured: latencies.length },
     tokenUsage: { totalInputTokens: totalPrismInputTokens, perItemStats: stats(inputTokens) },
+    quirks,
     extras: {
       rescueBonusBatch: {
         state: rescueState,
@@ -2711,8 +2727,8 @@ async function main() {
     environment: "Bun + macOS (local)",
     sdkVersion: "sarvamai@1.1.25",
     baseUrl: BASE_URL,
-    models: MODELS,
-    sectionsInThisRun: sections,
+    models: { ...MODELS, ...(results.chatFallback ? { chatFallback: process.env.SARVAM_FALLBACK_MODEL || "deepseekv4.1-flash-1214" } : {}) },
+    sectionsInLastInvocation: sections,
     sectionsPresentInFile: [...ALL_SECTIONS.filter((s) => results[s]), ...(results.chatFallback ? ["chatFallback"] : [])],
     apiKeyStoredInEvidence: false,
     dataNotes: [

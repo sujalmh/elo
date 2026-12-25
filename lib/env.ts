@@ -25,7 +25,13 @@ export type EnvVarName =
   | 'AI_DISABLED'
   | 'DAILY_AI_BUDGET_INR'
   | 'PRISM_VERIFY_THRESHOLD'
-  | 'DEMO_SEED_ENABLED';
+  | 'DEMO_SEED_ENABLED'
+  | 'NEXT_PUBLIC_FIREBASE_API_KEY'
+  | 'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN'
+  | 'NEXT_PUBLIC_FIREBASE_PROJECT_ID'
+  | 'NEXT_PUBLIC_FIREBASE_APP_ID'
+  | 'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID'
+  | 'FIREBASE_PROJECT_ID';
 
 export interface Env {
   /** Public origin of the app, no trailing slash. Defaults to http://localhost:3000. */
@@ -47,6 +53,12 @@ export interface Env {
   dailyAiBudgetInr: number;
   prismVerifyThreshold: number;
   demoSeedEnabled: boolean;
+  /** Public Firebase web config (the UI reads these directly; the server only needs the project id). */
+  firebaseApiKey?: string;
+  firebaseAuthDomain?: string;
+  firebaseProjectId?: string;
+  firebaseAppId?: string;
+  firebaseMessagingSenderId?: string;
   nodeEnv: string;
   isProduction: boolean;
 }
@@ -58,6 +70,8 @@ export interface EnvPresence {
   sarvam: boolean;
   appSecret: boolean;
   cronSecret: boolean;
+  /** True when the Firebase project id needed to verify Google ID tokens is set. */
+  firebase: boolean;
 }
 
 /** Thrown when a feature needs env vars that are missing. Lists variable names only. */
@@ -107,6 +121,11 @@ const rawSchema = z.object({
   dailyAiBudgetInr: z.coerce.number().min(0),
   prismVerifyThreshold: z.coerce.number().min(0).max(1),
   demoSeedEnabled: flagSchema,
+  nextPublicFirebaseApiKey: z.string().min(1).optional(),
+  nextPublicFirebaseAuthDomain: z.string().min(1).optional(),
+  firebaseProjectId: z.string().min(1).optional(),
+  nextPublicFirebaseAppId: z.string().min(1).optional(),
+  nextPublicFirebaseMessagingSenderId: z.string().min(1).optional(),
 });
 
 const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
@@ -127,6 +146,11 @@ const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
   dailyAiBudgetInr: 'DAILY_AI_BUDGET_INR',
   prismVerifyThreshold: 'PRISM_VERIFY_THRESHOLD',
   demoSeedEnabled: 'DEMO_SEED_ENABLED',
+  nextPublicFirebaseApiKey: 'NEXT_PUBLIC_FIREBASE_API_KEY',
+  nextPublicFirebaseAuthDomain: 'NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN',
+  firebaseProjectId: 'NEXT_PUBLIC_FIREBASE_PROJECT_ID',
+  nextPublicFirebaseAppId: 'NEXT_PUBLIC_FIREBASE_APP_ID',
+  nextPublicFirebaseMessagingSenderId: 'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID',
 };
 
 function parseEnv(source: NodeJS.ProcessEnv): Env {
@@ -148,6 +172,11 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     dailyAiBudgetInr: text(source.DAILY_AI_BUDGET_INR) ?? '150',
     prismVerifyThreshold: text(source.PRISM_VERIFY_THRESHOLD) ?? '0.70',
     demoSeedEnabled: text(source.DEMO_SEED_ENABLED) ?? '0',
+    nextPublicFirebaseApiKey: text(source.NEXT_PUBLIC_FIREBASE_API_KEY),
+    nextPublicFirebaseAuthDomain: text(source.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN),
+    firebaseProjectId: text(source.NEXT_PUBLIC_FIREBASE_PROJECT_ID) ?? text(source.FIREBASE_PROJECT_ID),
+    nextPublicFirebaseAppId: text(source.NEXT_PUBLIC_FIREBASE_APP_ID),
+    nextPublicFirebaseMessagingSenderId: text(source.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID),
   };
 
   const parsed = rawSchema.safeParse(raw);
@@ -176,6 +205,11 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     dailyAiBudgetInr: v.dailyAiBudgetInr,
     prismVerifyThreshold: v.prismVerifyThreshold,
     demoSeedEnabled: v.demoSeedEnabled,
+    firebaseApiKey: v.nextPublicFirebaseApiKey,
+    firebaseAuthDomain: v.nextPublicFirebaseAuthDomain,
+    firebaseProjectId: v.firebaseProjectId,
+    firebaseAppId: v.nextPublicFirebaseAppId,
+    firebaseMessagingSenderId: v.nextPublicFirebaseMessagingSenderId,
     nodeEnv,
     isProduction: nodeEnv === 'production',
   };
@@ -203,6 +237,7 @@ export function getEnvPresence(): EnvPresence {
     sarvam: has('SARVAM_API_KEY'),
     appSecret: has('APP_SECRET'),
     cronSecret: has('CRON_SECRET'),
+    firebase: has('NEXT_PUBLIC_FIREBASE_PROJECT_ID') || has('FIREBASE_PROJECT_ID'),
   };
 }
 

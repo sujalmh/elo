@@ -202,6 +202,7 @@ export const API = {
     signup: '/api/auth/signup',
     login: '/api/auth/login',
     logout: '/api/auth/logout',
+    google: '/api/auth/google',
   },
   bootstrap: '/api/app/bootstrap',
   profile: '/api/profile',
@@ -392,6 +393,14 @@ export interface LoginRequest {
   email: string;
   password: string;
 }
+
+/** POST /api/auth/google — bridges a verified Firebase Google ID token into a Supabase cookie session. */
+export interface GoogleAuthRequest {
+  idToken: string;
+}
+
+/** Same signed-in envelope as /api/auth/login. */
+export type GoogleAuthResponse = AuthResponse;
 
 export type AuthResponse =
   | {

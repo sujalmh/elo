@@ -1,0 +1,680 @@
+// Server-only Ollie voice-agent service: DB-grounded onboarding / coach / progress chat,
+// one-action application on real shelf data, Bulbul TTS orchestration and Saaras STT.
+//
+// Every AI/TTS failure degrades to a deterministic reply (never a 500 for chat/transcribe-unclear);
+// auth, guards on transcribe, and profile/shelf preconditions still surface as AppError.
+
+import { randomUUID } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type {
+  OllieActionSummary,
+  OllieChatMessage,
+  OllieChatRequest,
+  OllieChatResponse,
+  OllieLang,
+  OllieSpeakRequest,
+  OllieSpeakResponse,
+  OnboardingCompleteRequest,
+  OnboardingProposal,
+  UpdatePlanRequest,
+  VoiceTranscribeResponse,
+} from '@/lib/contracts';
+import { ALLOWED_AUDIO_MIME, MAX_AUDIO_BYTES, isOllieLang } from '@/lib/domain/types';
+import { AppError } from '@/lib/domain/errors';
+import {
+  STARTER_SKILL_NAMES,
+} from '@/lib/domain/skills';
+import {
+  COACH_SCHEMA,
+  COACH_SCHEMA_NAME,
+  ONBOARDING_SCHEMA,
+  ONBOARDING_SCHEMA_NAME,
+  PROGRESS_SCHEMA,
+  PROGRESS_SCHEMA_NAME,
+  cleanSpeechText,
+  defaultCoachSuggestions,
+  defaultOnboardingSuggestions,
+  fallbackCoachReply,
+  fallbackOnboardingReply,
+  matchShelfSkill,
+  normalizeOllieAction,
+  ollieSystemPrompt,
+  sanitizeProposal,
+  sanitizeReplyText,
+  sanitizeSuggestions,
+  validateCoachOutput,
+  validateOnboardingOutput,
+  type OllieAction,
+  type OllieGroundState,
+  type OllieOnboardingModelOutput,
+  type OllieCoachModelOutput,
+} from '@/lib/ai/ollie';
+import { transcribeAudio } from '@/lib/ai/transcribe';
+import { isGuardAppError, callChatJson, chatModelSpecs, synthesizeAndStore, ttsSpeakerFor } from '@/lib/sarvam/client';
+import { requireSarvamEnv } from '@/lib/env';
+import { getBootstrap } from '@/lib/services/bootstrap';
+import {
+  MAX_SKILLS_PER_USER,
+  addSkill,
+  getProfile,
+  getSkillsWithPlans,
+  ladderCanDos,
+  selectSkill,
+  updatePlan,
+  updateSkillFocus,
+  type SkillWithPlan,
+} from '@/lib/services/profiles';
+import { getSkillOverview } from '@/lib/services/skillOverview';
+
+/* ------------------------------------------------------------------ */
+/* Internal helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+function errorCodeOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) return String((error as { code?: unknown }).code);
+  return error instanceof Error ? error.name : 'unknown';
+}
+
+function logFallback(scope: string, error: unknown): void {
+  // Never log message content or transcripts — only the error kind/code.
+  console.error(`[ollie] ${scope} fallback`, { code: errorCodeOf(error) });
+}
+
+async function synthesizeReplyAudio(params: {
+  admin: SupabaseClient;
+  userId: string;
+  reply: string;
+  language: OllieLang;
+  route: string;
+  pathPrefix: 'ollie/chat' | 'ollie/speak';
+}): Promise<string | null> {
+  try {
+    const text = cleanSpeechText(params.reply, 400);
+    if (!text) return null;
+    const env = requireSarvamEnv();
+    const outcome = await synthesizeAndStore({
+      ctx: { admin: params.admin, userId: params.userId, proofId: null, route: params.route },
+      text,
+      languageCode: params.language,
+      speaker: ttsSpeakerFor(params.language, env.ttsSpeakersJson),
+      path: `${params.pathPrefix}/${randomUUID()}.mp3`,
+      timeoutMs: 6000,
+    });
+    return outcome.audioUrl ?? null;
+  } catch (error) {
+    logFallback('tts', error);
+    return null;
+  }
+}
+
+function trimMessages(messages: OllieChatMessage[]): OllieChatMessage[] {
+  return messages.slice(-12).map((message) => ({
+    role: message.role,
+    content: String(message.content ?? '').slice(0, 1200),
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding chat                                                      */
+/* ------------------------------------------------------------------ */
+
+async function handleOnboardingChat(params: {
+  userId: string;
+  profileName: string;
+  language: OllieLang;
+  request: OllieChatRequest;
+  admin: SupabaseClient;
+}): Promise<OllieChatResponse> {
+  const { userId, profileName, language, request, admin } = params;
+  const prior = sanitizeProposal(request.proposal ?? null);
+  const messages = trimMessages(Array.isArray(request.messages) ? request.messages : []);
+
+  let reply = '';
+  let suggestions: string[] = [];
+  let proposal: OnboardingProposal = prior;
+
+  try {
+    const env = requireSarvamEnv();
+    const outcome = await callChatJson<OllieOnboardingModelOutput>({
+      ctx: { admin, userId, proofId: null, route: 'ollie.chat.onboarding' },
+      models: chatModelSpecs(env),
+      system: ollieSystemPrompt('onboarding'),
+      state: {
+        surface: 'onboarding',
+        language,
+        display_name: profileName,
+        prior_proposal: prior,
+        messages,
+        starter_skills: [...STARTER_SKILL_NAMES],
+        prompt_version: 'ollie-v1',
+      },
+      schemaName: ONBOARDING_SCHEMA_NAME,
+      schema: ONBOARDING_SCHEMA,
+      maxTokens: 500,
+      temperature: 0.4,
+      timeoutMs: 10000,
+      validate: validateOnboardingOutput,
+    });
+
+    if (outcome.ok && outcome.value) {
+      const modelReply = sanitizeReplyText(outcome.value.reply, '');
+      if (modelReply) {
+        proposal = sanitizeProposal(outcome.value.proposal, prior);
+        reply = modelReply;
+        suggestions = sanitizeSuggestions(outcome.value.suggestions, defaultOnboardingSuggestions(proposal));
+      }
+    } else {
+      logFallback('onboarding.chat', new Error(outcome.violations[0] ?? 'model_failed'));
+    }
+  } catch (error) {
+    logFallback('onboarding.chat', error);
+  }
+
+  if (!reply) {
+    const fallback = fallbackOnboardingReply({ messages: request.messages, proposal: prior });
+    reply = fallback.reply;
+    proposal = fallback.proposal;
+    suggestions = sanitizeSuggestions(fallback.suggestions, defaultOnboardingSuggestions(proposal));
+  }
+
+  const audioUrl = await synthesizeReplyAudio({
+    admin,
+    userId,
+    reply,
+    language,
+    route: 'ollie.chat.onboarding',
+    pathPrefix: 'ollie/chat',
+  });
+
+  return {
+    reply,
+    audioUrl,
+    languageCode: language,
+    suggestions,
+    ready: proposal.skills.length >= 1,
+    proposal,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Coach / progress chat                                                */
+/* ------------------------------------------------------------------ */
+
+async function buildGroundState(params: {
+  userId: string;
+  surface: 'coach' | 'progress';
+  profileName: string;
+  language: OllieLang;
+  request: OllieChatRequest;
+  admin: SupabaseClient;
+  profileActiveSkillId: string | null;
+}): Promise<{
+  state: OllieGroundState;
+  shelf: SkillWithPlan[];
+  target: SkillWithPlan;
+  selected: SkillWithPlan;
+}> {
+  const { userId, surface, profileName, language, request, admin, profileActiveSkillId } = params;
+  const shelf = await getSkillsWithPlans(userId, admin);
+  if (shelf.length === 0) {
+    throw new AppError('conflict', 'Finish onboarding first, then ask Ollie anything.');
+  }
+  const selected =
+    (profileActiveSkillId ? shelf.find((entry) => entry.skill.id === profileActiveSkillId) : null) ?? shelf[0];
+  const target =
+    (typeof request.skillId === 'string' && request.skillId
+      ? shelf.find((entry) => entry.skill.id === request.skillId)
+      : null) ?? selected;
+
+  const now = new Date();
+  const bootstrap = await getBootstrap(userId, now, admin);
+  const today = bootstrap.today;
+  const overview = surface === 'progress' ? await getSkillOverview(userId, admin, now, target.skill.id) : null;
+
+  const state: OllieGroundState = {
+    surface,
+    language,
+    profile: { displayName: profileName },
+    selectedSkillId: selected.skill.id,
+    selectedSkillName: selected.skill.name,
+    targetSkillId: target.skill.id,
+    targetSkillName: target.skill.name,
+    shelf: shelf.map(({ skill, plan }) => ({
+      id: skill.id,
+      name: skill.name,
+      declaredLevel: skill.declaredLevel,
+      focus: skill.focusMilestone || null,
+      canDo: ladderCanDos(skill.ladder).slice(0, 15),
+      plan: {
+        minutesTarget: plan.minutesTarget,
+        daysOfWeek: [...plan.daysOfWeek],
+        preferredTime: plan.preferredTime,
+        ...(plan.cueAfter ? { cueAfter: plan.cueAfter } : {}),
+        ...(plan.cuePlace ? { cuePlace: plan.cuePlace } : {}),
+      },
+    })),
+    today: today
+      ? {
+          proofDate: today.proofDate,
+          cta: today.cta,
+          checkinMinutes: today.checkin ? today.checkin.loggedMinutes : null,
+          checkinMode: today.checkin ? today.checkin.mode : null,
+          proofStatus: today.proof ? today.proof.status : null,
+          proofScore: today.proof && typeof today.proof.proofScore === 'number' ? today.proof.proofScore : null,
+          proofAlreadySubmitted: today.proofAlreadySubmitted === true,
+          dayProofSkillName: today.dayProofSkillName ?? null,
+          focusMilestone: today.focusMilestone || null,
+          twoMinAction: today.twoMinPlan?.action ?? null,
+          recentSessions: (today.recentSessions ?? []).slice(0, 4).map((session) => ({
+            proofDate: session.proofDate,
+            minutes: session.minutes,
+            note: session.note,
+            proofScore: session.proofScore,
+            status: session.status,
+          })),
+        }
+      : null,
+    overview: overview
+      ? {
+          skillName: overview.skill.name,
+          stats: {
+            proofQuality: overview.stats.proofQuality,
+            growthIndex: overview.stats.growthIndex,
+            consistency: overview.stats.consistency,
+            totalMinutes: overview.stats.totalMinutes,
+            proofsFull: overview.stats.proofsFull,
+            proofsRescue: overview.stats.proofsRescue,
+            currentStreak: overview.stats.currentStreak,
+          },
+          weekly: overview.weekly
+            ? {
+                totalMinutes: overview.weekly.totalMinutes,
+                targetMinutes: overview.weekly.targetMinutes,
+                daysLogged: overview.weekly.daysLogged,
+                latestProofScore: overview.weekly.latestProofScore,
+              }
+            : null,
+          practiceLog: overview.practiceLog.slice(0, 5).map((entry) => ({
+            proofDate: entry.proofDate,
+            dayStatus: entry.dayStatus,
+            loggedMinutes: entry.loggedMinutes,
+            note: entry.note ?? null,
+            proofScore: entry.proofScore,
+          })),
+          notebookTitles: overview.notebook.slice(0, 3).map((entry) => entry.title),
+        }
+      : null,
+  };
+
+  return { state, shelf, target, selected };
+}
+
+const SKILL_MISMATCH_DETAIL = "I couldn't match that skill on your shelf.";
+
+async function applyOllieAction(params: {
+  userId: string;
+  action: OllieAction;
+  shelf: SkillWithPlan[];
+  target: SkillWithPlan;
+  admin: SupabaseClient;
+}): Promise<OllieActionSummary> {
+  const { userId, action, shelf, target, admin } = params;
+
+  const resolve = (skillName: string | null | undefined): SkillWithPlan | null => {
+    if (skillName === null || skillName === undefined) return target;
+    return matchShelfSkill(skillName, shelf);
+  };
+
+  try {
+    switch (action.type) {
+      case 'add_skill': {
+        const result = await addSkill(
+          userId,
+          {
+            name: action.name,
+            ...(action.declaredLevel ? { declaredLevel: action.declaredLevel } : {}),
+          },
+          admin,
+        );
+        return { type: 'add_skill', detail: `Added ${result.skill.name} to your shelf.` };
+      }
+      case 'select_skill': {
+        const matched = matchShelfSkill(action.skillName, shelf);
+        if (!matched) return { type: 'error', detail: SKILL_MISMATCH_DETAIL };
+        await selectSkill(userId, { skillId: matched.skill.id }, admin);
+        return { type: 'select_skill', detail: `Switched Today to ${matched.skill.name}.` };
+      }
+      case 'update_plan': {
+        const matched = resolve(action.skillName);
+        if (!matched) return { type: 'error', detail: SKILL_MISMATCH_DETAIL };
+        const patch: UpdatePlanRequest = { skillId: matched.skill.id };
+        if (action.minutesTarget !== undefined) patch.minutesTarget = action.minutesTarget;
+        if (action.daysOfWeek !== undefined) patch.daysOfWeek = action.daysOfWeek;
+        if (action.preferredTime !== undefined) patch.preferredTime = action.preferredTime;
+        if (action.cueAfter !== undefined) patch.cueAfter = action.cueAfter;
+        if (action.cuePlace !== undefined) patch.cuePlace = action.cuePlace;
+        if (action.ifThenText !== undefined) patch.ifThenText = action.ifThenText;
+        const hasChange =
+          patch.minutesTarget !== undefined ||
+          patch.daysOfWeek !== undefined ||
+          patch.preferredTime !== undefined ||
+          patch.cueAfter !== undefined ||
+          patch.cuePlace !== undefined ||
+          patch.ifThenText !== undefined;
+        if (!hasChange) return { type: 'error', detail: 'Tell me what you want to change in your plan.' };
+        await updatePlan(userId, patch, admin);
+        return { type: 'update_plan', detail: `Updated ${matched.skill.name}'s plan.` };
+      }
+      case 'set_focus': {
+        const matched = resolve(action.skillName);
+        if (!matched) return { type: 'error', detail: SKILL_MISMATCH_DETAIL };
+        try {
+          await updateSkillFocus(userId, { focusMilestone: action.focusMilestone, skillId: matched.skill.id }, admin);
+        } catch (error) {
+          if (error instanceof AppError && error.code === 'validation_error') {
+            return { type: 'error', detail: `That focus isn't on ${matched.skill.name}'s ladder yet.` };
+          }
+          throw error;
+        }
+        return { type: 'set_focus', detail: `Focus set for ${matched.skill.name}.` };
+      }
+    }
+  } catch (error) {
+    if (error instanceof AppError) return { type: 'error', detail: error.message };
+    logFallback('action', error);
+    return { type: 'error', detail: "I couldn't make that change just now. Please try again." };
+  }
+}
+
+async function handleCoachChat(params: {
+  userId: string;
+  profileName: string;
+  language: OllieLang;
+  profileActiveSkillId: string | null;
+  request: OllieChatRequest;
+  surface: 'coach' | 'progress';
+  admin: SupabaseClient;
+}): Promise<OllieChatResponse> {
+  const { userId, profileName, language, profileActiveSkillId, request, surface, admin } = params;
+  const { state, shelf, target } = await buildGroundState({
+    userId,
+    surface,
+    profileName,
+    language,
+    request,
+    admin,
+    profileActiveSkillId,
+  });
+  const messages = trimMessages(Array.isArray(request.messages) ? request.messages : []);
+
+  let reply = '';
+  let suggestions: string[] = [];
+  let action: OllieAction | null = null;
+
+  try {
+    const env = requireSarvamEnv();
+    const outcome = await callChatJson<OllieCoachModelOutput>({
+      ctx: { admin, userId, proofId: null, route: `ollie.chat.${surface}` },
+      models: chatModelSpecs(env),
+      system: ollieSystemPrompt(surface),
+      state: {
+        surface,
+        language,
+        display_name: profileName,
+        selected_skill_id: state.selectedSkillId,
+        selected_skill_name: state.selectedSkillName,
+        target_skill_id: state.targetSkillId,
+        target_skill_name: state.targetSkillName,
+        shelf: state.shelf,
+        today: state.today,
+        ...(state.overview ? { overview: state.overview } : {}),
+        messages,
+        max_shelf_skills: MAX_SKILLS_PER_USER,
+        prompt_version: 'ollie-v1',
+      },
+      schemaName: surface === 'progress' ? PROGRESS_SCHEMA_NAME : COACH_SCHEMA_NAME,
+      schema: COACH_SCHEMA,
+      maxTokens: 500,
+      temperature: 0.4,
+      timeoutMs: 10000,
+      validate: validateCoachOutput,
+    });
+
+    if (outcome.ok && outcome.value) {
+      const modelReply = sanitizeReplyText(outcome.value.reply, '');
+      if (modelReply) {
+        reply = modelReply;
+        suggestions = sanitizeSuggestions(outcome.value.suggestions, defaultCoachSuggestions(state));
+        action = normalizeOllieAction(outcome.value.action);
+      }
+    } else {
+      logFallback(`${surface}.chat`, new Error(outcome.violations[0] ?? 'model_failed'));
+    }
+  } catch (error) {
+    logFallback(`${surface}.chat`, error);
+  }
+
+  if (!reply) {
+    const fallback = fallbackCoachReply(state);
+    reply = fallback.reply;
+    suggestions = sanitizeSuggestions(fallback.suggestions, defaultCoachSuggestions(state));
+    action = null;
+  }
+
+  let actions: OllieActionSummary[] = [];
+  if (action) {
+    const summary = await applyOllieAction({ userId, action, shelf, target, admin });
+    actions = [summary];
+  }
+
+  const audioUrl = await synthesizeReplyAudio({
+    admin,
+    userId,
+    reply,
+    language,
+    route: `ollie.chat.${surface}`,
+    pathPrefix: 'ollie/chat',
+  });
+
+  return { reply, audioUrl, languageCode: language, suggestions, actions };
+}
+
+/* ------------------------------------------------------------------ */
+/* Public entry points                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * One Ollie chat turn. Onboarding returns `{ready, proposal}`; coach/progress return `{actions}`.
+ * AI/TTS failures fall back to deterministic, DB-grounded replies (audioUrl null).
+ */
+export async function handleOllieChat(
+  userId: string,
+  request: OllieChatRequest,
+  admin: SupabaseClient,
+): Promise<OllieChatResponse> {
+  let profile;
+  try {
+    profile = await getProfile(userId, admin);
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'not_found') {
+      throw new AppError('not_found', 'Finish signing up first.');
+    }
+    throw error;
+  }
+  const language: OllieLang = isOllieLang(profile.ollieLang) ? profile.ollieLang : 'en-IN';
+  const surface = request.surface;
+
+  if (surface === 'onboarding') {
+    return handleOnboardingChat({
+      userId,
+      profileName: profile.displayName,
+      language,
+      request,
+      admin,
+    });
+  }
+
+  return handleCoachChat({
+    userId,
+    profileName: profile.displayName,
+    language,
+    profileActiveSkillId: profile.activeSkillId ?? null,
+    request,
+    surface,
+    admin,
+  });
+}
+
+/** Ollie's voice for arbitrary short text (coach/progress/onboarding chips). Never fails the text path. */
+export async function handleOllieSpeak(
+  userId: string,
+  input: OllieSpeakRequest,
+  admin: SupabaseClient,
+): Promise<OllieSpeakResponse> {
+  let profileLanguage: OllieLang | null = null;
+  try {
+    const profile = await getProfile(userId, admin);
+    profileLanguage = isOllieLang(profile.ollieLang) ? profile.ollieLang : 'en-IN';
+  } catch {
+    profileLanguage = null;
+  }
+  const requested = isOllieLang(input.languageCode) ? input.languageCode : null;
+  const effectiveLanguage: OllieLang = requested ?? profileLanguage ?? 'en-IN';
+  const text = cleanSpeechText(input.text, 400);
+
+  const audioUrl = await synthesizeReplyAudio({
+    admin,
+    userId,
+    reply: text,
+    language: effectiveLanguage,
+    route: 'ollie.speak',
+    pathPrefix: 'ollie/speak',
+  });
+
+  return { audioUrl, languageCode: effectiveLanguage };
+}
+
+/* ------------------------------------------------------------------ */
+/* Voice transcription (Saaras)                                         */
+/* ------------------------------------------------------------------ */
+
+const VOICE_MIME_ALIASES: Record<string, string> = {
+  'audio/x-wav': 'audio/wav',
+  'audio/wave': 'audio/wav',
+  'audio/vnd.wave': 'audio/wav',
+};
+
+const EXTENSION_MIME: Record<string, string> = {
+  webm: 'audio/webm',
+  mp4: 'audio/mp4',
+  m4a: 'audio/x-m4a',
+  ogg: 'audio/ogg',
+  wav: 'audio/wav',
+};
+
+/** Strip parameters, lowercase, map aliases; falls back to the filename extension when MIME is empty. */
+export function normalizeVoiceMime(rawMime: string | null | undefined, filename?: string | null): string {
+  const base = String(rawMime ?? '').split(';')[0].trim().toLowerCase();
+  if (base) return VOICE_MIME_ALIASES[base] ?? base;
+  const ext = String(filename ?? '').split('.').pop()?.trim().toLowerCase() ?? '';
+  return EXTENSION_MIME[ext] ?? '';
+}
+
+/** Accept Ollie languages and plain BCP-47 codes; anything else is ignored (null). */
+export function normalizeVoiceLanguageHint(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (isOllieLang(trimmed)) return trimmed;
+  const match = /^([a-zA-Z]{2,3})(?:-([a-zA-Z]{2,4}))?$/.exec(trimmed);
+  if (!match) return null;
+  const language = match[1].toLowerCase();
+  return match[2] ? `${language}-${match[2].toUpperCase()}` : language;
+}
+
+const ASR_RETRY_MESSAGE = "We couldn't hear that clearly. Tap the mic and try again.";
+const ASR_EMPTY_MESSAGE = "We couldn't catch that. Tap the mic and try again, or type it.";
+
+/**
+ * Transcribe a short voice clip for Ollie chat. Guard errors (AI off / credits / budget)
+ * propagate; provider failures map to a friendly retryable ai_unavailable; empty text → asr_unclear.
+ */
+export async function transcribeVoice(
+  userId: string,
+  input: { bytes: Uint8Array; mime: string; filename?: string | null; languageCode?: string | null },
+  admin: SupabaseClient,
+): Promise<VoiceTranscribeResponse> {
+  const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
+  if (bytes.length === 0) {
+    throw AppError.validation('No audio was recorded. Tap the mic and try again.');
+  }
+  if (bytes.length > MAX_AUDIO_BYTES) {
+    throw new AppError('file_too_large', 'That recording is a little long. Keep it under two minutes and try again.', {
+      status: 413,
+    });
+  }
+  const mime = normalizeVoiceMime(input.mime, input.filename);
+  if (!(ALLOWED_AUDIO_MIME as readonly string[]).includes(mime)) {
+    throw new AppError('unsupported_mime', "That audio format isn't supported. Try recording again.", { status: 415 });
+  }
+  const languageHint = normalizeVoiceLanguageHint(input.languageCode);
+
+  let result;
+  try {
+    result = await transcribeAudio({
+      userId,
+      proofId: '',
+      route: 'voice.transcribe',
+      admin,
+      bytes,
+      mime,
+      ...(input.filename ? { filename: input.filename } : {}),
+      languageHint,
+      durationSec: null,
+    });
+  } catch (error) {
+    if (isGuardAppError(error)) throw error;
+    if (error instanceof AppError && error.code === 'ai_unavailable') {
+      throw new AppError('ai_unavailable', ASR_RETRY_MESSAGE, { status: 502, retryable: true });
+    }
+    // Missing key (not_configured) or anything unexpected still degrades to the friendly retry.
+    logFallback('voice.transcribe', error);
+    throw new AppError('ai_unavailable', ASR_RETRY_MESSAGE, { status: 502, retryable: true });
+  }
+
+  const text = typeof result.transcript === 'string' ? result.transcript.trim() : '';
+  if (!text) {
+    throw new AppError('asr_unclear', ASR_EMPTY_MESSAGE, { status: 422, retryable: true });
+  }
+  return { text, languageCode: result.languageCode ?? null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Onboarding completion bridge (proposal → OnboardingCompleteRequest)  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Convert a chat proposal into the canonical onboarding-complete request (defaults filled,
+ * ladders built server-side). Exported for the UI lane / smoke scripts.
+ */
+export function proposalToOnboardingRequest(
+  proposal: OnboardingProposal,
+  ollieLang: OllieLang,
+): OnboardingCompleteRequest {
+  const clean = sanitizeProposal(proposal);
+  return {
+    skills: clean.skills.slice(0, MAX_SKILLS_PER_USER).map((skill) => ({
+      name: skill.name,
+      declaredLevel: skill.declaredLevel,
+      ...(skill.focus ? { focusMilestone: skill.focus } : {}),
+    })),
+    plan: {
+      daysOfWeek: [...clean.plan.daysOfWeek],
+      minutesTarget: clean.plan.minutesTarget,
+      preferredTime: clean.plan.preferredTime,
+      ...(clean.plan.cueAfter ? { cueAfter: clean.plan.cueAfter } : {}),
+      ...(clean.plan.cuePlace ? { cuePlace: clean.plan.cuePlace } : {}),
+    },
+    ollieLang,
+  };
+}

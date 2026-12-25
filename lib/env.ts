@@ -1,0 +1,277 @@
+// Server-only configuration. Never import from client components.
+//
+// Nothing here runs or throws at module load: `getEnv()` reads and validates `process.env`
+// lazily on first call and caches the result, so `next build` succeeds without secrets.
+// Missing secrets are reported only when a feature that needs them is actually used, via
+// `require*` helpers, and error messages list variable NAMES only — never values.
+
+import { z } from 'zod';
+import { AppError } from '@/lib/domain/errors';
+
+export type EnvVarName =
+  | 'NEXT_PUBLIC_APP_URL'
+  | 'NEXT_PUBLIC_SUPABASE_URL'
+  | 'NEXT_PUBLIC_SUPABASE_ANON_KEY'
+  | 'SUPABASE_SERVICE_ROLE_KEY'
+  | 'SARVAM_API_KEY'
+  | 'SARVAM_STT_MODEL'
+  | 'SARVAM_CHAT_MODEL'
+  | 'SARVAM_FALLBACK_MODEL'
+  | 'SARVAM_PRISM_MODEL'
+  | 'SARVAM_TTS_MODEL'
+  | 'SARVAM_TTS_SPEAKERS_JSON'
+  | 'APP_SECRET'
+  | 'CRON_SECRET'
+  | 'AI_DISABLED'
+  | 'DAILY_AI_BUDGET_INR'
+  | 'PRISM_VERIFY_THRESHOLD'
+  | 'DEMO_SEED_ENABLED';
+
+export interface Env {
+  /** Public origin of the app, no trailing slash. Defaults to http://localhost:3000. */
+  appUrl: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  supabaseServiceRoleKey?: string;
+  sarvamApiKey?: string;
+  sarvamSttModel: string;
+  sarvamChatModel: string;
+  sarvamFallbackModel: string;
+  sarvamPrismModel: string;
+  sarvamTtsModel: string;
+  /** Raw JSON map of Ollie voice overrides per language, e.g. {"en-IN":"nupur_en_kids"}. */
+  sarvamTtsSpeakersJson?: string;
+  appSecret?: string;
+  cronSecret?: string;
+  aiDisabled: boolean;
+  dailyAiBudgetInr: number;
+  prismVerifyThreshold: number;
+  demoSeedEnabled: boolean;
+  nodeEnv: string;
+  isProduction: boolean;
+}
+
+/** Non-throwing presence flags for health checks and diagnostics. Reads `process.env` raw. */
+export interface EnvPresence {
+  supabase: boolean;
+  supabaseAdmin: boolean;
+  sarvam: boolean;
+  appSecret: boolean;
+  cronSecret: boolean;
+}
+
+/** Thrown when a feature needs env vars that are missing. Lists variable names only. */
+export class EnvNotConfiguredError extends AppError {
+  readonly missing: readonly string[];
+
+  constructor(missing: readonly string[]) {
+    const names = missing.join(', ');
+    super('not_configured', `Elo isn't fully set up on the server yet. Missing: ${names}.`, {
+      status: 503,
+      retryable: false,
+    });
+    this.name = 'EnvNotConfiguredError';
+    this.missing = [...missing];
+  }
+}
+
+function text(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+const flagSchema = z
+  .string()
+  .transform((v) => v.toLowerCase())
+  .pipe(z.enum(['0', '1', 'true', 'false']))
+  .transform((v) => v === '1' || v === 'true');
+
+const urlSchema = z.string().url();
+
+const rawSchema = z.object({
+  nextPublicAppUrl: urlSchema,
+  nextPublicSupabaseUrl: urlSchema.optional(),
+  nextPublicSupabaseAnonKey: z.string().min(1).optional(),
+  supabaseServiceRoleKey: z.string().min(1).optional(),
+  sarvamApiKey: z.string().min(1).optional(),
+  sarvamSttModel: z.string().min(1),
+  sarvamChatModel: z.string().min(1),
+  sarvamFallbackModel: z.string().min(1),
+  sarvamPrismModel: z.string().min(1),
+  sarvamTtsModel: z.string().min(1),
+  sarvamTtsSpeakersJson: z.string().optional(),
+  appSecret: z.string().optional(),
+  cronSecret: z.string().optional(),
+  aiDisabled: flagSchema,
+  dailyAiBudgetInr: z.coerce.number().min(0),
+  prismVerifyThreshold: z.coerce.number().min(0).max(1),
+  demoSeedEnabled: flagSchema,
+});
+
+const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
+  nextPublicAppUrl: 'NEXT_PUBLIC_APP_URL',
+  nextPublicSupabaseUrl: 'NEXT_PUBLIC_SUPABASE_URL',
+  nextPublicSupabaseAnonKey: 'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+  supabaseServiceRoleKey: 'SUPABASE_SERVICE_ROLE_KEY',
+  sarvamApiKey: 'SARVAM_API_KEY',
+  sarvamSttModel: 'SARVAM_STT_MODEL',
+  sarvamChatModel: 'SARVAM_CHAT_MODEL',
+  sarvamFallbackModel: 'SARVAM_FALLBACK_MODEL',
+  sarvamPrismModel: 'SARVAM_PRISM_MODEL',
+  sarvamTtsModel: 'SARVAM_TTS_MODEL',
+  sarvamTtsSpeakersJson: 'SARVAM_TTS_SPEAKERS_JSON',
+  appSecret: 'APP_SECRET',
+  cronSecret: 'CRON_SECRET',
+  aiDisabled: 'AI_DISABLED',
+  dailyAiBudgetInr: 'DAILY_AI_BUDGET_INR',
+  prismVerifyThreshold: 'PRISM_VERIFY_THRESHOLD',
+  demoSeedEnabled: 'DEMO_SEED_ENABLED',
+};
+
+function parseEnv(source: NodeJS.ProcessEnv): Env {
+  const raw = {
+    nextPublicAppUrl: text(source.NEXT_PUBLIC_APP_URL) ?? 'http://localhost:3000',
+    nextPublicSupabaseUrl: text(source.NEXT_PUBLIC_SUPABASE_URL),
+    nextPublicSupabaseAnonKey: text(source.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    supabaseServiceRoleKey: text(source.SUPABASE_SERVICE_ROLE_KEY),
+    sarvamApiKey: text(source.SARVAM_API_KEY),
+    sarvamSttModel: text(source.SARVAM_STT_MODEL) ?? 'saaras:v4',
+    sarvamChatModel: text(source.SARVAM_CHAT_MODEL) ?? 'sarvam-105b',
+    sarvamFallbackModel: text(source.SARVAM_FALLBACK_MODEL) ?? 'deepseekv4.1-flash-1214',
+    sarvamPrismModel: text(source.SARVAM_PRISM_MODEL) ?? 'sarvam-prism',
+    sarvamTtsModel: text(source.SARVAM_TTS_MODEL) ?? 'bulbul:v4-flash',
+    sarvamTtsSpeakersJson: text(source.SARVAM_TTS_SPEAKERS_JSON),
+    appSecret: text(source.APP_SECRET),
+    cronSecret: text(source.CRON_SECRET),
+    aiDisabled: text(source.AI_DISABLED) ?? '0',
+    dailyAiBudgetInr: text(source.DAILY_AI_BUDGET_INR) ?? '150',
+    prismVerifyThreshold: text(source.PRISM_VERIFY_THRESHOLD) ?? '0.70',
+    demoSeedEnabled: text(source.DEMO_SEED_ENABLED) ?? '0',
+  };
+
+  const parsed = rawSchema.safeParse(raw);
+  if (!parsed.success) {
+    const names = [...new Set(parsed.error.issues.map((issue) => FIELD_TO_VAR[issue.path[0] as keyof typeof FIELD_TO_VAR]).filter(Boolean))];
+    throw new AppError('not_configured', `Elo's server environment has invalid values for: ${names.join(', ') || 'unknown'}.`);
+  }
+
+  const v = parsed.data;
+  const nodeEnv = text(source.NODE_ENV) ?? 'development';
+  return {
+    appUrl: v.nextPublicAppUrl.replace(/\/+$/, ''),
+    supabaseUrl: v.nextPublicSupabaseUrl,
+    supabaseAnonKey: v.nextPublicSupabaseAnonKey,
+    supabaseServiceRoleKey: v.supabaseServiceRoleKey,
+    sarvamApiKey: v.sarvamApiKey,
+    sarvamSttModel: v.sarvamSttModel,
+    sarvamChatModel: v.sarvamChatModel,
+    sarvamFallbackModel: v.sarvamFallbackModel,
+    sarvamPrismModel: v.sarvamPrismModel,
+    sarvamTtsModel: v.sarvamTtsModel,
+    sarvamTtsSpeakersJson: v.sarvamTtsSpeakersJson,
+    appSecret: v.appSecret,
+    cronSecret: v.cronSecret,
+    aiDisabled: v.aiDisabled,
+    dailyAiBudgetInr: v.dailyAiBudgetInr,
+    prismVerifyThreshold: v.prismVerifyThreshold,
+    demoSeedEnabled: v.demoSeedEnabled,
+    nodeEnv,
+    isProduction: nodeEnv === 'production',
+  };
+}
+
+let cachedEnv: Env | null = null;
+
+/** Lazily read, validate and cache env. Never requires secrets to be present. */
+export function getEnv(): Env {
+  if (!cachedEnv) cachedEnv = parseEnv(process.env);
+  return cachedEnv;
+}
+
+/** Test seam: clear the cache after mutating `process.env`. */
+export function resetEnvCache(): void {
+  cachedEnv = null;
+}
+
+/** Non-throwing presence check (raw process.env); safe for `/api/health` with no config. */
+export function getEnvPresence(): EnvPresence {
+  const has = (name: EnvVarName) => text(process.env[name]) !== undefined;
+  return {
+    supabase: has('NEXT_PUBLIC_SUPABASE_URL') && has('NEXT_PUBLIC_SUPABASE_ANON_KEY'),
+    supabaseAdmin: has('NEXT_PUBLIC_SUPABASE_URL') && has('SUPABASE_SERVICE_ROLE_KEY'),
+    sarvam: has('SARVAM_API_KEY'),
+    appSecret: has('APP_SECRET'),
+    cronSecret: has('CRON_SECRET'),
+  };
+}
+
+function requireValues(pairs: Array<[EnvVarName, string | undefined]>): void {
+  const missing = pairs.filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length > 0) throw new EnvNotConfiguredError(missing);
+}
+
+/** Supabase URL + anon key for the cookie-scoped auth client. */
+export function requireSupabaseAuthEnv(): { url: string; anonKey: string } {
+  const env = getEnv();
+  requireValues([
+    ['NEXT_PUBLIC_SUPABASE_URL', env.supabaseUrl],
+    ['NEXT_PUBLIC_SUPABASE_ANON_KEY', env.supabaseAnonKey],
+  ]);
+  return { url: env.supabaseUrl as string, anonKey: env.supabaseAnonKey as string };
+}
+
+/** Supabase URL + service role key for the server-only admin client. */
+export function requireSupabaseAdminEnv(): { url: string; serviceRoleKey: string } {
+  const env = getEnv();
+  requireValues([
+    ['NEXT_PUBLIC_SUPABASE_URL', env.supabaseUrl],
+    ['SUPABASE_SERVICE_ROLE_KEY', env.supabaseServiceRoleKey],
+  ]);
+  return { url: env.supabaseUrl as string, serviceRoleKey: env.supabaseServiceRoleKey as string };
+}
+
+export interface SarvamEnv {
+  apiKey: string;
+  sttModel: string;
+  chatModel: string;
+  fallbackModel: string;
+  prismModel: string;
+  ttsModel: string;
+  ttsSpeakersJson?: string;
+  aiDisabled: boolean;
+  dailyAiBudgetInr: number;
+  prismVerifyThreshold: number;
+}
+
+/** Sarvam key + model IDs. Model IDs always have defaults; only the API key is required. */
+export function requireSarvamEnv(): SarvamEnv {
+  const env = getEnv();
+  requireValues([['SARVAM_API_KEY', env.sarvamApiKey]]);
+  return {
+    apiKey: env.sarvamApiKey as string,
+    sttModel: env.sarvamSttModel,
+    chatModel: env.sarvamChatModel,
+    fallbackModel: env.sarvamFallbackModel,
+    prismModel: env.sarvamPrismModel,
+    ttsModel: env.sarvamTtsModel,
+    ttsSpeakersJson: env.sarvamTtsSpeakersJson,
+    aiDisabled: env.aiDisabled,
+    dailyAiBudgetInr: env.dailyAiBudgetInr,
+    prismVerifyThreshold: env.prismVerifyThreshold,
+  };
+}
+
+/** Bearer secret for the retention cron route. */
+export function requireCronSecret(): string {
+  const env = getEnv();
+  requireValues([['CRON_SECRET', env.cronSecret]]);
+  return env.cronSecret as string;
+}
+
+/** Server-side HMAC/derivation secret. */
+export function requireAppSecret(): string {
+  const env = getEnv();
+  requireValues([['APP_SECRET', env.appSecret]]);
+  return env.appSecret as string;
+}

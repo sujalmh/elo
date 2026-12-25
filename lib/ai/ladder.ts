@@ -1,0 +1,299 @@
+// Server-only onboarding ladder generator.
+//
+// 105B primary (reasoning off), DeepSeek fallback; strict schema, one repair attempt per model,
+// 12s timeout. Any failure (or all 4 attempts) → deterministic template ladder (`source:'template'`),
+// so onboarding never breaks. Cached in-memory by normalized skill|level|minutes|language.
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DeclaredLevel, Ladder, LadderLevel } from '@/lib/contracts';
+import type { OllieLang } from '@/lib/domain/types';
+import { requireSarvamEnv } from '@/lib/env';
+import { callChatJson, ladderModelSpecs, type ChatValidation } from '@/lib/sarvam/client';
+import {
+  LADDER_SCHEMA,
+  LADDER_SCHEMA_NAME,
+  LADDER_SYSTEM,
+  PROMPTS_VERSION,
+} from '@/lib/ai/prompts';
+import { hasNativeScript } from '@/lib/ai/validate';
+
+export interface GenerateLadderInput {
+  skill: string;
+  declaredLevel: DeclaredLevel;
+  minutes: number;
+  language: OllieLang;
+  admin: SupabaseClient;
+  userId: string;
+  route: string;
+}
+
+const MAX_CACHE_ENTRIES = 200;
+const ladderCache = new Map<string, Ladder>();
+
+function cacheKey(input: Pick<GenerateLadderInput, 'skill' | 'declaredLevel' | 'minutes' | 'language'>): string {
+  return `${input.skill.trim().replace(/\s+/g, ' ').toLowerCase()}|${input.declaredLevel}|${input.minutes}|${input.language}`;
+}
+
+function rememberLadder(key: string, ladder: Ladder): void {
+  if (ladderCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = ladderCache.keys().next().value;
+    if (typeof oldest === 'string') ladderCache.delete(oldest);
+  }
+  ladderCache.set(key, ladder);
+}
+
+/** Test seam. */
+export function clearLadderCache(): void {
+  ladderCache.clear();
+}
+
+interface RawLadderLevel {
+  n: number;
+  title: string;
+  can_do: [string, string, string];
+  example_proof: string;
+}
+
+interface RawLadder {
+  levels: RawLadderLevel[];
+  starter_task: string;
+  first_week_plan: string;
+  cheat_sheet: [string, string, string];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation<RawLadder> {
+  const violations: string[] = [];
+  if (!isRecord(parsed)) return { ok: false, violations: ['output is not a JSON object'] };
+
+  if (!Array.isArray(parsed.levels) || parsed.levels.length !== 5) {
+    violations.push('levels must be an array of exactly 5 levels');
+  } else {
+    parsed.levels.forEach((level, index) => {
+      if (!isRecord(level)) {
+        violations.push(`levels[${index}] must be an object`);
+        return;
+      }
+      if (level.n !== index + 1) violations.push(`levels[${index}].n must be ${index + 1}`);
+      if (typeof level.title !== 'string' || !level.title.trim()) {
+        violations.push(`levels[${index}].title must be a non-empty string`);
+      }
+      if (!Array.isArray(level.can_do) || level.can_do.length !== 3) {
+        violations.push(`levels[${index}].can_do must contain exactly 3 strings`);
+      } else {
+        level.can_do.forEach((item, j) => {
+          if (typeof item !== 'string' || !item.trim()) violations.push(`levels[${index}].can_do[${j}] must be non-empty`);
+          else if (item.trim().length > 160) violations.push(`levels[${index}].can_do[${j}] exceeds 160 characters`);
+        });
+      }
+      if (typeof level.example_proof !== 'string' || !level.example_proof.trim()) {
+        violations.push(`levels[${index}].example_proof must be a non-empty string`);
+      }
+    });
+  }
+  if (typeof parsed.starter_task !== 'string' || !parsed.starter_task.trim()) {
+    violations.push('starter_task must be a non-empty string');
+  }
+  if (typeof parsed.first_week_plan !== 'string' || !parsed.first_week_plan.trim()) {
+    violations.push('first_week_plan must be a non-empty string');
+  }
+  if (!Array.isArray(parsed.cheat_sheet) || parsed.cheat_sheet.length !== 3) {
+    violations.push('cheat_sheet must contain exactly 3 strings');
+  } else {
+    parsed.cheat_sheet.forEach((item, i) => {
+      if (typeof item !== 'string' || !item.trim()) violations.push(`cheat_sheet[${i}] must be non-empty`);
+    });
+  }
+
+  // Indic languages must come back in their native script (not romanised).
+  if (language !== 'en-IN' && Array.isArray(parsed.levels) && parsed.levels.length > 0) {
+    const first = parsed.levels[0];
+    if (isRecord(first)) {
+      const sample = [
+        first.title,
+        Array.isArray(first.can_do) ? first.can_do[0] : null,
+        first.example_proof,
+        parsed.starter_task,
+      ]
+        .filter((value): value is string => typeof value === 'string')
+        .join(' ');
+      if (!hasNativeScript(sample, language)) {
+        violations.push(`ladder must be written in the native script for ${language}`);
+      }
+    }
+  }
+
+  if (violations.length > 0) return { ok: false, violations };
+  return { ok: true, value: parsed as unknown as RawLadder };
+}
+
+function mapLadder(raw: RawLadder): Ladder | null {
+  if (raw.levels.length !== 5) return null;
+  const levels: LadderLevel[] = [];
+  for (let index = 0; index < raw.levels.length; index++) {
+    const level = raw.levels[index];
+    if (level.n !== index + 1) return null;
+    const title = level.title.trim();
+    const exampleProof = level.example_proof.trim();
+    const canDo = level.can_do.map((item) => item.trim());
+    if (!title || !exampleProof || canDo.length !== 3 || canDo.some((item) => !item || item.length > 160)) {
+      return null;
+    }
+    levels.push({
+      n: (index + 1) as 1 | 2 | 3 | 4 | 5,
+      title,
+      canDo: [canDo[0], canDo[1], canDo[2]],
+      exampleProof,
+    });
+  }
+  const starterTask = raw.starter_task.trim();
+  const firstWeekPlan = raw.first_week_plan.trim();
+  const cheatSheet = raw.cheat_sheet.map((item) => item.trim());
+  if (!starterTask || !firstWeekPlan || cheatSheet.length !== 3 || cheatSheet.some((item) => !item)) return null;
+  return {
+    levels,
+    starterTask,
+    firstWeekPlan,
+    cheatSheet: [cheatSheet[0], cheatSheet[1], cheatSheet[2]],
+    source: 'ai',
+  };
+}
+
+/** Deterministic fallback ladder: 5 levels × 3 can-do statements, specific to skill + level. */
+export function buildTemplateLadder(input: {
+  skill: string;
+  declaredLevel: DeclaredLevel;
+  minutes: number;
+  language: OllieLang;
+}): Ladder {
+  const skill = input.skill.trim().replace(/\s+/g, ' ').slice(0, 60) || 'your skill';
+  const levelLabel =
+    input.declaredLevel === 'new' ? 'new to this' : input.declaredLevel === 'some' ? 'know a little' : 'comfortable';
+  const minutes = Math.max(5, Math.min(120, Math.round(input.minutes)));
+
+  const levels: LadderLevel[] = [
+    {
+      n: 1,
+      title: `First steps in ${skill}`,
+      canDo: [
+        `I can explain in one sentence what ${skill} is and where I use it.`,
+        `I can name the three core ideas of ${skill} at a ${levelLabel} level.`,
+        `I can show one small example of ${skill} I worked through today.`,
+      ],
+      exampleProof: `A 20-second voice note naming one idea of ${skill} and a quick example of it.`,
+    },
+    {
+      n: 2,
+      title: `Core practice for ${skill}`,
+      canDo: [
+        `I can complete one beginner ${skill} exercise without looking at a model answer.`,
+        `I can point to the exact step in ${skill} where I got stuck today.`,
+        `I can fix one small mistake and say what changed in my second try.`,
+      ],
+      exampleProof: `A short recording walking through one ${skill} exercise, the mistake you hit and how you fixed it.`,
+    },
+    {
+      n: 3,
+      title: `Using ${skill} on a new case`,
+      canDo: [
+        `I can solve a fresh ${skill} problem without copying an existing solution.`,
+        `I can explain the reason behind each step I took in ${skill}.`,
+        `I can check my answer and spot when it is wrong.`,
+      ],
+      exampleProof: `A proof that teaches one ${skill} idea from scratch and answers one twist question about it.`,
+    },
+    {
+      n: 4,
+      title: `Explaining ${skill} clearly`,
+      canDo: [
+        `I can teach a ${skill} concept to a friend using one concrete example or analogy.`,
+        `I can describe a limitation of my current understanding of ${skill}.`,
+        `I can name my next specific attempt to close that gap.`,
+      ],
+      exampleProof: `A voice explanation of a ${skill} idea, one edge case, and the one thing you will try next.`,
+    },
+    {
+      n: 5,
+      title: `Stretch: ${skill} in real use`,
+      canDo: [
+        `I can use ${skill} to solve a messy, real-world problem end to end.`,
+        `I can compare two approaches in ${skill} and justify the one I picked.`,
+        `I can review my own work in ${skill} and improve it without being told how.`,
+      ],
+      exampleProof: `A recording that works through a real ${skill} problem end to end, shows the trade-off you chose, and reflects on what to improve next time.`,
+    },
+  ];
+
+  return {
+    levels,
+    starterTask: `Spend ${minutes} minutes today on one tiny ${skill} task: write down the single idea you want to practise, try one example, and say out loud what was easy and what was hard.`,
+    firstWeekPlan: `Day 1: get oriented and record one small ${skill} example (${minutes} min). Day 2: practise a core ${skill} step and fix one mistake. Day 3: try a fresh ${skill} problem on your own. Day 4: explain a ${skill} idea out loud to a friend. Day 5: name one limitation in your ${skill} practice and try a new approach. Day 6: redo an earlier exercise and compare what changed. Day 7: review your week and pick the next milestone for ${skill}.`,
+    cheatSheet: [
+      `Start every session by saying what ${skill} idea you are practising in one line.`,
+      `When stuck in ${skill}, write the exact step or word that confused you, then try one concrete fix.`,
+      `End by redoing one earlier ${skill} exercise from memory and noting what improved.`,
+    ],
+    source: 'template',
+  };
+}
+
+export async function generateLadder(input: GenerateLadderInput): Promise<Ladder> {
+  const key = cacheKey(input);
+  const cached = ladderCache.get(key);
+  if (cached) return cached;
+
+  const templateInput = {
+    skill: input.skill,
+    declaredLevel: input.declaredLevel,
+    minutes: input.minutes,
+    language: input.language,
+  };
+
+  try {
+    const env = requireSarvamEnv();
+    const outcome = await callChatJson<RawLadder>({
+      ctx: {
+        admin: input.admin,
+        userId: input.userId,
+        proofId: null,
+        route: input.route,
+      },
+      models: ladderModelSpecs(env),
+      system: LADDER_SYSTEM,
+      state: {
+        skill: input.skill,
+        declared_level: input.declaredLevel,
+        minutes_per_day: input.minutes,
+        language_code: input.language,
+        prompt_version: PROMPTS_VERSION,
+      },
+      schemaName: LADDER_SCHEMA_NAME,
+      schema: LADDER_SCHEMA,
+      maxTokens: 1600,
+      temperature: 0.4,
+      timeoutMs: 12000,
+      validate: (parsed) => validateRawLadder(parsed, input.language),
+    });
+
+    if (outcome.ok && outcome.value) {
+      const mapped = mapLadder(outcome.value);
+      if (mapped) {
+        rememberLadder(key, mapped);
+        return mapped;
+      }
+    }
+  } catch (error) {
+    // Guard errors (ai_disabled, budget_guard, credits_exhausted) still degrade to the template:
+    // onboarding must never fail because AI did. Log only the code.
+    console.error('[ai/ladder] fallback to template', {
+      code: error instanceof Error && 'code' in error ? String((error as { code?: unknown }).code) : 'error',
+    });
+  }
+
+  const template = buildTemplateLadder(templateInput);
+  rememberLadder(key, template);
+  return template;
+}

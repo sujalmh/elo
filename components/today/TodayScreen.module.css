@@ -75,8 +75,9 @@
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
+  --today-gutter: clamp(14px, 4.2vw, 24px);
   /* Clear the fixed dock (80px) plus the raised mic token above it. */
-  padding: 14px clamp(16px, 4.5vw, 24px) calc(160px + env(safe-area-inset-bottom, 0px));
+  padding: 6px var(--today-gutter) calc(160px + env(safe-area-inset-bottom, 0px));
 }
 
 .main {
@@ -92,8 +93,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   min-height: 48px;
+  margin-bottom: 2px;
+}
+
+.topLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .avatarWrap {
@@ -134,28 +143,33 @@
 }
 
 .dayLine {
-  margin: 4px 0 0;
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
-  font-size: 13.5px;
-  line-height: 1.35;
+  font-size: 11.5px;
+  line-height: 1.3;
   color: rgba(27, 26, 47, 0.78);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* ---------- Reminder banner ---------- */
+/* ---------- Reminder banner (slim strip) ---------- */
 
 .banner {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 12px 0 0;
-  padding: 6px 4px 6px 14px;
+  gap: 7px;
+  min-height: 44px;
+  margin: 5px 0 0;
+  padding: 0 0 0 10px;
   background: var(--marigold, #f6a723);
   color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 14px;
-  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+  border-radius: 12px;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
 }
 
 .bannerStar {
@@ -163,26 +177,21 @@
   flex-shrink: 0;
 }
 
-.bannerCopy {
+.bannerLine {
   flex: 1;
   min-width: 0;
-}
-
-.bannerTitle {
   margin: 0;
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-weight: 800;
-  font-size: 17px;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-}
-
-.bannerLine {
-  margin: 2px 0 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 13px;
-  line-height: 1.3;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.bannerLine strong {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
 }
 
 .bannerClose {
@@ -191,12 +200,12 @@
   justify-content: center;
   flex-shrink: 0;
   width: 44px;
-  height: 44px;
+  height: 42px;
   padding: 0;
   background: transparent;
   color: var(--ink, #1b1a2f);
   border: 2px solid transparent;
-  border-radius: 12px;
+  border-radius: 10px;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -205,24 +214,25 @@
   background: rgba(27, 26, 47, 0.12);
 }
 
-/* ---------- Skill shelf strip ---------- */
+/* ---------- Skill shelf strip (compact painted tiles) ---------- */
 
 .shelfSection {
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
 .shelfHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  min-height: 30px;
 }
 
 .shelfTitle {
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 21px;
+  font-size: 16px;
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--ink, #1b1a2f);
@@ -239,7 +249,7 @@
   color: var(--ink, #1b1a2f);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 12.5px;
   line-height: 1.3;
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
@@ -249,16 +259,21 @@
   touch-action: manipulation;
 }
 
+.shelfHead .sectionLink {
+  /* Keep the 44px tap target without inflating the compact shelf header row. */
+  margin: -7px 0;
+}
+
 .sectionLink:hover {
   text-decoration-thickness: 2.5px;
 }
 
 .shelfStrip {
   display: flex;
-  gap: 10px;
-  margin-left: calc(-1 * clamp(16px, 4.5vw, 24px));
-  margin-right: calc(-1 * clamp(16px, 4.5vw, 24px));
-  padding: 12px clamp(16px, 4.5vw, 24px) 16px;
+  gap: 8px;
+  margin-left: calc(-1 * var(--today-gutter));
+  margin-right: calc(-1 * var(--today-gutter));
+  padding: 6px var(--today-gutter) 10px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -281,14 +296,14 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 3px;
   width: 120px;
-  min-height: 142px;
-  padding: 12px 10px 11px;
+  min-height: 78px;
+  padding: 7px 8px 7px;
   text-align: left;
   border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 16px;
-  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -298,34 +313,34 @@
 
 .shelfCard:hover {
   transform: translateY(-2px);
-  box-shadow: 3px 6px 0 var(--ink, #1b1a2f);
+  box-shadow: 2px 5px 0 var(--ink, #1b1a2f);
 }
 
 .shelfCard:active {
   transform: translate(1px, 2px);
-  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
 }
 
 .shelfCard[aria-current='true'] {
   outline: 3px solid var(--ink, #1b1a2f);
-  outline-offset: 3px;
+  outline-offset: 2px;
   transform: translateY(-2px);
-  box-shadow: 3px 6px 0 var(--ink, #1b1a2f);
+  box-shadow: 2px 5px 0 var(--ink, #1b1a2f);
 }
 
 .shelfTag {
   position: absolute;
-  top: -10px;
-  right: 6px;
-  padding: 2px 7px 3px;
+  top: -9px;
+  right: 5px;
+  padding: 1px 5px 2px;
   background: var(--cream, #fbf1de);
   color: var(--ink, #1b1a2f);
   border: 2px solid var(--ink, #1b1a2f);
   border-radius: 6px;
-  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+  box-shadow: 1px 1.5px 0 var(--ink, #1b1a2f);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 10.5px;
+  font-size: 9.5px;
   line-height: 1.25;
   white-space: nowrap;
   transform: rotate(-3deg);
@@ -337,17 +352,17 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 46px;
-  height: 46px;
+  width: 30px;
+  height: 30px;
   background: var(--cream, #fbf1de);
   border: 2px solid var(--ink, #1b1a2f);
   border-radius: 50%;
-  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
 }
 
 .shelfGlyph svg {
-  width: 32px;
-  height: 32px;
+  width: 21px;
+  height: 21px;
 }
 
 .shelfName {
@@ -355,19 +370,23 @@
   max-width: 100%;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 16.5px;
-  line-height: 1.1;
+  font-size: 13.5px;
+  line-height: 1.12;
   letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shelfMinutes {
   display: block;
+  margin-top: -1px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
-  font-size: 11.5px;
-  line-height: 1.25;
-  opacity: 0.92;
+  font-size: 10.5px;
+  line-height: 1.2;
+  opacity: 0.9;
+  white-space: nowrap;
 }
 
 .addCard {
@@ -375,17 +394,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 1px;
   width: 120px;
-  min-height: 142px;
-  padding: 12px 8px;
+  min-height: 78px;
+  padding: 6px 8px;
   background: transparent;
   color: var(--ink, #1b1a2f);
   border: 2.5px dashed rgba(27, 26, 47, 0.72);
-  border-radius: 16px;
+  border-radius: 14px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.2;
   cursor: pointer;
   touch-action: manipulation;
@@ -399,7 +418,7 @@
 .addPlus {
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 900;
-  font-size: 32px;
+  font-size: 24px;
   line-height: 1;
 }
 
@@ -429,39 +448,21 @@
   border-left: 4px solid var(--vermilion-deep, #c7361c);
 }
 
-/* ---------- Selected skill tracker card ---------- */
+/* ---------- Selected skill tracker card (compact live hero) ---------- */
 
 .heroCard {
-  margin-top: 18px;
-  padding: 18px 16px 16px;
+  position: relative;
+  margin-top: 6px;
+  padding: 9px 11px 9px;
   border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 26px;
-  box-shadow: 5px 6px 0 var(--ink, #1b1a2f);
+  border-radius: 20px;
+  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
 }
 
 .heroTop {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.heroGlyph {
-  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 62px;
-  height: 62px;
-  background: var(--cream, #fbf1de);
-  border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 18px;
-  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
-  transform: rotate(-2deg);
-}
-
-.heroGlyph svg {
-  width: 42px;
-  height: 42px;
+  gap: 9px;
 }
 
 .heroTitles {
@@ -470,71 +471,183 @@
 }
 
 .heroKicker {
-  margin: 0 0 2px;
+  margin: 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 12px;
-  line-height: 1.3;
+  font-size: 10.5px;
+  line-height: 1.2;
   letter-spacing: 0.01em;
-  opacity: 0.88;
+  opacity: 0.86;
+}
+
+.heroNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  min-width: 0;
+}
+
+.heroGlyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 9px;
+  box-shadow: 1.5px 2px 0 var(--ink, #1b1a2f);
+  transform: rotate(-2deg);
+}
+
+.heroGlyph svg {
+  width: 21px;
+  height: 21px;
 }
 
 .heroName {
   margin: 0;
+  min-width: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 900;
-  font-size: clamp(30px, 8.6vw, 40px);
-  line-height: 0.98;
-  letter-spacing: -0.03em;
+  font-size: 23px;
+  line-height: 1;
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
 
 .heroFocus {
-  margin: 6px 0 0;
+  display: -webkit-box;
+  margin: 4px 0 0;
+  overflow: hidden;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 14.5px;
-  line-height: 1.38;
-  text-wrap: pretty;
-}
-
-.heroWeek {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 2px dashed rgba(27, 26, 47, 0.3);
-  border-top-color: color-mix(in srgb, currentColor 34%, transparent);
-}
-
-.heroMinutes {
-  margin: 0;
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-weight: 700;
-  font-size: 15px;
+  font-size: 11.5px;
   line-height: 1.3;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.heroMinutes strong {
+/* Weekly ring gauge on a cream plate — reads the same on every skill theme. */
+
+.ringWrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 86px;
+  height: 86px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+}
+
+.ringSvg {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  transform: rotate(-90deg);
+}
+
+.ringTrack,
+.ringFill {
+  fill: none;
+  stroke-width: 8;
+}
+
+.ringTrack {
+  stroke: rgba(27, 26, 47, 0.16);
+}
+
+.ringFill {
+  stroke: var(--ink, #1b1a2f);
+  stroke-linecap: round;
+  stroke-dashoffset: var(--ring-offset);
+  animation: ringDraw 820ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.ringCenter {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  max-width: 68px;
+  text-align: center;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+}
+
+.ringNum {
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 900;
-  font-size: 1.95em;
-  line-height: 0.9;
+  font-size: 23px;
+  line-height: 0.92;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  color: var(--ink, #1b1a2f);
+}
+
+.ringOf {
+  margin-top: 1px;
+  font-weight: 700;
+  font-size: 8.5px;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+  color: rgba(27, 26, 47, 0.86);
+  white-space: nowrap;
+}
+
+.ringPct {
+  font-weight: 800;
+  font-size: 9.5px;
+  line-height: 1.15;
+  color: var(--vermilion-deep, #c7361c);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes ringDraw {
+  from {
+    stroke-dashoffset: var(--ring-full);
+  }
+  to {
+    stroke-dashoffset: var(--ring-offset);
+  }
+}
+
+/* Stats row: 7-day bars + season pips + streak + proof trend */
+
+.heroStats {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 2px dashed rgba(27, 26, 47, 0.3);
+  border-top-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 
 .weekBars {
   display: grid;
+  flex: 0 0 112px;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   align-items: end;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 4px;
 }
 
 .weekCol {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -542,88 +655,240 @@
   display: flex;
   align-items: flex-end;
   width: 100%;
-  max-width: 22px;
-  height: 46px;
-  border-radius: 6px;
-  background: rgba(27, 26, 47, 0.14);
-  background: color-mix(in srgb, currentColor 16%, transparent);
+  max-width: 13px;
+  height: 28px;
   overflow: hidden;
+  border-radius: 4px;
+  background: rgba(27, 26, 47, 0.14);
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.weekColToday .weekTrack {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, currentColor 72%, transparent);
 }
 
 .weekFill {
   display: block;
   width: 100%;
-  min-height: 0;
-  border-radius: 4px 4px 0 0;
+  border-radius: 3px 3px 0 0;
   background: currentColor;
-  opacity: 0.82;
-  transition: height 240ms ease;
+  opacity: 0.86;
+  transform-origin: bottom center;
+  animation: barGrow 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 .weekFillToday {
   opacity: 1;
-  box-shadow: inset 0 0 0 2px var(--cream, #fbf1de);
+  box-shadow: inset 0 0 0 1.5px var(--cream, #fbf1de);
 }
 
 .weekDay {
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 11.5px;
+  font-size: 9px;
   line-height: 1;
-  opacity: 0.86;
+  opacity: 0.8;
 }
 
-.heroFoot {
+.weekDayToday {
+  opacity: 1;
+  font-weight: 900;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+@keyframes barGrow {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 0.86;
+  }
+}
+
+.statCol {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 12px;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.statText {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.statNum {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
   font-size: 12.5px;
-  line-height: 1.35;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.statOf {
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.statFlame {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.seasonPips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pip {
+  display: inline-flex;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.pipDone {
+  background: currentColor;
+}
+
+.pipToday {
+  border-color: var(--ink, #1b1a2f);
+  box-shadow: 0 0 0 1.5px var(--cream, #fbf1de);
+}
+
+.pipRest {
+  background: color-mix(in srgb, currentColor 32%, transparent);
+}
+
+.pipUpcoming {
+  opacity: 0.5;
+}
+
+.pipMissed {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.trend {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.trendDown .statNum {
+  opacity: 0.9;
+}
+
+.gems {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.gem {
+  display: block;
+  color: currentColor;
+}
+
+.gemHalf {
   opacity: 0.95;
 }
 
+.gemsLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+@keyframes badgeSettle {
+  0% {
+    transform: scale(0.6) translateY(3px);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.06) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.ringWrap {
+  animation: badgeSettle 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 .heroNote {
-  margin: 12px 0 0;
-  padding: 9px 11px;
+  margin: 7px 0 0;
+  padding: 6px 8px;
   border: 2px dashed rgba(27, 26, 47, 0.42);
   border-color: color-mix(in srgb, currentColor 42%, transparent);
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(251, 241, 222, 0.22);
   background: color-mix(in srgb, currentColor 11%, transparent);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 13px;
-  line-height: 1.42;
+  font-size: 11.5px;
+  line-height: 1.35;
 }
 
-/* ---------- Today's nudge ---------- */
+/* ---------- Today's nudge (compact strip) ---------- */
 
 .nudge {
-  margin-top: 26px;
-  padding: 16px 16px 18px;
+  margin-top: 6px;
+  padding: 6px 11px 7px;
   background: var(--cream, #fbf1de);
   color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 20px;
-  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
 }
 
 .nudgeHead {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.nudgeTitle {
+  margin: 0;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 14.5px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--ink, #1b1a2f);
 }
 
 .sectionTitle {
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--ink, #1b1a2f);
@@ -632,55 +897,28 @@
 .eventPlate {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px 5px;
+  padding: 2px 8px 3px;
   background: var(--marigold-light, #ffc64b);
   color: var(--ink, #1b1a2f);
   border: 2px solid var(--ink, #1b1a2f);
-  border-radius: 8px;
-  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  border-radius: 6px;
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 12.5px;
+  font-size: 10.5px;
   line-height: 1.2;
   transform: rotate(-1.5deg);
   white-space: nowrap;
 }
 
 .nudgePrompt {
-  margin: 10px 0 0;
+  margin: 4px 0 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 11.5px;
+  line-height: 1.32;
   color: var(--ink, #1b1a2f);
   text-wrap: pretty;
-}
-
-.nudgeFocus {
-  display: block;
-  margin: 12px 0 0;
-  padding-top: 10px;
-  border-top: 2px dashed rgba(27, 26, 47, 0.22);
-  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
-  font-style: italic;
-  font-weight: 600;
-  font-size: 18px;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--ink, #1b1a2f);
-  overflow-wrap: anywhere;
-}
-
-.nudgeFocusLabel {
-  display: block;
-  margin-bottom: 3px;
-  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
-  font-style: normal;
-  font-weight: 700;
-  font-size: 12px;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  color: rgba(27, 26, 47, 0.72);
 }
 
 /* ---------- CTA area ---------- */
@@ -689,8 +927,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
-  margin-top: 18px;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .ctaButton {
@@ -729,24 +967,24 @@
   text-align: center;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 13.5px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  line-height: 1.35;
   color: rgba(27, 26, 47, 0.82);
 }
 
-/* ---------- Rest day panel ---------- */
+/* ---------- Rest day strip ---------- */
 
 .restPanel {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 2px;
-  padding: 16px 16px 17px;
+  gap: 1px;
+  margin-bottom: 0;
+  padding: 6px 12px 7px;
   background: var(--indigo-deep, #141d56);
   color: var(--cream, #fbf1de);
   border: 2.5px dashed rgba(251, 241, 222, 0.82);
-  border-radius: 20px;
-  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
   text-align: center;
 }
 
@@ -754,9 +992,9 @@
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: clamp(22px, 6vw, 26px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  font-size: 15px;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
   color: var(--cream, #fbf1de);
 }
 
@@ -764,8 +1002,8 @@
   margin: 0;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 500;
-  font-size: 14px;
-  line-height: 1.42;
+  font-size: 11.5px;
+  line-height: 1.3;
   color: var(--cream, #fbf1de);
 }
 
@@ -776,7 +1014,7 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 2px;
-  padding: 14px 16px;
+  padding: 12px 14px;
   background: var(--cream, #fbf1de);
   color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
@@ -827,11 +1065,11 @@
   align-items: stretch;
   gap: 8px;
   margin-bottom: 2px;
-  padding: 16px 16px 15px;
+  padding: 14px 14px 13px;
   background: var(--indigo-deep, #141d56);
   color: var(--cream, #fbf1de);
   border: 2.5px dashed rgba(251, 241, 222, 0.82);
-  border-radius: 20px;
+  border-radius: 18px;
   box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
   text-align: center;
 }
@@ -840,7 +1078,7 @@
   margin: 0;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: clamp(20px, 5.4vw, 23px);
+  font-size: clamp(19px, 5.2vw, 23px);
   line-height: 1.15;
   letter-spacing: -0.015em;
   color: var(--cream, #fbf1de);
@@ -850,7 +1088,7 @@
   margin: 0 0 4px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 500;
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.4;
   color: var(--cream, #fbf1de);
 }
@@ -878,11 +1116,130 @@
   gap: 4px 12px;
 }
 
+/* Horizontal photo strip (contained scroll, no page overflow). */
+
+.photoStrip {
+  display: flex;
+  gap: 10px;
+  margin: 10px calc(-1 * var(--today-gutter)) 0;
+  padding: 4px var(--today-gutter) 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.photoStrip::-webkit-scrollbar {
+  display: none;
+}
+
+.photoCell {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.photoCard {
+  display: flex;
+  flex-direction: column;
+  width: 146px;
+  min-height: 44px;
+  padding: 6px 6px 8px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+  text-decoration: none;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+
+a.photoCard:hover {
+  transform: translateY(-2px) rotate(-0.6deg);
+  box-shadow: 3px 6px 0 var(--ink, #1b1a2f);
+}
+
+a.photoCard:active {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+}
+
+.photoFrame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 92px;
+  background: var(--paper, #f3e4cb);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.photoImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photoGlyph {
+  width: 46px;
+  height: 46px;
+  color: var(--ink, #1b1a2f);
+}
+
+.photoScore {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 5px 2px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 5px;
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.photoTitle {
+  display: -webkit-box;
+  margin: 6px 2px 0;
+  overflow: hidden;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 12.5px;
+  line-height: 1.18;
+  letter-spacing: -0.005em;
+  color: var(--ink, #1b1a2f);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.photoMeta {
+  margin: 3px 2px 0;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: rgba(27, 26, 47, 0.76);
+  white-space: nowrap;
+}
+
 .sessionList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 10px 0 0;
+  gap: 8px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -894,13 +1251,13 @@
 .sessionRow {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 76px;
-  padding: 8px 12px 8px 8px;
+  gap: 10px;
+  min-height: 64px;
+  padding: 7px 10px 7px 7px;
   background: var(--cream, #fbf1de);
   color: var(--ink, #1b1a2f);
   border: 2.5px solid var(--ink, #1b1a2f);
-  border-radius: 18px;
+  border-radius: 16px;
   box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
   text-decoration: none;
   transition:
@@ -923,11 +1280,11 @@ a.sessionRow:active {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 60px;
-  height: 60px;
+  width: 48px;
+  height: 48px;
   background: var(--paper, #f3e4cb);
   border: 2px solid var(--ink, #1b1a2f);
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -939,15 +1296,16 @@ a.sessionRow:active {
 }
 
 .sessionGlyph {
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
+  color: var(--ink, #1b1a2f);
 }
 
 .sessionBody {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -955,7 +1313,7 @@ a.sessionRow:active {
   display: block;
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-weight: 800;
-  font-size: 16.5px;
+  font-size: 15px;
   line-height: 1.18;
   letter-spacing: -0.01em;
   color: var(--ink, #1b1a2f);
@@ -968,7 +1326,7 @@ a.sessionRow:active {
   gap: 0 5px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.35;
   color: rgba(27, 26, 47, 0.76);
 }
@@ -980,7 +1338,7 @@ a.sessionRow:active {
 .sessionStatus {
   flex-shrink: 0;
   max-width: 96px;
-  padding: 4px 7px 5px;
+  padding: 3px 7px 4px;
   background: var(--paper, #f3e4cb);
   color: var(--ink, #1b1a2f);
   border: 2px solid var(--ink, #1b1a2f);
@@ -988,7 +1346,7 @@ a.sessionRow:active {
   box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 800;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.2;
   text-align: right;
   overflow-wrap: anywhere;
@@ -1109,42 +1467,245 @@ a.sessionRow:active {
   outline-offset: 3px;
 }
 
+/* ---------- Larger phones and up: let the hero breathe ---------- */
+
+@media (min-width: 390px) {
+  .column {
+    padding-top: 10px;
+  }
+
+  .heroCard {
+    margin-top: 8px;
+    padding: 12px 13px 12px;
+    border-radius: 22px;
+  }
+
+  .heroName {
+    font-size: 27px;
+  }
+
+  .heroGlyph {
+    width: 34px;
+    height: 34px;
+  }
+
+  .heroGlyph svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .heroFocus {
+    font-size: 12.5px;
+    margin-top: 5px;
+  }
+
+  .heroKicker {
+    font-size: 11px;
+  }
+
+  .ringWrap {
+    width: 96px;
+    height: 96px;
+  }
+
+  .ringNum {
+    font-size: 26px;
+  }
+
+  .ringOf {
+    font-size: 9px;
+  }
+
+  .ringPct {
+    font-size: 10.5px;
+  }
+
+  .heroStats {
+    gap: 14px;
+    margin-top: 9px;
+    padding-top: 8px;
+  }
+
+  .weekBars {
+    flex-basis: 128px;
+    gap: 5px;
+  }
+
+  .weekTrack {
+    height: 34px;
+    max-width: 14px;
+  }
+
+  .weekDay {
+    font-size: 9.5px;
+  }
+
+  .statCol {
+    font-size: 12px;
+    gap: 3px;
+  }
+
+  .statNum {
+    font-size: 13.5px;
+  }
+
+  .pip {
+    width: 10px;
+    height: 10px;
+  }
+
+  .shelfSection {
+    margin-top: 8px;
+  }
+
+  .shelfTitle {
+    font-size: 18px;
+  }
+
+  .shelfCard,
+  .addCard {
+    width: 132px;
+    min-height: 88px;
+  }
+
+  .shelfGlyph {
+    width: 34px;
+    height: 34px;
+  }
+
+  .shelfGlyph svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .shelfName {
+    font-size: 15px;
+  }
+
+  .shelfMinutes {
+    font-size: 11px;
+  }
+
+  .nudge {
+    margin-top: 8px;
+    padding: 8px 13px 9px;
+    border-radius: 16px;
+  }
+
+  .nudgeTitle {
+    font-size: 16px;
+  }
+
+  .eventPlate {
+    font-size: 11.5px;
+    padding: 3px 9px 4px;
+  }
+
+  .nudgePrompt {
+    margin-top: 5px;
+    font-size: 12.5px;
+    line-height: 1.38;
+  }
+
+  .cta {
+    gap: 10px;
+    margin-top: 9px;
+  }
+
+  .restPanel {
+    padding: 8px 14px 9px;
+  }
+
+  .restTitle {
+    font-size: 17px;
+  }
+
+  .restLine {
+    font-size: 12.5px;
+  }
+}
+
+@media (min-width: 720px) {
+  .column {
+    padding-top: 22px;
+  }
+
+  .heroCard {
+    padding: 16px 16px 15px;
+  }
+
+  .heroName {
+    font-size: 32px;
+  }
+
+  .ringWrap {
+    width: 108px;
+    height: 108px;
+  }
+
+  .ringNum {
+    font-size: 30px;
+  }
+
+  .ringOf {
+    font-size: 10px;
+  }
+
+  .ringPct {
+    font-size: 11.5px;
+  }
+
+  .weekTrack {
+    height: 42px;
+    max-width: 16px;
+  }
+
+  .weekBars {
+    flex-basis: 150px;
+  }
+
+  .statCol {
+    font-size: 13px;
+  }
+
+  .statNum {
+    font-size: 15px;
+  }
+
+  .nudgePrompt {
+    font-size: 14px;
+  }
+
+  .photoCard {
+    width: 172px;
+  }
+
+  .photoFrame {
+    height: 116px;
+  }
+}
+
 /* ---------- Small screens ---------- */
 
 @media (max-width: 380px) {
-  .shelfCard,
-  .addCard {
-    width: 108px;
-  }
-
   .shelfStrip {
     gap: 8px;
   }
 
-  .heroGlyph {
-    width: 54px;
-    height: 54px;
-  }
-
-  .heroGlyph svg {
-    width: 36px;
-    height: 36px;
+  .shelfCard,
+  .addCard {
+    width: 114px;
   }
 
   .sessionRow {
-    gap: 10px;
-    padding-right: 9px;
-  }
-
-  .sessionThumb {
-    width: 54px;
-    height: 54px;
+    gap: 8px;
+    padding-right: 8px;
   }
 
   .sessionStatus {
-    max-width: 80px;
+    max-width: 82px;
     padding: 3px 6px 4px;
-    font-size: 11px;
+    font-size: 10.5px;
   }
 }
 
@@ -1157,8 +1718,21 @@ a.sessionRow:active {
   .sessionRow,
   a.sessionRow:hover,
   a.sessionRow:active,
+  .photoCard,
+  a.photoCard:hover,
+  a.photoCard:active,
   .weekFill {
     transition: none;
     transform: none;
+  }
+
+  .ringFill,
+  .ringWrap,
+  .weekFill {
+    animation: none;
+  }
+
+  .ringFill {
+    stroke-dashoffset: var(--ring-offset);
   }
 }

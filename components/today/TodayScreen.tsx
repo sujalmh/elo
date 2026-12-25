@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +9,9 @@ import {
   EVENT_CHAT_PROMPT,
   EVENT_LABEL,
   PAGES,
+  SEASON_LENGTH_DAYS,
   type Profile,
+  type ProofGrid,
   type ProofMode,
   type SkillSummary,
   type TodayRecentSession,
@@ -103,6 +105,109 @@ function recordHref(today: TodayState, preview: boolean, fallbackMode: ProofMode
   if (checkin) return `/app/today/record?checkinId=${encodeURIComponent(checkin.id)}&mode=${mode}`;
   return `/app/today/record?mode=${mode}`;
 }
+
+/** Non-negative whole minutes; guards NaN/negative/undefined from old payloads. */
+function safeMinutes(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+interface ProofTrendInfo {
+  score: number | null;
+  text: string;
+  /** 'trend' rows render as score + arrow phrase; 'label' rows render as "Latest proof 5.0/10". */
+  kind: 'trend' | 'label' | 'none';
+  direction: 'up' | 'down' | 'flat';
+}
+
+/** Latest proof score + change from the previous scored session, from recentSessions (newest first). */
+function proofTrendFor(
+  today: TodayState,
+  selected: SkillSummary,
+  recent: TodayRecentSession[],
+): ProofTrendInfo {
+  const sameSkill = !today.skillId || today.skillId === selected.id;
+  const scored = sameSkill
+    ? recent.filter(
+        (s): s is TodayRecentSession & { proofScore: number } =>
+          s.status === 'scored' && typeof s.proofScore === 'number' && Number.isFinite(s.proofScore),
+      )
+    : [];
+  const latest = scored[0];
+  const previous = scored[1];
+
+  if (latest) {
+    const score = latest.proofScore;
+    if (previous) {
+      const diff = score - previous.proofScore;
+      if (Math.abs(diff) < 0.05) {
+        return { score, text: 'same as last time', kind: 'trend', direction: 'flat' };
+      }
+      return {
+        score,
+        text: `${diff > 0 ? '\u2191' : '\u2193'} ${Math.abs(diff).toFixed(1)} from last time`,
+        kind: 'trend',
+        direction: diff > 0 ? 'up' : 'down',
+      };
+    }
+    const last = selected.lastProofScore;
+    const isFirst =
+      selected.totalProofs <= 1 && (last == null || Math.abs(last - score) < 0.05);
+    return {
+      score,
+      text: isFirst ? 'First scored proof' : 'Latest proof',
+      kind: 'label',
+      direction: 'flat',
+    };
+  }
+
+  const last = selected.lastProofScore;
+  if (typeof last === 'number' && Number.isFinite(last)) {
+    return { score: last, text: 'Last proof', kind: 'label', direction: 'flat' };
+  }
+  return { score: null, text: 'No proof yet', kind: 'none', direction: 'flat' };
+}
+
+const PIP_LABEL: Record<string, (day: number) => string> = {
+  done: (d) => `Day ${d} done`,
+  today: (d) => `Day ${d}, today`,
+  rest: (d) => `Day ${d}, rest`,
+  upcoming: (d) => `Day ${d}, coming up`,
+  missed: (d) => `Day ${d} missed`,
+  paused: (d) => `Day ${d} paused`,
+  uturn: (d) => `Day ${d}, repaired with a U-turn`,
+  technical_pending: (d) => `Day ${d}, Ollie could not score it yet`,
+  bonus: (d) => `Day ${d}, bonus practice done`,
+};
+
+function pipClass(status: string): string {
+  switch (status) {
+    case 'done':
+    case 'bonus':
+    case 'uturn':
+      return styles.pipDone;
+    case 'today':
+      return styles.pipToday;
+    case 'rest':
+      return styles.pipRest;
+    case 'missed':
+    case 'paused':
+    case 'technical_pending':
+      return styles.pipMissed;
+    default:
+      return styles.pipUpcoming;
+  }
+}
+
+const PROOF_TILES: ReadonlyArray<{ key: keyof ProofGrid; label: string }> = [
+  { key: 'showUp', label: 'Show up' },
+  { key: 'evidence', label: 'Evidence' },
+  { key: 'explain', label: 'Explain' },
+  { key: 'struggle', label: 'Struggle' },
+  { key: 'growth', label: 'Growth' },
+];
+
+const WEEK_RING_RADIUS = 26;
+const WEEK_RING_CIRC = 2 * Math.PI * WEEK_RING_RADIUS;
 
 function FlameBadge({ streak }: { streak: number }) {
   return (
@@ -211,6 +316,41 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
       ? [0, 0, 0, 0, 0, 0, minutesTodayFallback]
       : rawWeek;
   const maxWeek = Math.max(...week, 1);
+
+  /* ----- Weekly ring (real numbers, clamped fill) ----- */
+  const weekMinutes = safeMinutes(selected.minutesThisWeek);
+  const weeklyTarget = safeMinutes(selected.weeklyTargetMinutes);
+  const rawPct = weeklyTarget > 0 ? (weekMinutes / weeklyTarget) * 100 : 0;
+  const ringFillPct = Math.max(0, Math.min(100, rawPct));
+  const ringOffset = WEEK_RING_CIRC * (1 - ringFillPct / 100);
+  const pctLabel = weeklyTarget > 0 ? `${Math.round(rawPct)}%` : null;
+  const ringAria =
+    weeklyTarget > 0
+      ? `${weekMinutes} of ${weeklyTarget} minutes this week, ${Math.round(rawPct)} percent of the weekly target`
+      : `${weekMinutes} minutes this week`;
+  const ringStyle = {
+    strokeDasharray: WEEK_RING_CIRC,
+    strokeDashoffset: ringOffset,
+    '--ring-full': `${WEEK_RING_CIRC}`,
+    '--ring-offset': `${ringOffset}`,
+  } as CSSProperties;
+
+  /* ----- Streak + season pips + proof trend + Proof 5 gems ----- */
+  const seasonPips =
+    seasonDays.length > 0
+      ? seasonDays.map((day) => ({ day: day.day as number, status: day.status as string }))
+      : Array.from({ length: SEASON_LENGTH_DAYS }, (_, i) => ({
+          day: i + 1,
+          status: i + 1 === today.seasonDay ? 'today' : i + 1 < today.seasonDay ? 'done' : 'upcoming',
+        }));
+  const seasonTotal = seasonDays.length > 0 ? seasonDays.length : SEASON_LENGTH_DAYS;
+  const trend = proofTrendFor(today, selected, recentSessionsFor(today));
+  const proofGrid = today.proof?.grid ?? null;
+  const gemsBelongToSelected = !today.dayProofSkillName || today.dayProofSkillName === selected.name;
+  const showGems = Boolean(proofGrid) && gemsBelongToSelected;
+  const gemsAria = proofGrid
+    ? `Proof 5 today: ${PROOF_TILES.map((tile) => `${tile.label} ${proofGrid[tile.key]} of 2`).join(', ')}`
+    : '';
 
   const otherProofNote =
     today.proofAlreadySubmitted && today.dayProofSkillName && today.dayProofSkillName !== selected.name
@@ -375,12 +515,12 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
         <>
           <div className={styles.restPanel}>
             <p className={styles.restTitle}>Enjoy your rest day</p>
-            <p className={styles.restLine}>
-              No practice needed today. Your streak is safe. Bonus practice is optional and
-              doesn&apos;t count for the League or streak.
-            </p>
+            <p className={styles.restLine}>No practice needed today. Your streak is safe.</p>
           </div>
           {primaryAction('Log what you did', { onClick: () => openSheet('bonus') })}
+          <p className={styles.ctaNote}>
+            Bonus practice is optional and doesn&apos;t count for the League or streak.
+          </p>
           {talkButton()}
         </>
       );
@@ -556,21 +696,22 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
 
       <div className={styles.column}>
         <header className={styles.top}>
-          <Wordmark tone="ink" />
+          <div className={styles.topLeft}>
+            <Wordmark tone="ink" />
+            <p className={styles.dayLine}>
+              Hi {firstName}, Day {today.seasonDay} of 5, {formatProofDate(today.proofDate)}
+            </p>
+          </div>
           <div className={styles.avatarWrap} role="img" aria-label={avatarLabel}>
             <Medallion initial={initial} color={profile.avatarColor} size="lg" motif={motif} />
             {streak > 0 ? <FlameBadge streak={streak} /> : null}
           </div>
         </header>
 
-        <p className={styles.dayLine}>
-          Hi {firstName}, Day {today.seasonDay} of 5, {formatProofDate(today.proofDate)}
-        </p>
-
         {showBanner ? (
           <aside className={styles.banner} aria-label="Practice reminder">
             <span className={styles.bannerStar} aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="22" height="22" focusable="false">
+              <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">
                 <path
                   d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6Z"
                   fill="#FBF1DE"
@@ -580,10 +721,9 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                 />
               </svg>
             </span>
-            <div className={styles.bannerCopy}>
-              <p className={styles.bannerTitle}>Time to practise</p>
-              <p className={styles.bannerLine}>Today&apos;s {EVENT_LABEL[today.event]} is waiting.</p>
-            </div>
+            <p className={styles.bannerLine}>
+              <strong>Time to practise.</strong> Today&apos;s {EVENT_LABEL[today.event]} is waiting.
+            </p>
             <button
               type="button"
               className={styles.bannerClose}
@@ -678,56 +818,159 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
             data-testid="today-hero"
           >
             <div className={styles.heroTop}>
-              <span className={styles.heroGlyph} aria-hidden="true">
-                <SkillGlyph icon={icon} />
-              </span>
               <div className={styles.heroTitles}>
                 <p className={styles.heroKicker}>Today&apos;s skill</p>
-                <h2 id={heroHeadingId} className={styles.heroName}>
-                  {selected.name}
-                </h2>
+                <div className={styles.heroNameRow}>
+                  <span className={styles.heroGlyph} aria-hidden="true">
+                    <SkillGlyph icon={icon} />
+                  </span>
+                  <h2 id={heroHeadingId} className={styles.heroName}>
+                    {selected.name}
+                  </h2>
+                </div>
                 <p className={styles.heroFocus}>
                   {selected.focusMilestone || today.focusMilestone || 'Pick a focus from your ladder.'}
                 </p>
               </div>
+
+              <div className={styles.ringWrap}>
+                <svg className={styles.ringSvg} viewBox="0 0 72 72" aria-hidden="true" focusable="false">
+                  <circle className={styles.ringTrack} cx="36" cy="36" r={WEEK_RING_RADIUS} />
+                  <circle
+                    className={styles.ringFill}
+                    cx="36"
+                    cy="36"
+                    r={WEEK_RING_RADIUS}
+                    style={ringStyle}
+                  />
+                </svg>
+                <div className={styles.ringCenter} role="img" aria-label={ringAria}>
+                  <span className={styles.ringNum}>{weekMinutes}</span>
+                  <span className={styles.ringOf}>
+                    {weeklyTarget > 0 ? `of ${weeklyTarget} min` : 'min this week'}
+                  </span>
+                  {pctLabel ? <span className={styles.ringPct}>{pctLabel}</span> : null}
+                </div>
+              </div>
             </div>
 
-            <div className={styles.heroWeek}>
-              <p className={styles.heroMinutes}>
-                <strong>{selected.minutesThisWeek}</strong> of {selected.weeklyTargetMinutes} min this week
-              </p>
+            <div className={styles.heroStats}>
               <div className={styles.weekBars} role="group" aria-label="Minutes over the last seven days">
                 {week.map((minutes, index) => {
                   const weekday = weekdayForWeekIndex(today.proofDate, index);
-                  const height = minutes > 0 ? Math.max(8, Math.round((minutes / maxWeek) * 100)) : 0;
+                  const height = minutes > 0 ? Math.max(10, Math.round((minutes / maxWeek) * 100)) : 0;
+                  const isToday = index === 6;
                   return (
-                    <span key={index} className={styles.weekCol}>
+                    <span key={index} className={`${styles.weekCol} ${isToday ? styles.weekColToday : ''}`}>
                       <span className={styles.weekTrack}>
                         <span
-                          className={`${styles.weekFill} ${index === 6 ? styles.weekFillToday : ''}`}
-                          style={{ height: `${height}%` }}
+                          className={`${styles.weekFill} ${isToday ? styles.weekFillToday : ''}`}
+                          style={{ height: `${height}%`, animationDelay: `${60 + index * 45}ms` }}
                           role="img"
-                          aria-label={`${DAY_SHORT[weekday]}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
+                          aria-label={`${index === 6 ? 'Today, ' : ''}${DAY_SHORT[weekday]}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
                         />
                       </span>
-                      <span className={styles.weekDay} aria-hidden="true">
+                      <span
+                        className={`${styles.weekDay} ${isToday ? styles.weekDayToday : ''}`}
+                        aria-hidden="true"
+                      >
                         {DAY_INITIAL[weekday]}
                       </span>
                     </span>
                   );
                 })}
               </div>
-              <div className={styles.heroFoot}>
-                <span>
-                  {selected.daysThisWeek} {selected.daysThisWeek === 1 ? 'day' : 'days'} logged this week
-                </span>
-                <span>{selected.totalMinutes} min total</span>
-                {selected.lastProofScore != null ? (
-                  <span>Last proof {selected.lastProofScore.toFixed(1)}/10</span>
+
+              <div className={styles.statCol}>
+                <div className={styles.statRow}>
+                  <span
+                    className={styles.seasonPips}
+                    role="img"
+                    aria-label={`Season: ${seasonPips
+                      .map((pip) => (PIP_LABEL[pip.status] ?? PIP_LABEL.upcoming)(pip.day))
+                      .join(', ')}`}
+                  >
+                    {seasonPips.map((pip) => (
+                      <span
+                        key={pip.day}
+                        className={`${styles.pip} ${pipClass(pip.status)}`}
+                        style={pip.status === 'today' ? { background: visual.accent } : undefined}
+                      />
+                    ))}
+                  </span>
+                  <span className={styles.statText}>
+                    Day {today.seasonDay} of {seasonTotal}
+                  </span>
+                </div>
+
+                <div className={styles.statRow}>
+                  <span className={styles.statFlame} aria-hidden="true">
+                    <svg viewBox="0 0 32 36" width="12" height="14" focusable="false">
+                      <path
+                        d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
+                        fill="#E4472B"
+                        stroke="#1B1A2F"
+                        strokeWidth="2.4"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
+                        fill="#FFC64B"
+                      />
+                    </svg>
+                  </span>
+                  <span className={styles.statText}>
+                    <strong className={styles.statNum}>{streak}</strong> {streak === 1 ? 'day' : 'days'} streak
+                  </span>
+                </div>
+
+                <div className={styles.statRow}>
+                  {trend.score != null && trend.kind === 'trend' ? (
+                    <span
+                      className={`${styles.trend} ${trend.direction === 'down' ? styles.trendDown : ''}`}
+                    >
+                      <strong className={styles.statNum}>{trend.score.toFixed(1)}</strong>
+                      <span className={styles.statOf}>/10</span> {trend.text}
+                    </span>
+                  ) : trend.score != null ? (
+                    <span className={styles.trend}>
+                      {trend.text} <strong className={styles.statNum}>{trend.score.toFixed(1)}</strong>
+                      <span className={styles.statOf}>/10</span>
+                    </span>
+                  ) : (
+                    <span className={styles.trend}>{trend.text}</span>
+                  )}
+                </div>
+
+                {showGems && proofGrid ? (
+                  <div className={styles.statRow}>
+                    <span className={styles.gems} role="img" aria-label={gemsAria}>
+                      {PROOF_TILES.map((tile) => {
+                        const value = proofGrid[tile.key];
+                        return (
+                          <svg
+                            key={tile.key}
+                            className={`${styles.gem} ${value >= 2 ? styles.gemFull : value === 1 ? styles.gemHalf : ''}`}
+                            viewBox="0 0 12 12"
+                            width="10"
+                            height="10"
+                            aria-hidden="true"
+                            focusable="false"
+                          >
+                            <path
+                              d="M6 1 L11 6 L6 11 L1 6 Z"
+                              fill={value >= 2 ? 'currentColor' : value === 1 ? visual.accent : 'none'}
+                              stroke="currentColor"
+                              strokeWidth="1.5"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        );
+                      })}
+                    </span>
+                    <span className={styles.gemsLabel}>Proof 5 today</span>
+                  </div>
                 ) : null}
-                <span>
-                  {streak} {streak === 1 ? 'day' : 'days'} streak
-                </span>
               </div>
             </div>
 
@@ -737,16 +980,12 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
           {/* ----- Today's nudge ----- */}
           <section className={styles.nudge} aria-labelledby={nudgeHeadingId}>
             <div className={styles.nudgeHead}>
-              <h2 id={nudgeHeadingId} className={styles.sectionTitle}>
+              <h2 id={nudgeHeadingId} className={styles.nudgeTitle}>
                 Today
               </h2>
               <span className={styles.eventPlate}>{EVENT_LABEL[today.event]}</span>
             </div>
             <p className={styles.nudgePrompt}>{EVENT_CHAT_PROMPT[today.event]}</p>
-            <p className={styles.nudgeFocus}>
-              <span className={styles.nudgeFocusLabel}>This week&apos;s focus for {selected.name}</span>
-              {selected.focusMilestone || today.focusMilestone}
-            </p>
           </section>
 
           {/* ----- CTA ----- */}
@@ -766,7 +1005,65 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
               </Link>
             </div>
             {recent.length > 0 ? (
-              <ul className={styles.sessionList}>
+              <>
+                <div
+                  className={styles.photoStrip}
+                  role="list"
+                  aria-label="Recent practice photos"
+                  data-testid="today-photo-strip"
+                >
+                  {recent.map((session, index) => {
+                    const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
+                    const statusLabel = recentStatusText(session);
+                    const canLink = Boolean(session.proofId) && session.status !== 'practice';
+                    const photoInner = (
+                      <>
+                        <span className={styles.photoFrame} style={{ background: visual.soft }}>
+                          {session.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              className={styles.photoImg}
+                              src={session.photoUrl}
+                              alt=""
+                              loading="lazy"
+                            />
+                          ) : (
+                            <SkillGlyph icon={icon} className={styles.photoGlyph} />
+                          )}
+                          <span className={styles.photoScore}>
+                            {session.proofScore != null && session.status === 'scored'
+                              ? `${session.proofScore.toFixed(1)}/10`
+                              : statusLabel}
+                          </span>
+                        </span>
+                        <span className={styles.photoTitle}>{title}</span>
+                        <span className={styles.photoMeta}>
+                          {formatProofDate(session.proofDate)}, {session.minutes} min
+                        </span>
+                      </>
+                    );
+                    return (
+                      <div
+                        className={styles.photoCell}
+                        role="listitem"
+                        key={`photo-${session.proofDate}-${session.proofId ?? 'practice'}-${index}`}
+                      >
+                        {canLink && session.proofId ? (
+                          <Link
+                            href={PAGES.receipt(session.proofId)}
+                            className={styles.photoCard}
+                            aria-label={`${title}. ${formatProofDate(session.proofDate)}, ${session.minutes} min, ${statusLabel}. Open card`}
+                          >
+                            {photoInner}
+                          </Link>
+                        ) : (
+                          <div className={styles.photoCard}>{photoInner}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <ul className={styles.sessionList}>
                 {recent.map((session, index) => {
                   const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
                   const when = formatProofDate(session.proofDate);
@@ -821,7 +1118,8 @@ export function TodayScreen({ profile, today, skills, preview = false }: TodaySc
                     </li>
                   );
                 })}
-              </ul>
+                </ul>
+              </>
             ) : (
               <p className={styles.emptyNote}>Your first log will show up here.</p>
             )}

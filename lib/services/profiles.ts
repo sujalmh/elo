@@ -41,6 +41,8 @@ import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { generateLadder, isPlaceholderLadder } from '@/lib/ai/ladder';
+import { catalogueIdForNewSkill, ensureSkillCatalogueForSkill } from '@/lib/services/skillCatalogue';
+import { getSkillElosForCatalogueIds, UNRATED_SKILL_ELO } from '@/lib/services/skillRatings';
 
 export const MAX_SKILLS_PER_USER = 5;
 
@@ -250,6 +252,7 @@ export interface SkillRow {
   ladder_json: unknown;
   focus_milestone: string | null;
   active: boolean;
+  catalogue_id?: string | null;
   created_at?: string;
 }
 
@@ -265,7 +268,7 @@ export interface HabitPlanRow {
 }
 
 const PROFILE_COLUMNS = 'id, display_name, ollie_lang, avatar_color, active_skill_id, onboarded_at, created_at';
-const SKILL_COLUMNS = 'id, name, declared_level, ladder_json, focus_milestone, active, created_at';
+const SKILL_COLUMNS = 'id, name, declared_level, ladder_json, focus_milestone, active, catalogue_id, created_at';
 const PLAN_COLUMNS = 'id, skill_id, days_of_week, minutes_target, preferred_time, if_then_text, cue_after, cue_place';
 
 const AVATAR_COLORS: readonly AvatarColor[] = ['marigold', 'leaf', 'indigo', 'vermilion', 'sky', 'rose'];
@@ -335,6 +338,8 @@ export async function getProfile(userId: string, admin: SupabaseClient = createA
 export interface SkillWithPlan {
   skill: Skill;
   plan: HabitPlan;
+  /** Global catalogue link (internal; not part of the public Skill shape). */
+  catalogueId?: string | null;
 }
 
 /** Every active shelf skill + plan for a user (oldest first). */
@@ -364,7 +369,7 @@ export async function getSkillsWithPlans(
   return skillRows.flatMap((row) => {
     const plan = planBySkill.get(row.id);
     if (!plan) return [];
-    return [{ skill: mapSkill(row), plan }];
+    return [{ skill: mapSkill(row), plan, catalogueId: row.catalogue_id ?? null }];
   });
 }
 
@@ -517,6 +522,20 @@ export async function buildSkillSummaries(
   const checkins = (checkinsResult.data ?? []) as SummaryCheckinRow[];
   const proofs = (proofsResult.data ?? []) as SummaryProofRow[];
 
+  // Global catalogue ids: legacy shelf rows get linked once; ratings read in one batch.
+  const catalogueIds = await Promise.all(
+    shelf.map(async (entry) => {
+      if (entry.catalogueId) return entry.catalogueId;
+      const catalogue = await ensureSkillCatalogueForSkill(
+        admin,
+        { id: entry.skill.id, name: entry.skill.name, catalogue_id: null },
+        userId,
+      );
+      return catalogue.id;
+    }),
+  );
+  const eloByCatalogue = await getSkillElosForCatalogueIds(admin, userId, catalogueIds);
+
   const checkinById = new Map(checkins.map((row) => [row.id, row]));
   const proofsBySkill = new Map<string, SummaryProofRow[]>();
   for (const proof of proofs) {
@@ -527,9 +546,10 @@ export async function buildSkillSummaries(
     proofsBySkill.set(checkin.skill_id, list);
   }
 
-  return shelf.map((entry) => {
+  return shelf.map((entry, entryIndex) => {
     const skill = entry.skill;
     const plan = entry.plan;
+    const catalogueId = catalogueIds[entryIndex] ?? null;
     const visual = skillVisualFor(skill.name);
     const skillCheckins = checkins.filter((row) => row.skill_id === skill.id);
     const weekMinutes = weekDates.map((date) =>
@@ -571,6 +591,7 @@ export async function buildSkillSummaries(
       lastProofScore: latestScore !== null && Number.isFinite(latestScore) ? latestScore : null,
       todayCheckinId: todayCheckin?.id ?? null,
       todayHasProof,
+      elo: (catalogueId ? eloByCatalogue.get(catalogueId) : null) ?? { ...UNRATED_SKILL_ELO },
     };
   });
 }
@@ -719,6 +740,7 @@ interface PreparedSkill {
   ladder: Ladder;
   focus: string;
   plan: OnboardingPlanInput;
+  catalogueId: string;
 }
 
 function focusForSkill(ladder: Ladder, declaredLevel: DeclaredLevel, requested?: string): string {
@@ -766,12 +788,14 @@ export async function completeOnboarding(
           userId,
           route: 'POST /api/onboarding/complete',
         }));
+      const catalogueId = await catalogueIdForNewSkill(admin, name, userId);
       return {
         name,
         declaredLevel: item.declaredLevel,
         ladder,
         focus: focusForSkill(ladder, item.declaredLevel, item.focusMilestone),
         plan,
+        catalogueId,
       };
     }),
   );
@@ -788,6 +812,7 @@ export async function completeOnboarding(
         declared_level: item.declaredLevel,
         ladder_json: item.ladder,
         focus_milestone: item.focus,
+        catalogue_id: item.catalogueId,
       };
       let skillId: string;
       if (existing) {
@@ -904,6 +929,7 @@ export async function addSkill(
     route: 'POST /api/skills',
   });
   const focus = focusForSkill(ladder, level, data.focusMilestone);
+  const catalogueId = await catalogueIdForNewSkill(admin, name, userId);
 
   const { data: inserted, error: insertError } = await admin
     .from('skills')
@@ -914,6 +940,7 @@ export async function addSkill(
       ladder_json: ladder,
       focus_milestone: focus,
       active: true,
+      catalogue_id: catalogueId,
     })
     .select(SKILL_COLUMNS)
     .single();

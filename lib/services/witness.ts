@@ -21,6 +21,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
 import { getSkillAndPlanById } from '@/lib/services/profiles';
 import { buildFeedback } from '@/lib/services/feedback';
+import { applyProofRatingSafely } from '@/lib/services/skillRatings';
 import { deriveNotebookStatus, resolveNotebookTitle, type NotebookEntryInput, type NotebookTransitionProof } from '@/lib/scoring/progression';
 import { seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { vouchResult, type CheckTiers, type TiersByCheck } from '@/lib/scoring/gates';
@@ -333,6 +334,8 @@ export async function vouchProof(
   // backup or an earlier Baseline referenced by a later Before & After proof): recompute the
   // member's Notebook statuses from all scored proofs with the pure progression rule.
   await recomputeNotebookStatuses(admin, proof.user_id);
+  // Vouched proofs become rated (unless Bonus): apply the same idempotent Elo ledger.
+  await applyProofRatingSafely(admin, proof.id, 'witness');
 
   return {
     ok: true,

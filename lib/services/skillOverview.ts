@@ -19,6 +19,7 @@ import {
 import { AppError } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getSkillEloForSkill } from '@/lib/services/skillRatings';
 import { getActiveSkillAndPlan } from '@/lib/services/profiles';
 import { buildTwoMinPlan } from '@/lib/services/plan';
 import { signPracticePhotos } from '@/lib/services/photos';
@@ -437,6 +438,8 @@ export async function getSkillOverview(
       : null,
   );
 
+  const elo = await getSkillEloForSkill(admin, userId, { id: mappedSkill.id, name: mappedSkill.name });
+
   return {
     skill: mappedSkill,
     plan: mappedPlan,
@@ -445,5 +448,6 @@ export async function getSkillOverview(
     practiceLog,
     notebook,
     twoMinPlan,
+    elo,
   };
 }

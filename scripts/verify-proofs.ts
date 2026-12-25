@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createAdminClient } from '../lib/supabase/admin';
 import { fixtureLadder, fixturePlan } from '../lib/fixtures';
+import { PAGES } from '../lib/contracts';
 import { eventForProofDate, issueNoFor } from '../lib/scoring/calendar';
 
 const BASE = (process.env.VERIFY_BASE_URL ?? 'http://localhost:3111').replace(/\/$/, '');
@@ -242,7 +243,7 @@ async function main(): Promise<void> {
   check(submitA1.status === 200, 'typed proof submit 200', submitA1.body);
   check(submitA1.body.outcome === 'awaiting_answer', 'typed proof awaits answer', submitA1.body);
   check(submitA1.body.question?.text && submitA1.body.question.text.length > 0, 'follow-up question text', submitA1.body.question);
-  check(submitA1.body.next?.answerPath === `/api/proofs/${submitA1.body.proof.id}/answer`, 'answerPath', submitA1.body.next);
+  check(submitA1.body.next?.answerPath === PAGES.ollie(submitA1.body.proof.id), 'answerPath', submitA1.body.next);
   const proofIdA = submitA1.body.proof.id as string;
   proofIds.push(proofIdA);
   log('awaiting_answer', {

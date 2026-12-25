@@ -43,6 +43,8 @@ import { composeIfThen } from '../lib/domain/skills';
 import { defaultFocusFor } from '../lib/services/profiles';
 import { buildFeedbackLines } from '../lib/services/feedback';
 import { PRACTICE_PHOTO_BUCKET, practicePhotoPath, storePracticePhoto } from '../lib/services/photos';
+import { resolveOrCreateCatalogue } from '../lib/services/skillCatalogue';
+import { applyProofRating } from '../lib/services/skillRatings';
 import { proofScore, scoreForMode, showUpTile } from '../lib/scoring/proofScore';
 import { deriveGrowthTiles } from '../lib/scoring/growth';
 import { vouchResult } from '../lib/scoring/gates';
@@ -1092,6 +1094,7 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
     const focusMilestone = defaultFocusFor(ladder, m.declaredLevel);
     const skillId = randomUUID();
     const planId = randomUUID();
+    const catalogue = await resolveOrCreateCatalogue(admin, m.skill, userIds[m.key]);
     await must(
       'skill insert',
       admin.from('skills').insert({
@@ -1102,6 +1105,7 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
         ladder_json: ladder,
         focus_milestone: focusMilestone,
         active: true,
+        catalogue_id: catalogue.id,
         created_at: nowIso,
       }),
     );
@@ -1336,6 +1340,19 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
 
   console.log('7) Inserting 20 proofs (19 scored + 1 needs_witness)…');
   await must('proofs insert', admin.from('proofs').insert(proofRows));
+
+  // Real Elo ledger: replay the 19 scored non-Bonus proofs chronologically (same idempotent
+  // service/RPC the live scoring + Vouch paths use). The needs_witness proof is rated on Vouch.
+  const eloProofs = [...proofRows]
+    .filter((row) => row.status === 'scored' && row.is_bonus !== true)
+    .sort((a, b) => String(a.proof_date).localeCompare(String(b.proof_date)));
+  let ratingsApplied = 0;
+  for (const row of eloProofs) {
+    const result = await applyProofRating(admin, String(row.id));
+    if (result.applied) ratingsApplied += 1;
+  }
+  assert.equal(ratingsApplied, 19, 'all 19 scored demo proofs rated through the Elo ledger');
+  console.log('   Elo ledger: 19 scored proofs rated (4 skill ratings)');
 
   console.log('8) Inserting 19 Notebook entries…');
   await must('notebook insert', admin.from('notebook_entries').insert(notebookRows));

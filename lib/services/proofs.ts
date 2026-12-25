@@ -47,6 +47,7 @@ import { AppError } from '@/lib/domain/errors';
 import { assertCanViewProof, getActiveMembership } from '@/lib/authz';
 import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
 import { signTtsAudio } from '@/lib/sarvam/client';
+import { applyProofRatingSafely } from '@/lib/services/skillRatings';
 import { mapProofSummary } from '@/lib/services/bootstrap';
 import { getReceipt } from '@/lib/services/receipt';
 import { buildFeedbackLines } from '@/lib/services/feedback';
@@ -975,6 +976,8 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
     shareQuotes: args.shareQuotes,
   });
   await syncNotebook(admin, userId, proof, title);
+  // Elo rating ledger: idempotent per proof; failure never breaks the scored receipt write.
+  await applyProofRatingSafely(admin, proofId, 'proofs');
 }
 
 /* ------------------------------------------------------------------ */

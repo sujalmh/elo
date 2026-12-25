@@ -141,11 +141,15 @@ function eloParts(skill: SkillSummary): { rating: string; rank: string; delta: s
   const rank = typeof elo.rank === 'number' && Number.isFinite(elo.rank) ? `#${elo.rank}` : 'Unranked';
   let delta: string | null = null;
   let up = false;
+  const tidy = (value: number): string => {
+    const rounded = Math.round(value * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  };
   if (typeof elo.delta === 'number' && Number.isFinite(elo.delta) && elo.delta !== 0) {
     up = elo.delta > 0;
-    delta = up ? `+${Math.abs(elo.delta)}` : `\u2212${Math.abs(elo.delta)}`;
+    delta = up ? `+${tidy(Math.abs(elo.delta))}` : `\u2212${tidy(Math.abs(elo.delta))}`;
   }
-  return { rating: `Elo ${Math.round(elo.rating)}`, rank, delta, up };
+  return { rating: `Elo ${tidy(elo.rating)}`, rank, delta, up };
 }
 
 const PIP_LABEL: Record<string, (day: number) => string> = {

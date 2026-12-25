@@ -66,9 +66,10 @@ export function isOllieLang(value: unknown): value is OllieLang {
   return typeof value === 'string' && (OLLIE_LANG_CODES as readonly string[]).includes(value);
 }
 
-/** 0 = Monday … 6 = Sunday (matches `habit_plans.days_of_week` index). */
+/** 0 = Sunday … 6 = Saturday (JS `Date#getDay()` order; matches `habit_plans.days_of_week`). */
 export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-export const DEFAULT_DAYS_OF_WEEK: readonly boolean[] = [true, true, true, true, true, false, false];
+/** Default practice plan: Monday–Friday. */
+export const DEFAULT_DAYS_OF_WEEK: readonly boolean[] = [false, true, true, true, true, true, false];
 
 // Calendar: one global Issue clock in IST, Issue #1 = 25 Dec 2026, five-day Seasons.
 export const TIMEZONE = 'Asia/Kolkata';

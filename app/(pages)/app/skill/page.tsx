@@ -7,8 +7,10 @@ import { SkillShelfScreen } from '@/components/skill/SkillShelfScreen';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { alignOverviewToSummary } from '@/components/skill/overviewFallback';
 import {
+  fixtureCrewReading,
   fixtureGlobalLeaderboard,
   fixtureProfile,
+  fixtureReadingOverview,
   fixtureSkillOverview,
   fixtureSkillSummaries,
   fixtureToday,
@@ -25,7 +27,7 @@ export const metadata: Metadata = {
 /**
  * My shelf — the painted skill deck and tracker for the selected skill.
  * Signed out → landing. No Crew or unfinished onboarding → /onboarding.
- * Dev-only fixture preview: `/app/skill?preview=1&skill=fx-skill-riya|fx-skill-python|fx-skill-tamil`.
+ * Dev-only fixture preview: `/app/skill?preview=1&skill=fx-skill-riya|fx-skill-python|fx-skill-tamil|fx-skill-reading`.
  */
 export default async function SkillPage({
   searchParams,
@@ -56,6 +58,8 @@ export default async function SkillPage({
         preview
         initialOverview={initialOverview}
         previewLeaderboard={fixtureGlobalLeaderboard}
+        previewReading={chosen.id === 'fx-skill-reading' ? fixtureReadingOverview : null}
+        previewCrewReading={chosen.id === 'fx-skill-reading' ? fixtureCrewReading : null}
       />
     );
   }

@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
+import { isReadingSkillName } from '@/components/reading/readingTypes';
 import styles from './LogPracticeSheet.module.css';
 
 /** Which version of the log the opener asked for. */
@@ -117,6 +118,7 @@ export function LogPracticeSheet({
   const restoreRef = useRef<HTMLElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const readingEntryIdRef = useRef<string | null>(null);
   const titleId = useId();
   const noteId = useId();
   const photoId = useId();
@@ -191,6 +193,7 @@ export function LogPracticeSheet({
     setError(null);
     setDone(null);
     setSubmitting(false);
+    readingEntryIdRef.current = null;
     if (photoInputRef.current) photoInputRef.current.value = '';
   }
 
@@ -215,6 +218,7 @@ export function LogPracticeSheet({
     if (!open && dialog.open) {
       dialog.close();
       revokePreview();
+      readingEntryIdRef.current = null;
       const target = restoreRef.current;
       restoreRef.current = null;
       target?.focus({ preventScroll: true });
@@ -238,6 +242,51 @@ export function LogPracticeSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  /* On a Reading skill, quietly look up the current book to attach readingEntryId. */
+  useEffect(() => {
+    if (!open || preview) {
+      readingEntryIdRef.current = null;
+      return undefined;
+    }
+    const skill =
+      skillList.find((item) => item.id === (chosenId ?? selectedSkillId)) ??
+      skillList.find((item) => item.id === today.skillId) ??
+      skillList.find((item) => item.isSelected) ??
+      skillList[0];
+    if (!skill || !isReadingSkillName(skill.name)) {
+      readingEntryIdRef.current = null;
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API.readingOverview}?skillId=${encodeURIComponent(skill.id)}`, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json().catch(() => null)) as
+          | { current?: { id?: string | null } | null }
+          | null;
+        if (cancelled) return;
+        const entryId = data?.current?.id;
+        readingEntryIdRef.current =
+          typeof entryId === 'string' && entryId.length > 0 ? entryId : null;
+      } catch {
+        readingEntryIdRef.current = null;
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      readingEntryIdRef.current = null;
+    };
+  }, [open, preview, chosenId, selectedSkillId, skillList, today.skillId]);
 
   const requestClose = () => {
     if (submitting) return;
@@ -367,6 +416,7 @@ export function LogPracticeSheet({
           minutes,
           note: trimmedNote || undefined,
           skillId: activeSkill.id || undefined,
+          readingEntryId: readingEntryIdRef.current ?? undefined,
           rescue: mode === 'rescue' ? true : undefined,
           bonus: mode === 'bonus' ? true : undefined,
         }),

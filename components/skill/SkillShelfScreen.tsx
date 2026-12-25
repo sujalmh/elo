@@ -7,6 +7,7 @@ import {
   API,
   EVENT_LABEL,
   PAGES,
+  type CrewReadingResponse,
   type GlobalLeaderboardResponse,
   type HabitPlan,
   type NotebookStatus,
@@ -27,6 +28,8 @@ import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { adaptIfThenText } from '@/components/skills/planIfThen';
+import { ReadingSection } from '@/components/reading/ReadingSection';
+import { isReadingSkillName, type ReadingOverviewWithPrivacy } from '@/components/reading/readingTypes';
 import { ensureSkills } from './synthesizeSkill';
 import {
   alignOverviewToSummary,
@@ -161,6 +164,10 @@ export interface SkillShelfScreenProps {
   initialOverview?: SkillOverviewResponse | null;
   /** Dev preview only: sample global ladder data (real UI hides the ladder until the API is live). */
   previewLeaderboard?: GlobalLeaderboardResponse | null;
+  /** Dev preview only: Reading fixture for the Reading skill. */
+  previewReading?: ReadingOverviewWithPrivacy | null;
+  /** Dev preview only: Crew reads fixture for the Reading skill. */
+  previewCrewReading?: CrewReadingResponse | null;
 }
 
 /**
@@ -176,6 +183,8 @@ export function SkillShelfScreen({
   preview = false,
   initialOverview = null,
   previewLeaderboard = null,
+  previewReading = null,
+  previewCrewReading = null,
 }: SkillShelfScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
@@ -836,6 +845,17 @@ export function SkillShelfScreen({
                 Hear Ollie&apos;s take
               </Button>
             </section>
+
+            {/* Books live inside the Reading skill; hidden until the reading API responds. */}
+            {isReadingSkillName(detail.skill.name || selectedSummary.name) ? (
+              <ReadingSection
+                skillId={selectedId}
+                skillName={detail.skill.name || selectedSummary.name}
+                preview={preview}
+                previewReading={preview ? previewReading : null}
+                previewCrewReading={preview ? previewCrewReading : null}
+              />
+            ) : null}
 
             {/* This week */}
             <section className={styles.block} aria-labelledby="skill-week-title" data-testid="skill-week">

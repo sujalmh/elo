@@ -203,6 +203,8 @@ export const API = {
     login: '/api/auth/login',
     logout: '/api/auth/logout',
     google: '/api/auth/google',
+    /** POST /api/auth/mobile/refresh — refresh a mobile bearer session. */
+    mobileRefresh: '/api/auth/mobile/refresh',
   },
   bootstrap: '/api/app/bootstrap',
   profile: '/api/profile',
@@ -255,6 +257,20 @@ export const API = {
   accountDelete: '/api/account/delete',
   events: '/api/events',
   cronRetention: '/api/cron/retention',
+  /** Activities + call reminders (mobile-first expansion, additive). */
+  activities: '/api/activities',
+  activity: (id: string) => `/api/activities/${encodeURIComponent(id)}`,
+  contact: '/api/contact',
+  cronActivityCalls: '/api/cron/activity-calls',
+  sarvamOutboundWebhook: '/api/webhooks/sarvam/outbound',
+  /** Reading inside the Reading skill (mobile-first expansion, additive). */
+  booksSearch: '/api/books/search',
+  readingOverview: '/api/reading/overview',
+  readingEntries: '/api/reading/entries',
+  readingEntry: (id: string) => `/api/reading/entries/${encodeURIComponent(id)}`,
+  readingSessions: (id: string) => `/api/reading/entries/${encodeURIComponent(id)}/sessions`,
+  readingPrivacy: '/api/reading/privacy',
+  crewReading: '/api/crew/reading',
 } as const;
 
 export const PAGES = {
@@ -389,16 +405,39 @@ export interface SignupRequest {
   displayName: string;
   consent: true;
   age18: true;
+  /** When 'mobile', the signed_in response also carries a bearer session. */
+  client?: 'mobile';
 }
 
 export interface LoginRequest {
   email: string;
   password: string;
+  /** When 'mobile', the signed_in response also carries a bearer session. */
+  client?: 'mobile';
 }
 
 /** POST /api/auth/google — bridges a verified Firebase Google ID token into a Supabase cookie session. */
 export interface GoogleAuthRequest {
   idToken: string;
+  /** When 'mobile', the signed_in response also carries a bearer session. */
+  client?: 'mobile';
+}
+
+/** Bearer session returned only when a mobile client asks for one. */
+export interface MobileAuthSession {
+  accessToken: string;
+  refreshToken: string;
+  /** Unix seconds when the access token expires. */
+  expiresAt: number;
+  tokenType: 'bearer';
+}
+
+export interface MobileRefreshRequest {
+  refreshToken: string;
+}
+
+export interface MobileRefreshResponse {
+  session: MobileAuthSession;
 }
 
 /** Same signed-in envelope as /api/auth/login. */
@@ -411,6 +450,8 @@ export type AuthResponse =
       crew: CrewSummary | null;
       needsOnboarding: boolean;
       nextPath: string;
+      /** Present for `client: 'mobile'` auth requests (bearer access/refresh tokens). */
+      session?: MobileAuthSession;
     }
   | {
       status: 'confirm_email';
@@ -934,6 +975,8 @@ export interface CheckinRequest {
   bonus?: boolean;
   /** True when started via "Short on time? Try the 2-minute version". */
   rescue?: boolean;
+  /** Optional Reading entry this practice log belongs to (book context on the proof). */
+  readingEntryId?: string;
 }
 
 export interface CheckinResponse {
@@ -1454,6 +1497,253 @@ export interface SkillOverviewResponse {
   twoMinPlan: TwoMinPlan;
   /** Elo-style rating + global rank for this skill; absent/null until the rating API is live. */
   elo?: SkillElo | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Activities, call reminders + contact consent (phone-first expansion) */
+/* ------------------------------------------------------------------ */
+
+export type ActivityKind = 'skill' | 'group';
+export type ActivityStatus = 'in' | 'out' | 'later';
+export type ActivityRespondedVia = 'app' | 'call';
+export type ActivityCallState =
+  | 'none'
+  | 'scheduled'
+  | 'dialing'
+  | 'connected'
+  | 'no_answer'
+  | 'busy'
+  | 'failed'
+  | 'snoozed';
+
+export interface ActivityCallSummary {
+  enabled: boolean;
+  state: ActivityCallState;
+  scheduledAt: string | null;
+  isCallback: boolean;
+  snoozeMinutes: number | null;
+  callbacksUsed: number;
+  reason: 'no_contact_consent' | 'outside_window' | 'max_callbacks' | null;
+}
+
+export interface ActivityParticipantSummary {
+  displayName: string;
+  avatarColor: AvatarColor;
+  isMe: boolean;
+  response: ActivityStatus | null;
+  respondedAt: string | null;
+  respondedVia: ActivityRespondedVia | null;
+}
+
+export interface ActivitySummary {
+  id: string;
+  kind: ActivityKind;
+  title: string;
+  note: string | null;
+  skillId: string | null;
+  skillName: string | null;
+  startsAt: string;
+  durationMinutes: number | null;
+  callReminder: boolean;
+  callLeadMinutes: number;
+  myStatus: ActivityStatus | null;
+  myRespondedVia: ActivityRespondedVia | null;
+  call: ActivityCallSummary;
+  /** [] for an individual skill activity; every active Crew member for a group activity. */
+  participants: ActivityParticipantSummary[];
+  createdByMe: boolean;
+}
+
+export interface ActivityListResponse {
+  activities: ActivitySummary[];
+}
+
+export interface CreateActivityRequest {
+  kind: ActivityKind;
+  title?: string;
+  note?: string;
+  skillId?: string;
+  startsAt: string;
+  durationMinutes?: number;
+  callReminder?: boolean;
+  callLeadMinutes?: number;
+}
+
+export interface UpdateActivityRequest {
+  title?: string;
+  note?: string;
+  startsAt?: string;
+  durationMinutes?: number;
+  callReminder?: boolean;
+  callLeadMinutes?: number;
+  cancel?: boolean;
+}
+
+export interface ActivityRespondRequest {
+  response: ActivityStatus;
+  snoozeMinutes?: 10 | 15 | 30;
+}
+
+export interface ActivityMutationResponse {
+  activity: ActivitySummary;
+}
+
+/** Alias kept for callers that name the respond response explicitly. */
+export type ActivityRespondResponse = ActivityMutationResponse;
+
+export interface ContactSettings {
+  phoneE164: string | null;
+  callConsent: boolean;
+  callConsentAt: string | null;
+  callConsentVersion: string | null;
+  callRemindersEnabled: boolean;
+  callable: boolean;
+}
+
+export interface ContactSettingsResponse {
+  contact: ContactSettings;
+}
+
+export interface UpdateContactRequest {
+  phoneE164?: string | null;
+  callConsent?: boolean;
+  callRemindersEnabled?: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reading inside the Reading skill (phone-first expansion)             */
+/* ------------------------------------------------------------------ */
+
+export type ReadingStatus = 'want' | 'reading' | 'finished';
+
+export interface BookSearchResult {
+  bookId: string;
+  provider: 'openlibrary' | 'manual';
+  title: string;
+  authors: string[];
+  coverUrl: string | null;
+  pageCount: number | null;
+  isbn13: string | null;
+  firstPublishYear: number | null;
+}
+
+export interface ReadingEntry {
+  id: string;
+  skillId: string;
+  bookId: string | null;
+  title: string;
+  authors: string[];
+  coverUrl: string | null;
+  totalPages: number | null;
+  currentPage: number;
+  progressPct: number | null;
+  status: ReadingStatus;
+  rating: number | null;
+  reviewNote: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  updatedAt: string;
+}
+
+export interface ReadingSession {
+  id: string;
+  entryId: string;
+  bookTitle: string;
+  pages: number;
+  minutes: number;
+  note: string | null;
+  proofDate: string;
+  checkinId: string | null;
+  createdAt: string;
+}
+
+export interface ReadingRecommendation {
+  bookId: string;
+  title: string;
+  authors: string[];
+  coverUrl: string | null;
+  pageCount: number | null;
+  reason: string;
+}
+
+export interface ReadingOverviewResponse {
+  skillId: string;
+  current: ReadingEntry | null;
+  shelf: ReadingEntry[];
+  finishedCount: number;
+  pagesThisWeek: number;
+  minutesThisWeek: number;
+  pagesPerDay7d: number;
+  activeDaysThisWeek: number;
+  recentSessions: ReadingSession[];
+  shareReading: boolean;
+  recommendations: ReadingRecommendation[];
+}
+
+export interface CrewReadingMember {
+  displayName: string;
+  avatarColor: AvatarColor;
+  isMe: boolean;
+  current: {
+    title: string;
+    authors: string[];
+    coverUrl: string | null;
+    progressPct: number | null;
+  } | null;
+  pagesPerDay7d: number;
+  finishedCount: number;
+  finishedBooks: Array<{
+    title: string;
+    authors: string[];
+    rating: number | null;
+    note: string | null;
+  }>;
+}
+
+export interface CrewReadingResponse {
+  members: CrewReadingMember[];
+}
+
+export interface CreateReadingEntryRequest {
+  skillId: string;
+  bookId?: string;
+  manual?: {
+    title: string;
+    authors?: string[];
+    totalPages?: number;
+  };
+  status?: ReadingStatus;
+}
+
+export interface UpdateReadingEntryRequest {
+  status?: ReadingStatus;
+  currentPage?: number;
+  totalPages?: number;
+  rating?: number | null;
+  reviewNote?: string | null;
+}
+
+export interface LogReadingSessionRequest {
+  pages: number;
+  minutes?: number;
+  note?: string;
+}
+
+export interface ReadingEntryResponse {
+  entry: ReadingEntry;
+}
+
+export interface ReadingSessionResponse {
+  session: ReadingSession;
+  entry: ReadingEntry;
+}
+
+export interface ReadingPrivacyRequest {
+  shareReading: boolean;
+}
+
+export interface ReadingPrivacyResponse {
+  shareReading: boolean;
 }
 
 /* ------------------------------------------------------------------ */

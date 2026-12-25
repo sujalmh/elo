@@ -203,8 +203,6 @@ export const API = {
     login: '/api/auth/login',
     logout: '/api/auth/logout',
     google: '/api/auth/google',
-    /** POST /api/auth/mobile/refresh — refresh a mobile bearer session. */
-    mobileRefresh: '/api/auth/mobile/refresh',
   },
   bootstrap: '/api/app/bootstrap',
   profile: '/api/profile',
@@ -405,39 +403,16 @@ export interface SignupRequest {
   displayName: string;
   consent: true;
   age18: true;
-  /** When 'mobile', the signed_in response also carries a bearer session. */
-  client?: 'mobile';
 }
 
 export interface LoginRequest {
   email: string;
   password: string;
-  /** When 'mobile', the signed_in response also carries a bearer session. */
-  client?: 'mobile';
 }
 
 /** POST /api/auth/google — bridges a verified Firebase Google ID token into a Supabase cookie session. */
 export interface GoogleAuthRequest {
   idToken: string;
-  /** When 'mobile', the signed_in response also carries a bearer session. */
-  client?: 'mobile';
-}
-
-/** Bearer session returned only when a mobile client asks for one. */
-export interface MobileAuthSession {
-  accessToken: string;
-  refreshToken: string;
-  /** Unix seconds when the access token expires. */
-  expiresAt: number;
-  tokenType: 'bearer';
-}
-
-export interface MobileRefreshRequest {
-  refreshToken: string;
-}
-
-export interface MobileRefreshResponse {
-  session: MobileAuthSession;
 }
 
 /** Same signed-in envelope as /api/auth/login. */
@@ -450,8 +425,6 @@ export type AuthResponse =
       crew: CrewSummary | null;
       needsOnboarding: boolean;
       nextPath: string;
-      /** Present for `client: 'mobile'` auth requests (bearer access/refresh tokens). */
-      session?: MobileAuthSession;
     }
   | {
       status: 'confirm_email';
@@ -1676,7 +1649,10 @@ export interface ReadingOverviewResponse {
   pagesPerDay7d: number;
   activeDaysThisWeek: number;
   recentSessions: ReadingSession[];
+  /** Crew reads visibility (default true; opt-out). */
   shareReading: boolean;
+  /** Public Proof Card reading context opt-in (default false). */
+  shareReadingPublic: boolean;
   recommendations: ReadingRecommendation[];
 }
 
@@ -1739,11 +1715,13 @@ export interface ReadingSessionResponse {
 }
 
 export interface ReadingPrivacyRequest {
-  shareReading: boolean;
+  shareReading?: boolean;
+  shareReadingPublic?: boolean;
 }
 
 export interface ReadingPrivacyResponse {
   shareReading: boolean;
+  shareReadingPublic: boolean;
 }
 
 /* ------------------------------------------------------------------ */

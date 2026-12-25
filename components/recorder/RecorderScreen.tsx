@@ -499,6 +499,20 @@ export function RecorderScreen({
     return () => window.clearTimeout(handle);
   }, [typedMode, typedText, storageKey, mode, event, take]);
 
+  /* iOS Safari toolbar can cover bottom actions: bring the take review + Send button into view. */
+  useEffect(() => {
+    if (status !== 'take' || !take) return undefined;
+    const handle = window.setTimeout(() => {
+      const node = takeBoxRef.current;
+      if (!node) return;
+      const reduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    }, 140);
+    return () => window.clearTimeout(handle);
+  }, [status, take]);
+
   const handleResume = () => {
     if (!recovery) return;
     resumeTake(recovery.blob, recovery.mime, recovery.durationMs);
@@ -655,20 +669,6 @@ export function RecorderScreen({
       </main>
     );
   }
-
-  /* iOS Safari toolbar can cover bottom actions: bring the take review + Send button into view. */
-  useEffect(() => {
-    if (status !== 'take' || !take) return undefined;
-    const handle = window.setTimeout(() => {
-      const node = takeBoxRef.current;
-      if (!node) return;
-      const reduced =
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      node.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
-    }, 140);
-    return () => window.clearTimeout(handle);
-  }, [status, take]);
 
   /* ---- Derived view state ---- */
   const eventLabel = EVENT_LABEL[event];

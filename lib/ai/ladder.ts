@@ -31,7 +31,8 @@ const MAX_CACHE_ENTRIES = 200;
 const ladderCache = new Map<string, Ladder>();
 
 function cacheKey(input: Pick<GenerateLadderInput, 'skill' | 'declaredLevel' | 'minutes' | 'language'>): string {
-  return `${input.skill.trim().replace(/\s+/g, ' ').toLowerCase()}|${input.declaredLevel}|${input.minutes}|${input.language}`;
+  // v2: invalidates any pre-hardening cached placeholder ladders (e.g. dev hot reload).
+  return `v2|${input.skill.trim().replace(/\s+/g, ' ').toLowerCase()}|${input.declaredLevel}|${input.minutes}|${input.language}`;
 }
 
 function rememberLadder(key: string, ladder: Ladder): void {
@@ -63,6 +64,80 @@ interface RawLadder {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const PLACEHOLDER_EXACT = [
+  /^\.{2,}$/,
+  /^…+$/,
+  /^\[?\.{3}\]?$/,
+  /^can[_\s-]?do$/i,
+  /^i can(?:\s*(?:\.{2,}|…))?$/i,
+  /^(?:todo|tbd|placeholder|example|lorem ipsum|string|text|title)$/i,
+  /^(?:starter[_\s-]?task|first[_\s-]?week[_\s-]?plan|cheat[_\s-]?sheet|example[_\s-]?proof)$/i,
+  /^\{\{.*\}\}$/,
+  /^<.*>$/,
+  /^\d+$/,
+];
+const SCHEMA_KEY_LEAK = /\b(?:can_do|example_proof|starter_task|first_week_plan|cheat_sheet|canDo|exampleProof|starterTask|firstWeekPlan|cheatSheet)\b/;
+
+/** True for skeleton/echo/boilerplate strings a model may emit instead of real ladder content. */
+export function isPlaceholderText(value: unknown): boolean {
+  if (typeof value !== 'string') return true;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  const normalized = trimmed.toLowerCase().replace(/\s+/g, ' ');
+  if (PLACEHOLDER_EXACT.some((pattern) => pattern.test(normalized))) return true;
+  if (SCHEMA_KEY_LEAK.test(trimmed)) return true;
+  if (/lorem ipsum/i.test(trimmed)) return true;
+  return false;
+}
+
+function levelQualityProblems(level: LadderLevel, index: number): string[] {
+  const out: string[] = [];
+  if (isPlaceholderText(level.title) || level.title.trim().length < 2) {
+    out.push(`levels[${index}].title is placeholder-like or too short`);
+  }
+  if (isPlaceholderText(level.exampleProof) || level.exampleProof.trim().length < 8) {
+    out.push(`levels[${index}].example_proof is placeholder-like or too short`);
+  }
+  const seenInLevel = new Set<string>();
+  level.canDo.forEach((item, j) => {
+    const text = item.trim();
+    if (isPlaceholderText(text) || text.length < 8) {
+      out.push(`levels[${index}].can_do[${j}] is placeholder-like or too short`);
+    }
+    const key = text.toLowerCase();
+    if (seenInLevel.has(key)) out.push(`levels[${index}].can_do[${j}] repeats another can-do`);
+    seenInLevel.add(key);
+  });
+  return out;
+}
+
+/**
+ * Quality gate for a mapped ladder (AI output or a client-supplied ladder):
+ * rejects skeleton echoes ("...", "I can ...", literal "can_do"), repeated boilerplate and
+ * near-empty content. Pure; used before storing any ladder and before trusting supplied ones.
+ */
+export function isPlaceholderLadder(ladder: Ladder): boolean {
+  if (!ladder || !Array.isArray(ladder.levels) || ladder.levels.length !== 5) return true;
+  const allCanDos: string[] = [];
+  const titles = new Set<string>();
+  let qualityProblems = 0;
+  for (let index = 0; index < ladder.levels.length; index++) {
+    const level = ladder.levels[index];
+    if (level.n !== index + 1) return true;
+    qualityProblems += levelQualityProblems(level, index).length;
+    titles.add(level.title.trim().toLowerCase());
+    for (const item of level.canDo) allCanDos.push(item.trim().toLowerCase());
+  }
+  if (qualityProblems > 0) return true;
+  if (titles.size < 4) return true;
+  if (new Set(allCanDos).size < 12) return true;
+  const scaffold = [ladder.starterTask, ladder.firstWeekPlan, ...ladder.cheatSheet];
+  if (scaffold.some((item) => typeof item !== 'string' || isPlaceholderText(item))) return true;
+  if (ladder.starterTask.trim().length < 8 || ladder.firstWeekPlan.trim().length < 10) return true;
+  if (ladder.cheatSheet.some((tip) => tip.trim().length < 6)) return true;
+  return false;
 }
 
 function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation<RawLadder> {
@@ -127,6 +202,13 @@ function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation
   }
 
   if (violations.length > 0) return { ok: false, violations };
+
+  // Reject skeleton echoes / placeholder content ("...", "I can ...", literal "can_do",
+  // repeated boilerplate) so a model cannot pass off a template-shaped stub as a real ladder.
+  const candidate = mapLadder(parsed as unknown as RawLadder);
+  if (!candidate || isPlaceholderLadder(candidate)) {
+    return { ok: false, violations: ['ladder content is placeholder-like, repetitive or too thin'] };
+  }
   return { ok: true, value: parsed as unknown as RawLadder };
 }
 
@@ -153,13 +235,14 @@ function mapLadder(raw: RawLadder): Ladder | null {
   const firstWeekPlan = raw.first_week_plan.trim();
   const cheatSheet = raw.cheat_sheet.map((item) => item.trim());
   if (!starterTask || !firstWeekPlan || cheatSheet.length !== 3 || cheatSheet.some((item) => !item)) return null;
-  return {
+  const ladder: Ladder = {
     levels,
     starterTask,
     firstWeekPlan,
     cheatSheet: [cheatSheet[0], cheatSheet[1], cheatSheet[2]],
     source: 'ai',
   };
+  return isPlaceholderLadder(ladder) ? null : ladder;
 }
 
 /** Deterministic fallback ladder: 5 levels × 3 can-do statements, specific to skill + level. */

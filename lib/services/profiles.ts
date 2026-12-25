@@ -39,7 +39,7 @@ import { composeIfThen, skillVisualFor } from '@/lib/domain/skills';
 import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { generateLadder } from '@/lib/ai/ladder';
+import { generateLadder, isPlaceholderLadder } from '@/lib/ai/ladder';
 
 export const MAX_SKILLS_PER_USER = 5;
 
@@ -741,8 +741,11 @@ export async function completeOnboarding(
   const prepared: PreparedSkill[] = await Promise.all(
     requestedSkills.map(async (item) => {
       const name = uniqueSkillName(item.name);
+      // Trust a supplied (e.g. client preview) ladder only if it is real content; a stub/echo
+      // falls through to Ollie + template fallback instead of being stored as source='ai'.
+      const suppliedLadder = item.ladder && !isPlaceholderLadder(item.ladder) ? item.ladder : null;
       const ladder =
-        item.ladder ??
+        suppliedLadder ??
         (await generateLadder({
           skill: name,
           declaredLevel: item.declaredLevel,

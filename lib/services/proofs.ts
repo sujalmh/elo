@@ -13,6 +13,7 @@ import {
   ANSWER_MIN_WORDS,
   EVENT_LABEL,
   MAX_AUDIO_BYTES,
+  PAGES,
   PROOF_UPLOAD_CAP,
   RESCUE_MAX_SECONDS,
   RESCUE_MIN_SECONDS,
@@ -1310,7 +1311,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
     outcome: 'awaiting_answer',
     proof: summary,
     question,
-    next: { answerPath: `/api/proofs/${proofId}/answer` },
+    next: { answerPath: PAGES.ollie(proofId) },
   };
 }
 
@@ -2456,6 +2457,6 @@ export async function getProofQuestion(
       audioUrl,
       languageCode,
     },
-    next: { answerPath: `/api/proofs/${proof.id}/answer` },
+    next: { answerPath: PAGES.ollie(proof.id) },
   };
 }

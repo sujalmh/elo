@@ -74,7 +74,7 @@ export const EVENT_ORDER: readonly EventType[] = [
   'before_after',
 ];
 
-/** Canonical Elo UI wording — daily conversation prompts with Ollie. */
+/** Canonical Elo UI wording — daily conversation prompts with Ollie (feedback pass). */
 export const EVENT_LABEL: Record<EventType, string> = {
   teach_it: 'Practice update',
   tricky_bit: 'Tricky bit',
@@ -146,6 +146,7 @@ export type AvatarColor = 'marigold' | 'leaf' | 'indigo' | 'vermilion' | 'sky' |
 
 /** Painted shelf theme for a skill (palette token in globals.css). */
 export type SkillThemeKey = 'marigold' | 'indigo' | 'vermilion' | 'leaf' | 'sky' | 'rose';
+
 export type SkillIconKey =
   | 'guitar'
   | 'python'
@@ -228,12 +229,16 @@ export const API = {
     preview: (code: string) => `/api/crews/invite/${encodeURIComponent(code)}`,
   },
   checkins: '/api/checkins',
+  /** GET /api/checkins/:id → CheckinContextResponse (recorder/Ollie context). */
   checkin: (checkinId: string) => `/api/checkins/${encodeURIComponent(checkinId)}`,
+  /** POST /api/checkins/:id/photo (multipart field `photo`) → CheckinPhotoResponse. */
   checkinPhoto: (checkinId: string) => `/api/checkins/${encodeURIComponent(checkinId)}/photo`,
   proofs: {
     submit: '/api/proofs',
     recallQuestions: '/api/proofs/recall-questions',
     receipt: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/receipt`,
+    /** GET /api/proofs/:id/question → ProofQuestionResponse (author, awaiting_answer). */
+    question: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/question`,
     answer: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/answer`,
     retry: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/retry`,
     witness: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/witness`,
@@ -505,8 +510,24 @@ export interface OnboardingPlanInput {
   cuePlace?: string;
 }
 
+/**
+ * POST /api/onboarding/complete — multi-skill conversational onboarding.
+ * The learner can name several skills; the server builds ladders/focus/plan where omitted
+ * (sensible defaults: minutesTarget 20, Mon–Fri, 19:30, ollieLang from request).
+ */
 export interface OnboardingCompleteRequest {
-  skills: OnboardingSkillInput[];
+  /** Multi-skill shelf (conversational onboarding): one or more skills. */
+  skills?: OnboardingSkillInput[];
+  /**
+   * Legacy single-skill shape kept until the server schema moves to `skills[]`.
+   * @deprecated send `skills` instead.
+   */
+  skill?: {
+    name: string;
+    declaredLevel: DeclaredLevel;
+    ladder: Ladder;
+    focusMilestone: string;
+  };
   plan: OnboardingPlanInput;
   ollieLang: OllieLang;
 }
@@ -534,7 +555,7 @@ export interface SkillSummary {
   weeklyTargetMinutes: number;
   /** Distinct days with a practice log in the last 7 Proof Days. */
   daysThisWeek: number;
-  /** Minutes per day for the last 7 Proof Days, oldest first. */
+  /** Minutes per day for the last 7 Proof Days, oldest first (index 6 = today). */
   weekMinutes: number[];
   totalMinutes: number;
   totalProofs: number;
@@ -543,6 +564,7 @@ export interface SkillSummary {
   todayHasProof: boolean;
 }
 
+/** POST /api/skills — add another skill to the shelf. */
 export interface AddSkillRequest {
   name: string;
   declaredLevel?: DeclaredLevel;
@@ -555,6 +577,7 @@ export interface AddSkillResponse {
   skills?: SkillSummary[];
 }
 
+/** POST /api/skills/select — choose the skill Today focuses on. */
 export interface SelectSkillRequest {
   skillId: string;
 }
@@ -608,11 +631,11 @@ export interface OllieChatResponse {
   audioUrl: string | null;
   languageCode: OllieLang;
   suggestions: string[];
-  /** Onboarding: true when a concrete plan is ready to start. */
+  /** Onboarding: true when a concrete proposal with ≥1 skill is ready to start. */
   ready?: boolean;
   /** Onboarding: cumulative extracted proposal. */
   proposal?: OnboardingProposal;
-  /** Coach/progress: actions applied on this turn (UI refreshes when non-empty). */
+  /** Coach/progress: actions applied on this turn (UI refreshes bootstrap when non-empty). */
   actions?: OllieActionSummary[];
 }
 
@@ -626,6 +649,7 @@ export interface OllieSpeakResponse {
   languageCode: OllieLang;
 }
 
+/** POST /api/voice/transcribe — multipart form field `audio` (+ optional `languageCode`). */
 export interface VoiceTranscribeResponse {
   text: string;
   languageCode: string | null;
@@ -681,7 +705,7 @@ export type TodayCta =
   | 'bonus_in_progress'
   | 'see_bonus_receipt'
   | 'technical_pending'
-  /** Practice logged for this skill; today's ranked proof belongs to another skill. */
+  /** Practice logged for the selected skill today (extra practice / another skill holds today's ranked proof). */
   | 'practice_logged';
 
 export interface SeasonDayState {
@@ -724,13 +748,16 @@ export interface CheckinSummary {
   isBonus: boolean;
   loggedMinutes: number;
   logNote: string | null;
+  /** Skill this practice log belongs to. */
   skillId?: string;
+  /** Signed URL of the optional practice photo. */
   photoUrl?: string | null;
   /** Server-derived Show Up tile value (0–2). */
   showUp: 0 | 1 | 2;
   createdAt: string;
 }
 
+/** One recent practice session shown on Today (newest first). */
 export interface TodayRecentSession {
   proofDate: string;
   minutes: number;
@@ -797,6 +824,16 @@ export interface TodayState {
   skillName?: string;
   skillThemeKey?: SkillThemeKey;
   skillIcon?: SkillIconKey;
+  /** Minutes logged today for the selected skill. */
+  minutesToday?: number;
+  /** True when a ranked (non-bonus) proof is already in today for any skill. */
+  proofAlreadySubmitted?: boolean;
+  /** Today's ranked proof id (for "See today's card" when another skill holds it). */
+  dayProofId?: string | null;
+  /** Which skill today's ranked proof belongs to. */
+  dayProofSkillName?: string | null;
+  /** Recent practice sessions for the selected skill (newest first). */
+  recentSessions?: TodayRecentSession[];
   proofDate: string;
   issueNo: number;
   seasonNo: number;
@@ -817,14 +854,6 @@ export interface TodayState {
   nextEvent: EventType | null;
   uploadsUsed: number;
   uploadsRemaining: number;
-  /** True when a ranked (non-bonus) proof is already in today for any skill. */
-  proofAlreadySubmitted?: boolean;
-  /** Today's ranked proof id (for "See today's card" when another skill holds it). */
-  dayProofId?: string | null;
-  /** Which skill today's ranked proof belongs to. */
-  dayProofSkillName?: string | null;
-  /** Recent practice sessions for the selected skill (newest first). */
-  recentSessions?: TodayRecentSession[];
 }
 
 export interface BootstrapResponse {
@@ -871,7 +900,13 @@ export interface CheckinResponse {
   photoUrl?: string | null;
 }
 
-/** GET /api/checkins/:id — everything the recorder/Ollie ask screen needs for one check-in. */
+/** POST /api/checkins/:id/photo — multipart field `photo` (jpeg/png/webp, ≤4MB). */
+export interface CheckinPhotoResponse {
+  ok: boolean;
+  photoUrl: string | null;
+}
+
+/** GET /api/checkins/:id — everything the recorder / Ollie screen needs for one check-in. */
 export interface CheckinContextResponse {
   checkin: {
     id: string;
@@ -939,6 +974,13 @@ export interface ProofQuestion {
   audioUrl: string | null;
   /** BCP-47 language of the audio line. */
   languageCode: OllieLang;
+}
+
+/** GET /api/proofs/:id/question — reload-safe question for the Ollie asks screen (author, awaiting_answer). */
+export interface ProofQuestionResponse {
+  proof: ProofSummary;
+  question: ProofQuestion;
+  next: { answerPath: string };
 }
 
 export type ProofSubmitResponse =

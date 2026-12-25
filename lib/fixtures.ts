@@ -25,6 +25,7 @@ import {
   type Ladder,
   type Profile,
   type ReceiptResponse,
+  type SkillSummary,
   type ShareCardData,
   type ShareCardResponse,
   type SkillOverviewResponse,
@@ -381,11 +382,130 @@ export const fixtureReceiptNeedsCrewmate: ReceiptResponse = {
   next: { todayPath: PAGES.today },
 };
 
+
+/* ------------------------------------------------------------------ */
+/* Shelf skills (multi-skill)                                           */
+/* ------------------------------------------------------------------ */
+
+export const fixtureSkillSummaries: SkillSummary[] = [
+  {
+    id: 'fx-skill-riya',
+    name: 'Guitar',
+    declaredLevel: 'some',
+    focusMilestone: 'Switch between C and G without looking at your fretting hand',
+    themeKey: 'marigold',
+    icon: 'guitar',
+    plan: fixturePlan,
+    isSelected: true,
+    scheduledToday: true,
+    minutesThisWeek: 95,
+    weeklyTargetMinutes: 120,
+    daysThisWeek: 4,
+    weekMinutes: [20, 0, 20, 20, 0, 15, 20],
+    totalMinutes: 330,
+    totalProofs: 5,
+    lastProofScore: 8.3,
+    todayCheckinId: null,
+    todayHasProof: false,
+  },
+  {
+    id: 'fx-skill-python',
+    name: 'Python',
+    declaredLevel: 'new',
+    focusMilestone: 'Write a loop that sums a list without looking it up',
+    themeKey: 'indigo',
+    icon: 'python',
+    plan: {
+      ...fixturePlan,
+      id: 'fx-plan-python',
+      daysOfWeek: [false, true, false, true, false, true, false],
+      minutesTarget: 15,
+      ifThenText: 'If I open my laptop after lunch, then I will practise 15 min Python.',
+    },
+    isSelected: false,
+    scheduledToday: false,
+    minutesThisWeek: 45,
+    weeklyTargetMinutes: 45,
+    daysThisWeek: 3,
+    weekMinutes: [15, 0, 0, 15, 0, 0, 15],
+    totalMinutes: 90,
+    totalProofs: 4,
+    lastProofScore: 6.7,
+    todayCheckinId: null,
+    todayHasProof: false,
+  },
+  {
+    id: 'fx-skill-tamil',
+    name: 'Tamil reading',
+    declaredLevel: 'some',
+    focusMilestone: 'Read a full news headline without stopping',
+    themeKey: 'rose',
+    icon: 'tamil',
+    plan: {
+      ...fixturePlan,
+      id: 'fx-plan-tamil',
+      daysOfWeek: [false, false, true, false, true, false, true],
+      minutesTarget: 20,
+      ifThenText: 'If I finish my morning tea, then I will read 20 min Tamil.',
+    },
+    isSelected: false,
+    scheduledToday: false,
+    minutesThisWeek: 40,
+    weeklyTargetMinutes: 60,
+    daysThisWeek: 2,
+    weekMinutes: [0, 0, 20, 0, 0, 20, 0],
+    totalMinutes: 120,
+    totalProofs: 3,
+    lastProofScore: 7.5,
+    todayCheckinId: null,
+    todayHasProof: false,
+  },
+];
+
 /* ------------------------------------------------------------------ */
 /* Today                                                                */
 /* ------------------------------------------------------------------ */
 
+const todayBaseSkill = {
+  skillId: 'fx-skill-riya',
+  skillName: 'Guitar',
+  skillThemeKey: 'marigold' as const,
+  skillIcon: 'guitar' as const,
+};
+
+const recentGuitarDay1: NonNullable<TodayState['recentSessions']>[number] = {
+  proofDate: '2026-12-25',
+  minutes: 10,
+  note: 'C chord and first switch to G',
+  photoUrl: null,
+  proofId: 'fx-proof-riya-day1',
+  proofScore: 5.0,
+  event: 'teach_it',
+  isBonus: false,
+  isRescue: false,
+  status: 'scored',
+};
+
+const recentGuitarDay2: NonNullable<TodayState['recentSessions']>[number] = {
+  proofDate: '2026-12-26',
+  minutes: 20,
+  note: 'Slow C to G change with thumb behind the neck',
+  photoUrl: '/art/practice-placeholder.jpg',
+  proofId: FIXTURE_IDS.riyaDay2Proof,
+  proofScore: 8.3,
+  event: 'tricky_bit',
+  isBonus: false,
+  isRescue: false,
+  status: 'scored',
+};
+
 const baseToday = {
+  ...todayBaseSkill,
+  minutesToday: 0,
+  proofAlreadySubmitted: false,
+  dayProofId: null,
+  dayProofSkillName: null,
+  recentSessions: [recentGuitarDay1],
   proofDate: '2026-12-26',
   issueNo: 2,
   seasonNo: 1,
@@ -430,6 +550,11 @@ export const fixtureToday: TodayState = {
 
 export const fixtureTodayDone: TodayState = {
   ...baseToday,
+  minutesToday: 20,
+  proofAlreadySubmitted: true,
+  dayProofId: FIXTURE_IDS.riyaDay2Proof,
+  dayProofSkillName: 'Guitar',
+  recentSessions: [recentGuitarDay2, recentGuitarDay1],
   checkin: {
     id: 'fx-checkin-riya-day2',
     mode: 'full',
@@ -454,6 +579,12 @@ export const fixtureTodayDone: TodayState = {
 };
 
 export const fixtureTodayRest: TodayState = {
+  ...todayBaseSkill,
+  minutesToday: 0,
+  proofAlreadySubmitted: false,
+  dayProofId: null,
+  dayProofSkillName: null,
+  recentSessions: [recentGuitarDay2, recentGuitarDay1],
   proofDate: '2026-12-27',
   issueNo: 3,
   seasonNo: 1,
@@ -497,6 +628,7 @@ export const fixtureBootstrapSignedIn: BootstrapResponse = {
   crew: fixtureCrew,
   needsOnboarding: false,
   today: fixtureToday,
+  skills: fixtureSkillSummaries,
   creditsExhausted: false,
 };
 
@@ -899,7 +1031,44 @@ export const fixtureSkillOverview: SkillOverviewResponse = {
     proofsRescue: 0,
     currentStreak: 5,
   },
+  weekly: {
+    days: [
+      { date: '2026-12-24', weekday: 4, minutes: 20, scheduled: true, hasProof: true },
+      { date: '2026-12-25', weekday: 5, minutes: 10, scheduled: true, hasProof: true },
+      { date: '2026-12-26', weekday: 6, minutes: 20, scheduled: true, hasProof: true },
+      { date: '2026-12-27', weekday: 0, minutes: 0, scheduled: false, hasProof: false },
+      { date: '2026-12-28', weekday: 1, minutes: 20, scheduled: true, hasProof: true },
+      { date: '2026-12-29', weekday: 2, minutes: 20, scheduled: true, hasProof: true },
+      { date: '2026-12-30', weekday: 3, minutes: 15, scheduled: true, hasProof: false },
+    ],
+    totalMinutes: 125,
+    targetMinutes: 120,
+    daysLogged: 6,
+    latestProofScore: 8.3,
+  },
   practiceLog: [
+    {
+      proofId: null,
+      proofDate: '2026-12-30',
+      issueNo: 6,
+      event: 'teach_it',
+      dayStatus: 'logged',
+      loggedMinutes: 15,
+      note: 'Ran the C to G change with a metronome at 60 bpm',
+      photoUrl: '/art/practice-placeholder.jpg',
+      isRescue: false,
+      isBonus: true,
+      isBaseline: false,
+      proofScore: null,
+      capped: false,
+      grid: null,
+      checks: null,
+      uncertain: null,
+      transcript: null,
+      feedback: null,
+      audio: { available: false, seconds: 0 },
+      shareCard: null,
+    },
     {
       proofId: FIXTURE_IDS.riyaDay5Proof,
       proofDate: '2026-12-29',
@@ -907,6 +1076,8 @@ export const fixtureSkillOverview: SkillOverviewResponse = {
       event: 'before_after',
       dayStatus: 'scored',
       loggedMinutes: 20,
+      note: 'Whole verse with the down-down-up strum',
+      photoUrl: '/art/practice-placeholder.jpg',
       isRescue: false,
       isBonus: false,
       isBaseline: false,
@@ -1035,6 +1206,8 @@ export const fixtureSkillOverview: SkillOverviewResponse = {
       event: 'teach_it',
       dayStatus: 'scored',
       loggedMinutes: 10,
+      note: 'First C chord and one slow change to G',
+      photoUrl: null,
       isRescue: false,
       isBonus: false,
       isBaseline: true,
@@ -1126,7 +1299,7 @@ export const fixtureShareCard: ShareCardResponse = {
   url: `${APP_URL}/share/${FIXTURE_IDS.riyaDay2Card}`,
   text: [
     '🎯 ELO #02',
-    'Tricky Bit',
+    'Tricky bit',
     'Guitar',
     '8.3/10',
     'Streak 2🔥',
@@ -1154,7 +1327,7 @@ export const fixtureShareCard: ShareCardResponse = {
     url: `${APP_URL}/share/${FIXTURE_IDS.riyaDay2Card}`,
     text: [
       '🎯 ELO #02',
-      'Tricky Bit',
+      'Tricky bit',
       'Guitar',
       '8.3/10',
       'Streak 2🔥',
@@ -1207,7 +1380,7 @@ export const fixtureShareCardFour: ShareCardData = {
 
 export const fixtureShareCardFourText = [
   '🎯 ELO #05',
-  'Before & After',
+  'Then and now',
   'Guitar',
   '8.3/10',
   'Streak 5🔥',
@@ -1240,7 +1413,7 @@ export const fixtureShareCardBaseline: ShareCardData = {
 
 export const fixtureShareCardBaselineText = [
   '🎯 ELO #01',
-  'Teach It',
+  'Practice update',
   '5.0/10',
   'Streak 1🔥',
   '🟨🟩🟨🟨🟨',
@@ -1272,7 +1445,7 @@ export const fixtureShareCardRescue: ShareCardData = {
 
 export const fixtureShareCardRescueText = [
   '🎯 ELO #04',
-  'Remix',
+  'Try it another way',
   'Guitar',
   '6.0/10 (Rescue, capped at 6.0)',
   'Streak 4🔥',

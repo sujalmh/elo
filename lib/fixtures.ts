@@ -1142,6 +1142,7 @@ export const fixtureShareCard: ShareCardResponse = {
     isRescue: false,
     isBaseline: false,
     grid: { showUp: 2, evidence: 2, explain: 2, struggle: 1, growth: 2 },
+    uncertain: null,
     streak: 2,
     quote: day2Quote,
     sharerName: 'Riya',
@@ -1256,6 +1257,7 @@ export const fixtureShareCardRescue: ShareCardData = {
   capped: true,
   isRescue: true,
   grid: { showUp: 1, evidence: 2, explain: 2, struggle: 0, growth: 1 },
+  uncertain: null,
   streak: 4,
   quote: 'I played C to G while counting like a drum',
   sharerName: 'Riya',
@@ -1264,3 +1266,16 @@ export const fixtureShareCardRescue: ShareCardData = {
   practicePhotoUrl: null,
   createdAt: '2026-12-28T15:20:00.000Z',
 };
+
+export const fixtureShareCardRescueText = [
+  '🎯 ELO #04',
+  'Remix',
+  'Guitar',
+  '6.0/10 (Rescue, capped at 6.0)',
+  'Streak 4🔥',
+  '🟨🟩🟩⬜🟨',
+  '',
+  '"I played C to G while counting like a drum"',
+  '',
+  `Start your own practice: ${APP_URL}/share/fxRescueCard0001`,
+].join('\n');

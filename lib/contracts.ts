@@ -763,6 +763,7 @@ export interface ShareCardPreview {
   isRescue: boolean;
   isBaseline: boolean;
   grid: ProofGrid;
+  uncertain?: UncertainFlags | null;
   streak: number;
   quote: string;
   sharerName: string;
@@ -859,6 +860,8 @@ export interface ShareCardTextInput {
   skillName: string | null;
   streak: number;
   grid: ProofGrid;
+  /** Uncertain checks render as ❔ in the emoji grid (value still counts as 1). */
+  uncertain?: UncertainFlags | null;
   quote: string;
   beat: { k: number; of: number } | null;
   url: string;
@@ -874,6 +877,7 @@ export interface ShareCardData {
   capped: boolean;
   isRescue: boolean;
   grid: ProofGrid;
+  uncertain?: UncertainFlags | null;
   streak: number;
   quote: string;
   sharerName: string;

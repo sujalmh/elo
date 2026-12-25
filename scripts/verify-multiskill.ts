@@ -52,6 +52,7 @@ import { getSkillOverview } from '../lib/services/skillOverview';
 import { getCrewOverview } from '../lib/services/crewOverview';
 import { getReminderIcs } from '../lib/services/ics';
 import { eventForProofDate, issueNoFor, proofDateFor } from '../lib/scoring/calendar';
+import { PAGES } from '../lib/contracts';
 
 const { url: SUPABASE_URL, serviceRoleKey } = requireSupabaseAdminEnv();
 const admin: SupabaseClient = createClient(SUPABASE_URL, serviceRoleKey, {
@@ -731,7 +732,7 @@ async function main(): Promise<void> {
   const question = await getProofQuestion(ownerId, awaitingProofId, admin);
   check(question.question.text === 'What changed when you tasted the dal?', 'proof question text', question.question);
   check(question.question.languageCode === 'en-IN', 'proof question language fallback', question.question.languageCode);
-  check(question.next.answerPath === `/api/proofs/${awaitingProofId}/answer`, 'answerPath', question.next);
+  check(question.next.answerPath === PAGES.ollie(awaitingProofId), 'answerPath', question.next);
   check(question.proof.status === 'awaiting_answer' && question.proof.id === awaitingProofId, 'question proof summary');
   await expectAppError(
     () => getProofQuestion(crewmateId, awaitingProofId, admin),

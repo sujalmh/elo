@@ -326,12 +326,13 @@ interface CheckinDbRow {
   is_bonus: boolean;
   logged_minutes: number;
   log_note: string | null;
+  reading_entry_id?: string | null;
   re_record_used: boolean;
   created_at: string;
 }
 
 const CHECKIN_SELECT =
-  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, re_record_used, created_at';
+  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, reading_entry_id, re_record_used, created_at';
 
 interface TodayProofLite {
   id: string;
@@ -1046,6 +1047,35 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
   const planInput = { minutesTarget: Number(plan.minutesTarget), ifThenText: plan.ifThenText };
   const combined = event === 'from_memory' || mode === 'rescue' || mode === 'bonus';
 
+  // Optional book context attached to a Reading practice log (never required; additive prompt state).
+  let practiceContext: string | null = null;
+  if (checkin.reading_entry_id) {
+    try {
+      const { data: readingData } = await admin
+        .from('reading_entries')
+        .select('title, authors, current_page, total_pages')
+        .eq('id', checkin.reading_entry_id)
+        .eq('user_id', userId)
+        .maybeSingle();
+      const reading = readingData as {
+        title: string;
+        authors: string[] | null;
+        current_page: number;
+        total_pages: number | null;
+      } | null;
+      if (reading) {
+        const authors = (reading.authors ?? []).join(', ');
+        const progress =
+          reading.total_pages !== null
+            ? `page ${Number(reading.current_page)} of ${Number(reading.total_pages)}`
+            : `page ${Number(reading.current_page)}`;
+        practiceContext = `Reading "${reading.title}"${authors ? ` by ${authors}` : ''} — ${progress}`;
+      }
+    } catch {
+      practiceContext = null;
+    }
+  }
+
   if (combined) {
     let result: Awaited<ReturnType<typeof runCombinedPass>>;
     try {
@@ -1064,6 +1094,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
         plan: planInput,
         ollieLang: profile.ollieLang,
         recallQuestions: recallQuestionsOf(proof),
+        practiceContext,
       });
     } catch (error) {
       return failPipelineAttempt({ admin, proofId, userId, proofDate, reservation, error });
@@ -1149,6 +1180,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
       ollieLang: profile.ollieLang,
       recentScores,
       referenceProof,
+      practiceContext,
     });
   } catch (error) {
     return failPipelineAttempt({ admin, proofId, userId, proofDate, reservation, error });

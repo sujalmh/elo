@@ -31,7 +31,16 @@ export type EnvVarName =
   | 'NEXT_PUBLIC_FIREBASE_PROJECT_ID'
   | 'NEXT_PUBLIC_FIREBASE_APP_ID'
   | 'NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID'
-  | 'FIREBASE_PROJECT_ID';
+  | 'FIREBASE_PROJECT_ID'
+  | 'SARVAM_VOICE_API_KEY'
+  | 'SARVAM_VOICE_ORG_ID'
+  | 'SARVAM_VOICE_WORKSPACE_ID'
+  | 'SARVAM_VOICE_APP_ID'
+  | 'SARVAM_VOICE_APP_VERSION'
+  | 'SARVAM_VOICE_CONNECTION_ID'
+  | 'SARVAM_VOICE_FROM_NUMBER'
+  | 'SARVAM_VOICE_CALLS_ENABLED'
+  | 'CALL_WEBHOOK_TOKEN';
 
 export interface Env {
   /** Public origin of the app, no trailing slash. Defaults to http://localhost:3000. */
@@ -59,6 +68,17 @@ export interface Env {
   firebaseProjectId?: string;
   firebaseAppId?: string;
   firebaseMessagingSenderId?: string;
+  /** Sarvam Voice Agents Instant Outbound (Elo Reminder) configuration. */
+  sarvamVoiceApiKey?: string;
+  sarvamVoiceOrgId?: string;
+  sarvamVoiceWorkspaceId?: string;
+  sarvamVoiceAppId?: string;
+  sarvamVoiceAppVersion?: number;
+  sarvamVoiceConnectionId?: string;
+  sarvamVoiceFromNumber?: string;
+  /** Safety switch: outbound calls only dial when SARVAM_VOICE_CALLS_ENABLED === '1'. */
+  sarvamVoiceCallsEnabled: boolean;
+  callWebhookToken?: string;
   nodeEnv: string;
   isProduction: boolean;
 }
@@ -210,6 +230,20 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     firebaseProjectId: v.firebaseProjectId,
     firebaseAppId: v.nextPublicFirebaseAppId,
     firebaseMessagingSenderId: v.nextPublicFirebaseMessagingSenderId,
+    sarvamVoiceApiKey: text(source.SARVAM_VOICE_API_KEY),
+    sarvamVoiceOrgId: text(source.SARVAM_VOICE_ORG_ID),
+    sarvamVoiceWorkspaceId: text(source.SARVAM_VOICE_WORKSPACE_ID),
+    sarvamVoiceAppId: text(source.SARVAM_VOICE_APP_ID),
+    sarvamVoiceAppVersion: (() => {
+      const rawVersion = text(source.SARVAM_VOICE_APP_VERSION);
+      if (!rawVersion || !/^\d+$/.test(rawVersion)) return undefined;
+      const parsedVersion = Number(rawVersion);
+      return parsedVersion >= 1 ? parsedVersion : undefined;
+    })(),
+    sarvamVoiceConnectionId: text(source.SARVAM_VOICE_CONNECTION_ID),
+    sarvamVoiceFromNumber: text(source.SARVAM_VOICE_FROM_NUMBER),
+    sarvamVoiceCallsEnabled: text(source.SARVAM_VOICE_CALLS_ENABLED) === '1',
+    callWebhookToken: text(source.CALL_WEBHOOK_TOKEN),
     nodeEnv,
     isProduction: nodeEnv === 'production',
   };
@@ -309,4 +343,76 @@ export function requireAppSecret(): string {
   const env = getEnv();
   requireValues([['APP_SECRET', env.appSecret]]);
   return env.appSecret as string;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Sarvam Voice Agents — activity call reminders                        */
+/* ------------------------------------------------------------------ */
+
+export interface VoiceCallEnv {
+  apiKey: string;
+  orgId: string;
+  workspaceId: string;
+  appId: string;
+  appVersion: number;
+  connectionId: string;
+  fromNumber: string;
+  webhookToken: string;
+  /** Only true when SARVAM_VOICE_CALLS_ENABLED === '1' (safety switch; default off). */
+  callsEnabled: boolean;
+}
+
+/** Optional read (never throws): scheduler uses this to skip safely when calls are off. */
+export function getVoiceCallEnv(): Partial<VoiceCallEnv> & { callsEnabled: boolean } {
+  const env = getEnv();
+  return {
+    apiKey: env.sarvamVoiceApiKey,
+    orgId: env.sarvamVoiceOrgId,
+    workspaceId: env.sarvamVoiceWorkspaceId,
+    appId: env.sarvamVoiceAppId,
+    appVersion: env.sarvamVoiceAppVersion,
+    connectionId: env.sarvamVoiceConnectionId,
+    fromNumber: env.sarvamVoiceFromNumber,
+    webhookToken: env.callWebhookToken,
+    callsEnabled: env.sarvamVoiceCallsEnabled,
+  };
+}
+
+/** True only when SARVAM_VOICE_CALLS_ENABLED is exactly '1'. */
+export function voiceCallsEnabled(): boolean {
+  return text(process.env.SARVAM_VOICE_CALLS_ENABLED) === '1';
+}
+
+/** All Voice Agents dialing values; missing names listed only (never values). */
+export function requireVoiceCallEnv(): VoiceCallEnv {
+  const env = getEnv();
+  requireValues([
+    ['SARVAM_VOICE_API_KEY', env.sarvamVoiceApiKey],
+    ['SARVAM_VOICE_ORG_ID', env.sarvamVoiceOrgId],
+    ['SARVAM_VOICE_WORKSPACE_ID', env.sarvamVoiceWorkspaceId],
+    ['SARVAM_VOICE_APP_ID', env.sarvamVoiceAppId],
+    ['SARVAM_VOICE_APP_VERSION', env.sarvamVoiceAppVersion ? String(env.sarvamVoiceAppVersion) : undefined],
+    ['SARVAM_VOICE_CONNECTION_ID', env.sarvamVoiceConnectionId],
+    ['SARVAM_VOICE_FROM_NUMBER', env.sarvamVoiceFromNumber],
+    ['CALL_WEBHOOK_TOKEN', env.callWebhookToken],
+  ]);
+  return {
+    apiKey: env.sarvamVoiceApiKey!,
+    orgId: env.sarvamVoiceOrgId!,
+    workspaceId: env.sarvamVoiceWorkspaceId!,
+    appId: env.sarvamVoiceAppId!,
+    appVersion: env.sarvamVoiceAppVersion!,
+    connectionId: env.sarvamVoiceConnectionId!,
+    fromNumber: env.sarvamVoiceFromNumber!,
+    webhookToken: env.callWebhookToken!,
+    callsEnabled: voiceCallsEnabled(),
+  };
+}
+
+/** Webhook token (CALL_WEBHOOK_TOKEN); missing → EnvNotConfiguredError naming only the var. */
+export function requireCallWebhookToken(): string {
+  const env = getEnv();
+  requireValues([['CALL_WEBHOOK_TOKEN', env.callWebhookToken]]);
+  return env.callWebhookToken!;
 }

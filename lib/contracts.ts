@@ -986,6 +986,8 @@ export interface CheckinContextResponse {
     photoUrl: string | null;
     skillId: string;
   };
+  /** Book attached to this practice log when `readingEntryId` was sent. */
+  reading?: SharedReadingContext | null;
   skill: Skill;
   plan: HabitPlan;
   event: EventType;
@@ -1225,7 +1227,16 @@ export interface ShareCardData {
   beat: { k: number; of: number } | null;
   /** P0: always null (painted placeholder shown). Opt-in real photo later. */
   practicePhotoUrl: string | null;
+  /** Reading context, present ONLY when the author opted in (`shareReadingPublic`). */
+  reading?: SharedReadingContext | null;
   createdAt: string;
+}
+
+/** Reading context optionally shown on Proof Cards / check-in context (privacy gated). */
+export interface SharedReadingContext {
+  title: string;
+  authors: string[];
+  progressPct: number | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1583,6 +1594,28 @@ export interface UpdateContactRequest {
   callRemindersEnabled?: boolean;
 }
 
+/** POST /api/cron/activity-calls → counts only; never phone numbers or tokens. */
+export interface ActivityCallCronResponse {
+  /** True only when SARVAM_VOICE_CALLS_ENABLED === '1'. When false the job never dials. */
+  callsEnabled: boolean;
+  /** Scheduled skill activities newly materialized for today (IST). */
+  materialized: number;
+  /** Pending call jobs ensured (created/rescheduled). */
+  scheduled: number;
+  /** Calls accepted by the provider this run. */
+  dialed: number;
+  /** Jobs skipped (stale / not eligible / outside window). */
+  skipped: number;
+  /** Jobs whose provider call attempt failed. */
+  failures: number;
+}
+
+/** POST /api/webhooks/sarvam/outbound → acknowledged outcome (never echoes payloads). */
+export interface SarvamOutboundWebhookResponse {
+  ok: true;
+  processed: boolean;
+}
+
 /* ------------------------------------------------------------------ */
 /* Reading inside the Reading skill (phone-first expansion)             */
 /* ------------------------------------------------------------------ */
@@ -1598,6 +1631,11 @@ export interface BookSearchResult {
   pageCount: number | null;
   isbn13: string | null;
   firstPublishYear: number | null;
+}
+
+/** GET /api/books/search?q= → normalized Open Library results (cached in book_cache). */
+export interface BookSearchResponse {
+  results: BookSearchResult[];
 }
 
 export interface ReadingEntry {

@@ -61,6 +61,8 @@ export interface StandardPhaseAInput {
   ollieLang: OllieLang;
   recentScores: number[];
   referenceProof: { proofId: string; proofDate: string; transcript: string; quotes: string[] } | null;
+  /** Optional Reading book context attached to the check-in (additive prompt state). */
+  practiceContext?: string | null;
 }
 
 export interface StandardPhaseAResult {
@@ -101,6 +103,8 @@ export interface CombinedPassInput {
   ollieLang: OllieLang;
   /** from_memory only */
   recallQuestions: { textEn: string; textNative: string; expectedFact: string }[] | null;
+  /** Optional Reading book context attached to the check-in (additive prompt state). */
+  practiceContext?: string | null;
 }
 
 export interface CombinedPassResult {
@@ -335,6 +339,7 @@ export async function runStandardPhaseA(input: StandardPhaseAInput): Promise<Sta
       ? { minutes_target: input.plan.minutesTarget, if_then: input.plan.ifThenText ?? null }
       : null,
     transcript: input.transcript,
+    practice_context: input.practiceContext ?? null,
     recent_scores: input.recentScores,
     is_typed: input.isTyped,
     reference_proof:
@@ -497,6 +502,7 @@ export async function runCombinedPass(input: CombinedPassInput): Promise<Combine
       ? { minutes_target: input.plan.minutesTarget, if_then: input.plan.ifThenText ?? null }
       : null,
     transcript: input.transcript,
+    practice_context: input.practiceContext ?? null,
     is_typed: input.isTyped,
     recall_questions:
       isRecall && input.recallQuestions

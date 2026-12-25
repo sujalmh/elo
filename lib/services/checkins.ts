@@ -42,6 +42,7 @@ export const checkinSchema = z
     skillId: z.string().uuid().optional(),
     bonus: z.boolean().optional(),
     rescue: z.boolean().optional(),
+    readingEntryId: z.string().uuid().optional(),
   })
   .strict() satisfies z.ZodType<CheckinRequest>;
 
@@ -55,12 +56,13 @@ interface CheckinRow {
   logged_minutes: number;
   log_note: string | null;
   photo_path: string | null;
+  reading_entry_id?: string | null;
   re_record_used: boolean;
   created_at: string;
 }
 
 const CHECKIN_FULL_COLUMNS =
-  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, re_record_used, created_at';
+  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, reading_entry_id, re_record_used, created_at';
 
 const PROOF_SUMMARY_COLUMNS =
   'id, checkin_id, user_id, crew_id, issue_no, proof_date, event_type, is_baseline, is_bonus, is_rescue, attempt_no, re_record_used, status, error_code, transcript, performance_score, checks_json, grid_json, uncertain_json, created_at, scored_at';
@@ -199,6 +201,29 @@ export async function createCheckin(
     showUp = showUpTile(mode, data.minutes, plan.minutesTarget) as 0 | 1 | 2;
   }
 
+  // Optional Reading book context: must be an owned book on this Reading skill's shelf.
+  let readingEntryId: string | null = null;
+  if (data.readingEntryId) {
+    const { data: readingData, error: readingError } = await admin
+      .from('reading_entries')
+      .select('id, user_id, skill_id')
+      .eq('id', data.readingEntryId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (readingError) {
+      logFailure('reading entry read', readingError);
+      throw AppError.internal('We could not save your check-in. Please try again.');
+    }
+    const readingEntry = readingData as { id: string; user_id: string; skill_id: string } | null;
+    if (!readingEntry) {
+      throw AppError.validation('Pick a book from your Reading shelf.');
+    }
+    if (readingEntry.skill_id !== skill.id) {
+      throw AppError.validation('That book belongs to a different skill. Log Reading from your Reading skill.');
+    }
+    readingEntryId = readingEntry.id;
+  }
+
   const { data: inserted, error: insertError } = await admin
     .from('checkins')
     .insert({
@@ -209,6 +234,7 @@ export async function createCheckin(
       is_bonus: isBonus,
       logged_minutes: data.minutes,
       log_note: note,
+      reading_entry_id: readingEntryId,
     })
     .select(CHECKIN_FULL_COLUMNS)
     .single();
@@ -328,8 +354,35 @@ export async function getCheckinContext(
   const existingRow = pickCurrentProof(proofRows);
   const existingProof: ProofSummary | null = existingRow ? mapProofSummary(existingRow) : null;
 
+  let readingContext = null;
+  if (row.reading_entry_id) {
+    const { data: readingData } = await admin
+      .from('reading_entries')
+      .select('title, authors, current_page, total_pages')
+      .eq('id', row.reading_entry_id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    const readingRow = readingData as {
+      title: string;
+      authors: string[] | null;
+      current_page: number;
+      total_pages: number | null;
+    } | null;
+    if (readingRow) {
+      readingContext = {
+        title: readingRow.title,
+        authors: readingRow.authors ?? [],
+        progressPct:
+          readingRow.total_pages && readingRow.total_pages > 0
+            ? Math.round((Math.min(readingRow.current_page, readingRow.total_pages) / readingRow.total_pages) * 100)
+            : null,
+      };
+    }
+  }
+
   const mode: ProofMode = row.is_bonus ? 'bonus' : row.mode === 'rescue' ? 'rescue' : 'full';
   return {
+    reading: readingContext,
     checkin: {
       id: row.id,
       proofDate: row.proof_date,

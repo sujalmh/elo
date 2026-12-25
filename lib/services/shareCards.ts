@@ -53,6 +53,8 @@ import {
   mapUncertainJson,
   type ShareCardRow,
 } from './publicCard';
+import { getShareCardReadingContext } from '@/lib/services/reading';
+import type { SharedReadingContext } from '@/lib/contracts';
 
 export const shareCardRequestSchema = z
   .object({
@@ -400,10 +402,33 @@ export async function createShareCard(
 
   const { data: profileData } = await admin
     .from('profiles')
-    .select('display_name')
+    .select('display_name, share_reading_public')
     .eq('id', userId)
     .maybeSingle();
   const sharerName = (profileData as { display_name?: string } | null)?.display_name?.trim() || 'Learner';
+  const shareReadingPublic =
+    (profileData as { share_reading_public?: boolean } | null)?.share_reading_public === true;
+
+  // Reading context is snapshotted ONLY for authors who explicitly opted in
+  // (`share_reading_public = true`); the public reader re-checks the flag before showing it.
+  let readingContext: SharedReadingContext | null = null;
+  if (shareReadingPublic) {
+    try {
+      const { data: checkinReading } = await admin
+        .from('checkins')
+        .select('reading_entry_id')
+        .eq('id', proof.checkin_id)
+        .eq('user_id', userId)
+        .maybeSingle();
+      const readingEntryId =
+        (checkinReading as { reading_entry_id?: string | null } | null)?.reading_entry_id ?? null;
+      if (readingEntryId) {
+        readingContext = await getShareCardReadingContext(admin, userId, readingEntryId);
+      }
+    } catch {
+      readingContext = null;
+    }
+  }
 
   // All of this user's proofs: Season slice for Growth tiles, all dates for streak on proof_date.
   const { data: userProofsData, error: userProofsError } = await admin
@@ -487,6 +512,7 @@ export async function createShareCard(
     skill_name: skillName,
     beat_k: beat?.k ?? null,
     beat_of: beat?.of ?? null,
+    reading_json: readingContext,
   };
 
   const { data: existingData, error: existingError } = await admin

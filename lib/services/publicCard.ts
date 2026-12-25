@@ -2,7 +2,7 @@
 // Server-only; returns null for unknown/invalid ids so /share/[cardId] can 404.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { EventType, ProofGrid, ShareCardData, UncertainFlags } from '@/lib/contracts';
+import type { EventType, ProofGrid, ShareCardData, SharedReadingContext, UncertainFlags } from '@/lib/contracts';
 import { CHECK_KEYS } from '@/lib/contracts';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { asRecord, numeric, toTier } from '@/lib/services/readModel';
@@ -29,11 +29,12 @@ export interface ShareCardRow {
   skill_name: string | null;
   beat_k: number | null;
   beat_of: number | null;
+  reading_json?: unknown;
   created_at: string;
 }
 
 export const SHARE_CARD_COLUMNS =
-  'id, proof_id, user_id, issue_no, proof_date, event_type, proof_score, capped, is_rescue, is_baseline, grid_json, uncertain_json, streak, card_quote, sharer_name, skill_name, beat_k, beat_of, created_at';
+  'id, proof_id, user_id, issue_no, proof_date, event_type, proof_score, capped, is_rescue, is_baseline, grid_json, uncertain_json, streak, card_quote, sharer_name, skill_name, beat_k, beat_of, reading_json, created_at';
 
 export function mapUncertainJson(value: unknown): UncertainFlags | null {
   const record = asRecord(value);
@@ -54,12 +55,38 @@ export function mapShareCardGrid(gridJson: unknown): ProofGrid {
   };
 }
 
-/** Snapshot row → public ShareCardData (never includes user/proof ids or contact data). */
-export function mapShareCardRow(row: ShareCardRow, practicePhotoUrl: string | null = null): ShareCardData {
+/** Parse the optional reading snapshot; privacy is enforced by the caller before mapping. */
+export function mapSharedReadingJson(value: unknown): SharedReadingContext | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const title = typeof record.title === 'string' ? record.title.trim() : '';
+  if (!title) return null;
+  const authors = Array.isArray(record.authors)
+    ? record.authors.filter((a): a is string => typeof a === 'string' && a.trim() !== '')
+    : [];
+  const rawPct = record.progressPct;
+  const progressPct =
+    typeof rawPct === 'number' && Number.isFinite(rawPct)
+      ? Math.max(0, Math.min(100, Math.round(rawPct)))
+      : null;
+  return { title, authors, progressPct };
+}
+
+/**
+ * Snapshot row → public ShareCardData (never includes user/proof ids or contact data).
+ * Reading context is included ONLY when the caller confirmed `shareReadingPublic === true`
+ * and the snapshot has a reading context; otherwise the key is omitted entirely.
+ */
+export function mapShareCardRow(
+  row: ShareCardRow,
+  practicePhotoUrl: string | null = null,
+  includeReading = true,
+): ShareCardData {
   const score = numeric(row.proof_score) ?? 0;
   const beatK = row.beat_k === null || row.beat_k === undefined ? null : Number(row.beat_k);
   const beatOf = row.beat_of === null || row.beat_of === undefined ? null : Number(row.beat_of);
-  return {
+  const reading = includeReading ? mapSharedReadingJson(row.reading_json) : null;
+  const mapped: ShareCardData = {
     cardId: row.id,
     issueNo: Number(row.issue_no),
     proofDate: row.proof_date,
@@ -77,6 +104,8 @@ export function mapShareCardRow(row: ShareCardRow, practicePhotoUrl: string | nu
     practicePhotoUrl,
     createdAt: row.created_at,
   };
+  if (reading) mapped.reading = reading;
+  return mapped;
 }
 
 /**
@@ -127,5 +156,15 @@ export async function getPublicShareCard(
   if (!data) return null;
   const row = data as ShareCardRow;
   const practicePhotoUrl = await practicePhotoUrlForProof(row.proof_id, admin);
-  return mapShareCardRow(row, practicePhotoUrl);
+  // Current privacy gate: reading context is shown ONLY while the author still opts in.
+  let includeReading = false;
+  const { data: privacy, error: privacyError } = await admin
+    .from('profiles')
+    .select('share_reading_public')
+    .eq('id', row.user_id)
+    .maybeSingle();
+  if (!privacyError) {
+    includeReading = (privacy as { share_reading_public?: boolean } | null)?.share_reading_public === true;
+  }
+  return mapShareCardRow(row, practicePhotoUrl, includeReading);
 }

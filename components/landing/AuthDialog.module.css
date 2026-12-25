@@ -1,4 +1,5 @@
 .dialog {
+  position: fixed;
   inset: 0;
   margin: auto;
   padding: 0;
@@ -6,8 +7,9 @@
   background: transparent;
   max-width: none;
   max-height: none;
-  width: auto;
-  height: auto;
+  /* Shrink-wrap the card so `margin: auto` centers it on desktop. */
+  width: fit-content;
+  height: fit-content;
   overflow: visible;
   color: var(--ink);
 }
@@ -19,9 +21,15 @@
 .card {
   position: relative;
   width: min(calc(100vw - 28px), 440px);
-  max-height: calc(100dvh - 28px);
+  max-height: calc(100vh - 28px);
+  max-height: calc(
+    100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
   overflow-y: auto;
-  padding: clamp(22px, 5vw, 30px) clamp(18px, 5vw, 28px) clamp(20px, 4vw, 26px);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: clamp(22px, 5vw, 30px) clamp(18px, 5vw, 28px)
+    calc(clamp(20px, 4vw, 26px) + env(safe-area-inset-bottom, 0px));
   background: var(--cream);
   color: var(--ink);
   border: 2.5px solid var(--ink);
@@ -149,6 +157,93 @@
   border: 2px dashed var(--leaf);
 }
 
+.googleBlock {
+  margin-bottom: 2px;
+}
+
+.googleButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px 13px;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-align: center;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.googleButton:hover:not(:disabled) {
+  background: var(--paper);
+}
+
+.googleButton:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 2px 0 var(--ink);
+}
+
+.googleButton:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.googleButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+}
+
+.googleGlyph {
+  display: block;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 15px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1 1 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ink);
+  opacity: 0.16;
+}
+
+.dividerText {
+  flex-shrink: 0;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  opacity: 0.72;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -242,11 +337,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .close {
+  .close,
+  .googleButton {
     transition: none;
   }
 
-  .close:active {
+  .close:active,
+  .googleButton:active:not(:disabled) {
     transform: none;
   }
 }

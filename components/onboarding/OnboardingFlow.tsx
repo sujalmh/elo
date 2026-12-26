@@ -495,7 +495,7 @@ export function OnboardingFlow({
                 sending={thread.sending}
                 languageCode={initialProfile.ollieLang ?? 'en-IN'}
                 ids={{ input: 'onboarding-input', send: 'onboarding-send', mic: 'onboarding-mic' }}
-                placeholder="Say a skill, or tell Ollie what you want to learn…"
+                placeholder="Name a skill…"
                 inputAriaLabel="Tell Ollie what you want to get better at"
                 voiceDisabled={preview}
                 voiceUnavailableMessage="Voice input is off in preview mode. Type below instead."

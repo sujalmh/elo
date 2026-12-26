@@ -390,6 +390,10 @@ export function RecorderScreen({
           headers: { Accept: 'application/json' },
           cache: 'no-store',
         });
+        if (res.status === 401) {
+          router.replace(PAGES.landing);
+          return;
+        }
         if (res.ok) {
           const data = (await res.json()) as CheckinContextResponse;
           if (data && data.event && data.plan) {
@@ -410,6 +414,10 @@ export function RecorderScreen({
         headers: { Accept: 'application/json' },
         cache: 'no-store',
       });
+      if (res.status === 401) {
+        router.replace(PAGES.landing);
+        return;
+      }
       if (!res.ok) throw new Error('bootstrap failed');
       const data = (await res.json()) as BootstrapResponse;
       if (!data || !data.today) {
@@ -423,7 +431,7 @@ export function RecorderScreen({
     } catch {
       setBootStatus('error');
     }
-  }, [checkinId]);
+  }, [checkinId, router]);
 
   useEffect(() => {
     if (!eventProp) void loadContext();

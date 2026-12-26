@@ -7,12 +7,13 @@
 
 import { z } from 'zod';
 import { DISPLAY_NAME_MAX, DISPLAY_NAME_MIN } from '@/lib/domain/types';
-import type { AuthResponse, SignupRequest } from '@/lib/contracts';
+import type { AuthResponse, MobileSignedInResponse, SignupRequest } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { json, withRoute } from '@/lib/http';
 import { checkRateLimit, clientIp, hashRateKey } from '@/lib/rateLimit';
 import { getProfile } from '@/lib/services/profiles';
 import { getSignedInState } from '@/lib/services/bootstrap';
+import { createStatelessAuthClient, sessionToMobileTokens } from '@/lib/services/mobileAuth';
 
 export const runtime = 'nodejs';
 
@@ -23,6 +24,7 @@ export const signupSchema = z
     displayName: z.string().trim().min(DISPLAY_NAME_MIN).max(DISPLAY_NAME_MAX),
     consent: z.literal(true),
     age18: z.literal(true),
+    client: z.enum(['web', 'mobile']).optional(),
   })
   .strict() satisfies z.ZodType<SignupRequest>;
 
@@ -86,8 +88,10 @@ export const POST = withRoute({ auth: 'public', schema: signupSchema }, async ({
     throw mapCreateUserError(createError ?? {});
   }
 
-  // Sign in through the SSR cookie client so the session cookies are set on this response.
-  const supabase = await getSupabase();
+  // Web: sign in through the SSR cookie client so session cookies are set on this response.
+  // Mobile: stateless anon client, tokens in the body, no cookie session written.
+  const mobile = body.client === 'mobile';
+  const supabase = mobile ? createStatelessAuthClient() : await getSupabase();
   const { data: sessionData, error: signInError } = await supabase.auth.signInWithPassword({
     email,
     password: body.password,
@@ -101,7 +105,8 @@ export const POST = withRoute({ auth: 'public', schema: signupSchema }, async ({
   }
   if (!sessionData.session || !sessionData.user) {
     // Fallback only: should not happen with an already-confirmed user.
-    return json<AuthResponse>({ status: 'confirm_email', email });
+    const fallback: AuthResponse = { status: 'confirm_email', email };
+    return json(fallback);
   }
 
   // The signup trigger inserts the profile row; fall back to an upsert if it is not visible yet.
@@ -120,5 +125,9 @@ export const POST = withRoute({ auth: 'public', schema: signupSchema }, async ({
   }
 
   const state = await getSignedInState(sessionData.user.id, admin);
+  if (mobile) {
+    const tokens = sessionToMobileTokens(sessionData.session);
+    return json<MobileSignedInResponse>({ status: 'signed_in', ...state, ...tokens });
+  }
   return json<AuthResponse>({ status: 'signed_in', ...state });
 });

@@ -91,6 +91,7 @@ const MIME_TO_EXT: Record<string, string> = {
   'audio/webm': 'webm',
   'audio/mp4': 'mp4',
   'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
   'audio/ogg': 'ogg',
   'audio/wav': 'wav',
 };

@@ -53,6 +53,8 @@ describe('MIME normalization + extensions', () => {
     expect(extensionForMime('audio/webm;codecs=opus')).toBe('webm');
     expect(extensionForMime('audio/mp4')).toBe('mp4');
     expect(extensionForMime('audio/x-m4a')).toBe('m4a');
+    expect(extensionForMime('audio/m4a')).toBe('m4a');
+    expect(extensionForMime('audio/m4a;codecs=mp4a.40.2')).toBe('m4a');
     expect(extensionForMime('audio/ogg;codecs=opus')).toBe('ogg');
     expect(extensionForMime('audio/wav')).toBe('wav');
     expect(extensionForMime('AUDIO/WAV; codecs=1')).toBe('wav');
@@ -65,6 +67,7 @@ describe('MIME normalization + extensions', () => {
     expect(extensionForMime('application/octet-stream')).toBeNull();
     expect(extensionForMime('')).toBeNull();
     expect(isAllowedAudioMime('audio/webm;codecs=opus')).toBe(true);
+    expect(isAllowedAudioMime('audio/m4a')).toBe(true);
     expect(isAllowedAudioMime('audio/mp3')).toBe(false);
   });
 

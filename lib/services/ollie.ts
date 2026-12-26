@@ -562,6 +562,8 @@ const VOICE_MIME_ALIASES: Record<string, string> = {
   'audio/x-wav': 'audio/wav',
   'audio/wave': 'audio/wav',
   'audio/vnd.wave': 'audio/wav',
+  // Expo Audio (iOS/Android) reports m4a recordings as audio/m4a.
+  'audio/m4a': 'audio/x-m4a',
 };
 
 const EXTENSION_MIME: Record<string, string> = {

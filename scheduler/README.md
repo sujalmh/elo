@@ -25,9 +25,11 @@ Requires a free Cloudflare account.
 ```powershell
 cd scheduler
 bunx wrangler@latest login                 # opens browser, approve once
-bunx wrangler@latest secret put CRON_SECRET # paste the Vercel Production CRON_SECRET (same value as .env.local)
+bunx wrangler@latest secret put CRON_SECRET # paste the Vercel Production CRON_SECRET from the Vercel dashboard
 bunx wrangler@latest deploy
 ```
+
+> **Secret note (verified 26 Dec):** the `CRON_SECRET` in the local `.env.local` is **not** the Vercel Production value — a prod cron probe with it returned `401`. Copy the value from Vercel → Project → Settings → Environment Variables (Production), or set a new shared value in both places. (`CALL_WEBHOOK_TOKEN` in `.env.local` does match prod.)
 
 Wrangler reads `APP_URL` from `wrangler.toml` (currently `https://elo-lyart-ten.vercel.app`). First deploy may ask you to pick a `*.workers.dev` subdomain — any name is fine; the Worker has no HTTP handler, only cron triggers.
 

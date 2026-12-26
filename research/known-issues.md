@@ -11,17 +11,21 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
      webhook `/api/webhooks/sarvam/outbound?token=…` maps `final_agent_variables.intent` and `snooze_minutes`
      onto participant response + snooze job. Unit tests green.
    - Local `.env.local` has all `SARVAM_VOICE_*`, `CALL_WEBHOOK_TOKEN`, `CRON_SECRET`,
-     `ELO_TEST_PHONE_E164`; `SARVAM_VOICE_CALLS_ENABLED=0`. **`NEXT_PUBLIC_APP_URL` is NOT set**, so the
-     outbound payload's `webhook_config.url` would be `http://localhost:3000/...` (unreachable by Sarvam).
-   - Test recipe: start a tunnel (ngrok/cloudflared), set `NEXT_PUBLIC_APP_URL=https://<tunnel>` and
-     `SARVAM_VOICE_CALLS_ENABLED=1` in `.env.local`, restart dev, save a phone with consent in Settings
+     `ELO_TEST_PHONE_E164`; `SARVAM_VOICE_CALLS_ENABLED=0`. **`NEXT_PUBLIC_APP_URL` is NOT set** (defaults to
+     localhost). Verified 26 Dec: local `CALL_WEBHOOK_TOKEN` **matches prod** (prod webhook with the local
+     token + `{}` returned 200 `{ok:true,processed:false}`), and local `CRON_SECRET` **does not** match prod
+     (prod cron with local secret returned 401).
+   - Test recipe (no tunnel needed): in `.env.local` set `NEXT_PUBLIC_APP_URL=https://elo-lyart-ten.vercel.app`
+     and `SARVAM_VOICE_CALLS_ENABLED=1`, restart dev, confirm the phone with consent in Settings
      (owner account currently has a saved consented phone ending 9448; `ELO_TEST_PHONE_E164` ends 4895 —
-     confirm which number to ring), create a skill/group activity with call reminder inside the window,
-     POST `/api/cron/activity-calls` with `Authorization: Bearer <CRON_SECRET>`, answer and say
-     "do it later" → expect participant response `later`, a snooze job at now+10/15/30, second cron
+     confirm which number to ring), create a skill/group activity with call reminder inside 08:00–21:30 IST,
+     POST `http://localhost:3000/api/cron/activity-calls` with the local `CRON_SECRET` (the local route
+     verifies against local env). The dialer embeds the prod webhook URL; prod verifies the matching token
+     and writes to the shared Supabase project, so the local UI reflects the state.
+     Say "do it later" → expect participant response `later`, a snooze job at now+10/15/30, second cron
      tick when due → callback with motivation line. Also check no-answer/busy and no-call-without-consent.
-   - Turn `SARVAM_VOICE_CALLS_ENABLED` back to `0` afterwards. Local dev uses the **production Supabase**
-     project, so clean test rows afterwards.
+   - Turn `SARVAM_VOICE_CALLS_ENABLED` back to `0` (and restore `NEXT_PUBLIC_APP_URL` if desired) afterwards.
+     Local dev uses the **production Supabase** project, so clean test rows afterwards.
 
 2. **[P1] Physical-device QA still pending (Android Chrome + iPhone Safari).**
    - Record → Ollie asks → answer → receipt end to end with a real mic (FC/WebKit).
@@ -67,10 +71,19 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
   Tanvi vouch proof `6a3a4f7e-5dcb-427f-bc22-f7b98403b749`; worked example Aisha 85.3 (Most Improved),
   Rohan 78.5, Tanvi 75.3, Riya 69.5.
 - Scheduler worker + README judge path / demo account / architecture / cron docs added (P0 commit).
-- Prod verified 26 Dec: `/api/health` 200 db ok; landing 200; latest API routes live; `CRON_SECRET` and
-  `CALL_WEBHOOK_TOKEN` present on Vercel (bogus-token probes 401, not 503); migrations 0006/0007 applied
-  on prod Supabase (all 7 tables, `claim_activity_call_jobs` RPC, `checkins.reading_entry_id`); buckets
-  `proof-audio`, `tts-audio`, `practice-photos` exist and are private.
+- Prod verified 26 Dec: `/api/health` 200 db ok; landing 200; latest API routes live (`8ea17ff` pushed, CI
+  green); `CRON_SECRET` and `CALL_WEBHOOK_TOKEN` present on Vercel (bogus-token probes 401, not 503);
+  migrations 0006/0007 applied on prod Supabase (all 7 tables, `claim_activity_call_jobs` RPC,
+  `checkins.reading_entry_id`); buckets `proof-audio`, `tts-audio`, `practice-photos` exist and are private.
+- Prod live smoke 26 Dec — **ALL PASS** (throwaway account cleaned up): signup → crew create → reading
+  overview (empty) → Open Library books search (8 results, "Atomic Habits") → add shelf entry → log reading
+  session (12 pages, currentPage=12, pagesThisWeek=12) → privacy patch → crew reading 200 → group activity
+  create 201 → list → respond `in` persisted → contact consent + callable → account delete 200 (auth user
+  gone; no orphan crew). Also verified on prod: demo login, bootstrap (Hostel Crew, Guitar, 4 members),
+  crew overview (boardRanked=3, feed 4), skill overview, public share card `W5N6SndzHdiBq3hR`, leaderboard
+  (`Guitar`, myRating 1020.23, 1 entry). Reading overview without a Reading skill returns 409 by design.
+- Final DB state after cleanup + smoke: 5 users (4 demo + owner), 2 crews (Hostel Crew `CREW26`, Sujis crew
+  `AR6Z36`), 1 activity (`Guitar`, call_reminder=false), 0 call jobs, 0 witnesses.
 - `bun run verify` green on 26 Dec: typegen + tsc + 28 test files / 370 tests + next build.
 - Photo picker camera-only bug — fixed `81fe6b1` (no `capture` attributes remain).
 - Receipt "1 sessions" plural, notebook ellipsis/clamp, Today recent-meta wrap — fixed `ccf69b6`.

@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Elo",
+    "slug": "elo-mobile",
+    "scheme": "elo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.elo.mobile",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Elo uses the microphone so you can record a short spoken proof for Ollie to hear.",
+        "NSPhotoLibraryUsageDescription": "Elo lets you attach an optional practice photo to your practice log or proof card."
+      }
+    },
+    "android": {
+      "package": "app.elo.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#1E2A78",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": ["RECORD_AUDIO", "READ_MEDIA_IMAGES"]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Elo uses the microphone so you can record a short spoken proof for Ollie to hear."
+        }
+      ],
+      "expo-font",
+      "expo-sharing",
+      "expo-splash-screen"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

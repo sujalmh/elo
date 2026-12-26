@@ -1,0 +1,1025 @@
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  type StyleProp,
+  type TextInputProps,
+  type TextProps,
+  type TextStyle,
+  type ViewStyle,
+  View,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
+import { colors, fonts, radii, shadows, space, type as typeStyles } from '@/theme/tokens';
+import { BackIcon, CloseIcon } from './icons';
+import type { AvatarColor, CheckKey, ProofGrid } from '@/api/contracts';
+
+/* ------------------------------------------------------------------ */
+/* Text                                                                 */
+/* ------------------------------------------------------------------ */
+
+export type TextVariant = keyof typeof typeStyles;
+
+export function Txt({
+  variant = 'body',
+  color,
+  style,
+  children,
+  ...rest
+}: TextProps & { variant?: TextVariant; color?: string }) {
+  return (
+    <Text {...rest} style={[typeStyles[variant], color ? { color } : null, style]}>
+      {children}
+    </Text>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Screen scaffold                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface ScreenProps {
+  children: React.ReactNode;
+  scroll?: boolean;
+  footer?: React.ReactNode;
+  bottomPad?: number;
+  contentStyle?: StyleProp<ViewStyle>;
+  keyboard?: boolean;
+}
+
+export function Screen({ children, scroll = true, footer, bottomPad = 28, contentStyle, keyboard = false }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const inner = scroll ? (
+    <ScrollView
+      style={styles.flex}
+      contentContainerStyle={[{ paddingBottom: bottomPad, paddingHorizontal: space.xl }, contentStyle]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      {children}
+    </ScrollView>
+  ) : (
+    <View style={[styles.flex, { paddingHorizontal: space.xl }, contentStyle]}>{children}</View>
+  );
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      {keyboard ? (
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {inner}
+        </KeyboardAvoidingView>
+      ) : (
+        inner
+      )}
+      {footer ? (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>{footer}</View>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+export function TopBar({
+  title,
+  eyebrow,
+  right,
+  onBack,
+  hideBack = false,
+}: {
+  title?: string;
+  eyebrow?: string;
+  right?: React.ReactNode;
+  onBack?: () => void;
+  hideBack?: boolean;
+}) {
+  const handleBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+  return (
+    <View style={styles.topBar}>
+      {!hideBack ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={handleBack}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
+          hitSlop={10}
+        >
+          <BackIcon size={22} />
+        </Pressable>
+      ) : (
+        <View style={styles.backSpacer} />
+      )}
+      <View style={styles.topBarCopy}>
+        {eyebrow ? (
+          <Txt variant="eyebrow" numberOfLines={1}>
+            {eyebrow}
+          </Txt>
+        ) : null}
+        {title ? (
+          <Txt variant="subhead" numberOfLines={1} style={styles.topBarTitle}>
+            {title}
+          </Txt>
+        ) : null}
+      </View>
+      <View style={styles.topBarRight}>{right}</View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards, ribbons, seals                                                */
+/* ------------------------------------------------------------------ */
+
+export function Card({
+  children,
+  style,
+  tone = 'cream',
+  flat = false,
+  padded = true,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  tone?: 'cream' | 'white' | 'paper' | 'indigo' | 'marigoldSoft' | 'leafSoft' | 'skySoft' | 'vermilionSoft';
+  flat?: boolean;
+  padded?: boolean;
+}) {
+  const bg: Record<string, string> = {
+    cream: colors.cream,
+    white: colors.white,
+    paper: colors.paper,
+    indigo: colors.indigo,
+    marigoldSoft: colors.marigoldSoft,
+    leafSoft: colors.leafSoft,
+    skySoft: colors.skySoft,
+    vermilionSoft: colors.vermilionSoft,
+  };
+  return (
+    <View
+      style={[
+        styles.card,
+        padded && styles.cardPadded,
+        { backgroundColor: bg[tone] },
+        flat ? shadows.cardSmall : shadows.card,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function Ribbon({
+  children,
+  tone = 'marigold',
+  style,
+}: {
+  children: React.ReactNode;
+  tone?: 'marigold' | 'indigo' | 'vermilion' | 'leaf' | 'cream';
+  style?: StyleProp<ViewStyle>;
+}) {
+  const map: Record<string, { bg: string; fg: string }> = {
+    marigold: { bg: colors.marigold, fg: colors.ink },
+    indigo: { bg: colors.indigo, fg: colors.cream },
+    vermilion: { bg: colors.vermilion, fg: colors.cream },
+    leaf: { bg: colors.leaf, fg: colors.cream },
+    cream: { bg: colors.cream, fg: colors.ink },
+  };
+  const t = map[tone] ?? map.marigold;
+  return (
+    <View style={[styles.ribbon, { backgroundColor: t.bg }, style]}>
+      <Text style={[styles.ribbonText, { color: t.fg }]} numberOfLines={1}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+export function Seal({
+  label,
+  tone = 'marigold',
+  size = 34,
+}: {
+  label: string;
+  tone?: 'marigold' | 'indigo' | 'vermilion' | 'leaf' | 'cream';
+  size?: number;
+}) {
+  const map: Record<string, { bg: string; fg: string }> = {
+    marigold: { bg: colors.marigold, fg: colors.ink },
+    indigo: { bg: colors.indigo, fg: colors.cream },
+    vermilion: { bg: colors.vermilion, fg: colors.cream },
+    leaf: { bg: colors.leaf, fg: colors.cream },
+    cream: { bg: colors.cream, fg: colors.ink },
+  };
+  const t = map[tone] ?? map.marigold;
+  return (
+    <View style={[styles.seal, { width: size, height: size, borderRadius: size / 2, backgroundColor: t.bg }]}>
+      <Text style={[styles.sealText, { color: t.fg, fontSize: size * 0.42 }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export function Badge({
+  label,
+  tone = 'neutral',
+}: {
+  label: string;
+  tone?: 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
+}) {
+  const map: Record<string, { bg: string; fg: string }> = {
+    neutral: { bg: colors.paper, fg: colors.ink },
+    leaf: { bg: colors.leaf, fg: colors.cream },
+    marigold: { bg: colors.marigold, fg: colors.ink },
+    vermilion: { bg: colors.vermilion, fg: colors.cream },
+    indigo: { bg: colors.indigo, fg: colors.cream },
+    sky: { bg: colors.sky, fg: colors.cream },
+  };
+  const t = map[tone] ?? map.neutral;
+  return (
+    <View style={[styles.badge, { backgroundColor: t.bg }]}>
+      <Text style={[styles.badgeText, { color: t.fg }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Buttons + chips                                                      */
+/* ------------------------------------------------------------------ */
+
+type BtnVariant = 'primary' | 'secondary' | 'indigo' | 'danger' | 'ghost' | 'leaf';
+type BtnSize = 'sm' | 'md' | 'lg';
+
+export function Btn({
+  label,
+  onPress,
+  variant = 'primary',
+  size = 'lg',
+  disabled = false,
+  loading = false,
+  full = true,
+  icon,
+  style,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  variant?: BtnVariant;
+  size?: BtnSize;
+  disabled?: boolean;
+  loading?: boolean;
+  full?: boolean;
+  icon?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  const variantMap: Record<BtnVariant, { bg: string; fg: string; border: string }> = {
+    primary: { bg: colors.marigold, fg: colors.ink, border: colors.ink },
+    secondary: { bg: colors.cream, fg: colors.ink, border: colors.ink },
+    indigo: { bg: colors.indigo, fg: colors.cream, border: colors.ink },
+    danger: { bg: colors.vermilion, fg: colors.cream, border: colors.ink },
+    ghost: { bg: 'transparent', fg: colors.ink, border: 'transparent' },
+    leaf: { bg: colors.leaf, fg: colors.cream, border: colors.ink },
+  };
+  const v = variantMap[variant];
+  const h = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
+  const fs = size === 'lg' ? 17 : size === 'md' ? 15.5 : 14;
+  const isDisabled = disabled || loading;
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
+      disabled={isDisabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.btn,
+        {
+          height: h,
+          backgroundColor: v.bg,
+          borderColor: v.border,
+          borderWidth: variant === 'ghost' ? 0 : 2,
+          paddingHorizontal: size === 'sm' ? 14 : 18,
+          alignSelf: full ? 'stretch' : 'flex-start',
+        },
+        variant !== 'ghost' && shadows.primary,
+        pressed && !isDisabled && styles.btnPressed,
+        isDisabled && { opacity: 0.48 },
+        style,
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={v.fg} size="small" />
+      ) : icon ? (
+        icon
+      ) : null}
+      <Text style={[styles.btnText, { color: v.fg, fontSize: fs }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Chip({
+  label,
+  selected = false,
+  onPress,
+  tone = 'indigo',
+  small = false,
+  disabled = false,
+  leading,
+  style,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+  tone?: 'indigo' | 'marigold' | 'leaf';
+  small?: boolean;
+  disabled?: boolean;
+  leading?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const selectedBg = tone === 'marigold' ? colors.marigold : tone === 'leaf' ? colors.leaf : colors.indigo;
+  const selectedFg = tone === 'marigold' ? colors.ink : colors.cream;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      disabled={disabled || !onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        small && styles.chipSmall,
+        {
+          backgroundColor: selected ? selectedBg : colors.cream,
+          opacity: disabled ? 0.45 : 1,
+        },
+        pressed && styles.btnPressed,
+        style,
+      ]}
+    >
+      {leading}
+      <Text style={[styles.chipText, small && { fontSize: 13 }, { color: selected ? selectedFg : colors.ink }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function IconButton({
+  onPress,
+  children,
+  accessibilityLabel,
+  style,
+}: {
+  onPress: () => void;
+  children: React.ReactNode;
+  accessibilityLabel: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed, style]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Inputs                                                               */
+/* ------------------------------------------------------------------ */
+
+export function Field({
+  label,
+  hint,
+  error,
+  style,
+  inputStyle,
+  multiline,
+  ...rest
+}: TextInputProps & {
+  label?: string;
+  hint?: string;
+  error?: string | null;
+  style?: StyleProp<ViewStyle>;
+  inputStyle?: StyleProp<TextStyle>;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[styles.fieldWrap, style]}>
+      {label ? <Txt variant="label" style={styles.fieldLabel}>{label}</Txt> : null}
+      <TextInput
+        {...rest}
+        multiline={multiline}
+        placeholderTextColor={colors.inkMuted}
+        onFocus={(e) => {
+          setFocused(true);
+          rest.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          rest.onBlur?.(e);
+        }}
+        style={[
+          styles.input,
+          multiline && styles.inputMultiline,
+          focused && { borderColor: colors.indigo, backgroundColor: colors.white },
+          error ? { borderColor: colors.vermilion } : null,
+          inputStyle,
+        ]}
+      />
+      {error ? (
+        <Txt variant="small" color={colors.vermilionDeep} style={styles.fieldHint}>
+          {error}
+        </Txt>
+      ) : hint ? (
+        <Txt variant="small" style={styles.fieldHint}>
+          {hint}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+export function ToggleRow({
+  title,
+  subtitle,
+  value,
+  onValueChange,
+  disabled = false,
+}: {
+  title: string;
+  subtitle?: string;
+  value: boolean;
+  onValueChange: (next: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <View style={styles.toggleRow}>
+      <View style={styles.flex}>
+        <Txt variant="bodyMedium">{title}</Txt>
+        {subtitle ? (
+          <Txt variant="small" style={{ marginTop: 2 }}>
+            {subtitle}
+          </Txt>
+        ) : null}
+      </View>
+      <Switch
+        value={value}
+        onValueChange={onValueChange}
+        disabled={disabled}
+        trackColor={{ false: colors.paperDeep, true: colors.leaf }}
+        thumbColor={colors.cream}
+        ios_backgroundColor={colors.paperDeep}
+      />
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Banners, loads, empties                                              */
+/* ------------------------------------------------------------------ */
+
+export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <View style={styles.errorBanner} accessibilityRole="alert">
+      <Txt variant="small" color={colors.vermilionDeep} style={styles.flex}>
+        {message}
+      </Txt>
+      {onRetry ? (
+        <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button">
+          <Txt variant="label" color={colors.indigo}>
+            Retry
+          </Txt>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function NoticeBanner({ message, tone = 'info' }: { message: string; tone?: 'info' | 'success' | 'warn' }) {
+  const map = {
+    info: { bg: colors.skySoft, fg: colors.ink, border: colors.ink },
+    success: { bg: colors.leafSoft, fg: colors.ink, border: colors.ink },
+    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: colors.ink },
+  } as const;
+  const t = map[tone];
+  return (
+    <View style={[styles.notice, { backgroundColor: t.bg, borderColor: t.border }]}>
+      <Txt variant="small" color={t.fg}>
+        {message}
+      </Txt>
+    </View>
+  );
+}
+
+export function LoadingView({ label = 'Loading…' }: { label?: string }) {
+  return (
+    <View style={styles.centered}>
+      <ActivityIndicator color={colors.indigo} size="large" />
+      <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 12 }}>
+        {label}
+      </Txt>
+    </View>
+  );
+}
+
+export function ErrorState({
+  title = 'Something went wrong',
+  message,
+  onRetry,
+  retryLabel = 'Try again',
+}: {
+  title?: string;
+  message: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+}) {
+  return (
+    <View style={styles.stateWrap}>
+      <Card tone="vermilionSoft" style={{ width: '100%' }}>
+        <Txt variant="heading">{title}</Txt>
+        <Txt variant="body" style={{ marginTop: 6 }}>
+          {message}
+        </Txt>
+        {onRetry ? (
+          <Btn label={retryLabel} onPress={onRetry} variant="secondary" size="md" style={{ marginTop: 14 }} />
+        ) : null}
+      </Card>
+    </View>
+  );
+}
+
+export function EmptyState({
+  title,
+  message,
+  actionLabel,
+  onAction,
+  tone = 'cream',
+}: {
+  title: string;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  tone?: 'cream' | 'paper' | 'marigoldSoft';
+}) {
+  return (
+    <Card tone={tone}>
+      <Txt variant="heading">{title}</Txt>
+      <Txt variant="body" style={{ marginTop: 6 }}>
+        {message}
+      </Txt>
+      {actionLabel && onAction ? (
+        <Btn label={actionLabel} onPress={onAction} variant="secondary" size="md" style={{ marginTop: 14 }} />
+      ) : null}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Small display pieces                                                 */
+/* ------------------------------------------------------------------ */
+
+const AVATAR_BG: Record<AvatarColor, { bg: string; fg: string }> = {
+  marigold: { bg: colors.marigold, fg: colors.ink },
+  leaf: { bg: colors.leaf, fg: colors.cream },
+  indigo: { bg: colors.indigo, fg: colors.cream },
+  vermilion: { bg: colors.vermilion, fg: colors.cream },
+  sky: { bg: colors.sky, fg: colors.cream },
+  rose: { bg: colors.rose, fg: colors.cream },
+};
+
+export function Avatar({
+  name,
+  color = 'marigold',
+  size = 38,
+}: {
+  name: string;
+  color?: AvatarColor;
+  size?: number;
+}) {
+  const t = AVATAR_BG[color] ?? AVATAR_BG.marigold;
+  const initial = (name.trim()[0] ?? '?').toUpperCase();
+  return (
+    <View
+      style={[
+        styles.avatar,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: t.bg },
+      ]}
+    >
+      <Text style={[styles.avatarText, { color: t.fg, fontSize: size * 0.42 }]}>{initial}</Text>
+    </View>
+  );
+}
+
+export function ProgressBar({
+  value,
+  color = colors.marigold,
+  height = 12,
+}: {
+  value: number;
+  color?: string;
+  height?: number;
+}) {
+  const pct = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+  return (
+    <View style={[styles.progressTrack, { height, borderRadius: height / 2 }]}>
+      <View
+        style={{
+          width: `${Math.round(pct * 100)}%`,
+          height: '100%',
+          backgroundColor: color,
+          borderRadius: height / 2,
+        }}
+      />
+    </View>
+  );
+}
+
+export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.divider, style]} />;
+}
+
+export function SectionHeader({
+  title,
+  caption,
+  right,
+}: {
+  title: string;
+  caption?: string;
+  right?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.flex}>
+        <Txt variant="heading">{title}</Txt>
+        {caption ? (
+          <Txt variant="small" style={{ marginTop: 2 }}>
+            {caption}
+          </Txt>
+        ) : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function ScoreMedallion({
+  score,
+  capped = false,
+  size = 128,
+  caption = 'PROOF SCORE',
+}: {
+  score: number | null;
+  capped?: boolean;
+  size?: number;
+  caption?: string;
+}) {
+  const bg = score === null ? colors.paper : score >= 8 ? colors.leaf : score >= 5 ? colors.marigold : colors.vermilion;
+  const fg = score !== null && score >= 8 ? colors.cream : score !== null && score >= 5 ? colors.ink : colors.cream;
+  return (
+    <View
+      style={[
+        styles.medallion,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
+      ]}
+    >
+      <Text style={[styles.medallionScore, { color: fg, fontSize: size * 0.36 }]}>{score === null ? '—' : score.toFixed(1)}</Text>
+      <Text style={[styles.medallionCaption, { color: fg, fontSize: Math.max(8.5, size * 0.078) }]}>
+        {capped ? `${caption} · CAPPED` : caption}
+      </Text>
+    </View>
+  );
+}
+
+const PROOF_FIVE: readonly { key: keyof ProofGrid; label: string }[] = [
+  { key: 'showUp', label: 'Show up' },
+  { key: 'evidence', label: 'Evidence' },
+  { key: 'explain', label: 'Explain' },
+  { key: 'struggle', label: 'Struggle' },
+  { key: 'growth', label: 'Growth' },
+];
+
+export function ProofTiles({
+  grid,
+  uncertain,
+  compact = false,
+}: {
+  grid: ProofGrid | null | undefined;
+  uncertain?: Partial<Record<CheckKey, boolean>> | null;
+  compact?: boolean;
+}) {
+  if (!grid) return null;
+  return (
+    <View style={styles.tilesRow}>
+      {PROOF_FIVE.map(({ key, label }) => {
+        const raw = grid[key];
+        const isUncertain = key !== 'showUp' && key !== 'growth' && uncertain?.[key as CheckKey] === true;
+        const value = isUncertain ? '?' : String(raw);
+        const bg = value === '?' ? colors.paper : raw === 2 ? colors.leaf : raw === 1 ? colors.marigold : colors.paper;
+        const fg = value === '?' ? colors.inkSoft : raw === 2 ? colors.cream : colors.ink;
+        return (
+          <View key={key} style={styles.tileCol}>
+            <View
+              style={[
+                styles.tile,
+                compact && styles.tileCompact,
+                { backgroundColor: bg },
+              ]}
+            >
+              <Text style={[styles.tileVal, compact && { fontSize: 16 }, { color: fg }]}>{value}</Text>
+            </View>
+            <Txt variant="tiny" style={styles.tileLabel} numberOfLines={1}>
+              {label}
+            </Txt>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Bottom sheet modal                                                   */
+/* ------------------------------------------------------------------ */
+
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+  footer,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={styles.sheetScrim} onPress={onClose} accessibilityLabel="Close sheet" />
+        <View style={[styles.sheetPanel, { paddingBottom: Math.max(insets.bottom, 18) }]}>
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHead}>
+            <Txt variant="heading" style={styles.flex}>
+              {title}
+            </Txt>
+            <IconButton onPress={onClose} accessibilityLabel="Close">
+              <CloseIcon size={20} />
+            </IconButton>
+          </View>
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {children}
+          </ScrollView>
+          {footer ? <View style={{ paddingTop: 10 }}>{footer}</View> : null}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Styles                                                               */
+/* ------------------------------------------------------------------ */
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.cream },
+  footer: {
+    borderTopWidth: 2,
+    borderTopColor: colors.ink,
+    backgroundColor: colors.cream,
+    paddingHorizontal: space.xl,
+    paddingTop: space.md,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.lg,
+    paddingTop: 4,
+    paddingBottom: 8,
+    minHeight: 52,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.cream,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
+  },
+  backBtnPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #1b1a2f' },
+  backSpacer: { width: 40 },
+  topBarCopy: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  topBarTitle: { textAlign: 'center' },
+  topBarRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
+  card: {
+    borderRadius: radii.lg,
+    borderWidth: 2,
+    borderColor: colors.ink,
+  },
+  cardPadded: { padding: space.lg },
+  ribbon: {
+    alignSelf: 'flex-start',
+    borderRadius: radii.pill,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  ribbonText: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.4 },
+  seal: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
+  },
+  sealText: { fontFamily: fonts.bold },
+  badge: {
+    alignSelf: 'flex-start',
+    borderRadius: radii.pill,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  badgeText: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.2 },
+  btn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: radii.lg,
+    borderColor: colors.ink,
+  },
+  btnPressed: { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: '1px 1px 0px #1b1a2f' },
+  btnText: { fontFamily: fonts.bold, letterSpacing: 0.1 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 42,
+    borderRadius: radii.pill,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: colors.cream,
+  },
+  chipSmall: { minHeight: 34, paddingHorizontal: 11, paddingVertical: 5 },
+  chipText: { fontFamily: fonts.semibold, fontSize: 14.5 },
+  fieldWrap: { marginBottom: space.md },
+  fieldLabel: { marginBottom: 6 },
+  input: {
+    minHeight: 50,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: radii.md,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  inputMultiline: { minHeight: 104, textAlignVertical: 'top' },
+  fieldHint: { marginTop: 5 },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.vermilionSoft,
+    borderWidth: 2,
+    borderColor: colors.vermilion,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: space.md,
+  },
+  notice: {
+    borderWidth: 2,
+    borderRadius: radii.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: space.md,
+  },
+  centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48 },
+  stateWrap: { paddingTop: 24, alignItems: 'center' },
+  avatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.ink,
+  },
+  avatarText: { fontFamily: fonts.bold },
+  progressTrack: {
+    width: '100%',
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+    overflow: 'hidden',
+  },
+  divider: { height: 2, backgroundColor: colors.ink, opacity: 0.12, marginVertical: space.md },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: space.xl,
+    marginBottom: space.md,
+  },
+  medallion: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: colors.ink,
+    ...shadows.card,
+  },
+  medallionScore: { fontFamily: fonts.display, lineHeight: undefined, marginTop: 4 },
+  medallionCaption: { fontFamily: fonts.bold, letterSpacing: 0.8, marginTop: 2 },
+  tilesRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  tileCol: { flex: 1, alignItems: 'center' },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileCompact: { width: 32, height: 32, borderRadius: 8 },
+  tileVal: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24 },
+  tileLabel: { marginTop: 4, textAlign: 'center' },
+  sheetRoot: { flex: 1, justifyContent: 'flex-end' },
+  sheetScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.scrim,
+  },
+  sheetPanel: {
+    maxHeight: '86%',
+    minHeight: 220,
+    backgroundColor: colors.cream,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 3,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: colors.ink,
+    paddingHorizontal: space.xl,
+    paddingTop: 10,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 46,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: colors.ink,
+    opacity: 0.35,
+    marginBottom: 8,
+  },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+});

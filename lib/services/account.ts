@@ -6,9 +6,11 @@
 //        proofs.audio_path / answer_audio_path     -> bucket `proof-audio`
 //        proofs.question_audio_path                -> bucket `tts-audio`
 //        recall_prompts.question_audio_paths_json  -> bucket `tts-audio`
+//        checkins.photo_path                       -> bucket `practice-photos`
 //      plus a best-effort folder sweep for orphans:
 //        `proof-audio` under `{crew_id}/{user_id}/…` for every Crew the user belonged to,
-//        `tts-audio` under `{proof_id}/…` for every proof row the user owns.
+//        `tts-audio` under `{proof_id}/…` for every proof row the user owns,
+//        `practice-photos` under `{user_id}/…` for every object the user uploaded.
 //   2. Remove those objects from Storage (Storage is not cascaded by Postgres). Failures are
 //      logged as counts and do NOT block deletion: the account must still go away.
 //   3. Delete the auth user via the admin API. Every public.* row the user owns cascades via FK
@@ -22,6 +24,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DeleteAccountResponse } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
+import { PRACTICE_PHOTO_BUCKET } from '@/lib/services/photos';
 import { AUDIO_BUCKET, TTS_BUCKET, extractStoragePaths } from '@/lib/services/retention';
 
 const REMOVE_CHUNK = 100;
@@ -36,6 +39,10 @@ interface ProofStorageRow {
   audio_path: string | null;
   answer_audio_path: string | null;
   question_audio_path: string | null;
+}
+
+interface CheckinPhotoRow {
+  photo_path: string | null;
 }
 
 interface IdRow {
@@ -132,6 +139,11 @@ export async function deleteAccount(userId: string, admin: SupabaseClient): Prom
     admin.from('recall_prompts').select('question_audio_paths_json').eq('user_id', userId),
   );
 
+  const checkins = await readRows<CheckinPhotoRow>(
+    'checkins',
+    admin.from('checkins').select('photo_path').eq('user_id', userId),
+  );
+
   const memberships = await readRows<IdRow>(
     'crew_members',
     admin.from('crew_members').select('crew_id').eq('user_id', userId),
@@ -144,6 +156,7 @@ export async function deleteAccount(userId: string, admin: SupabaseClient): Prom
 
   const proofBucketPaths = new Set<string>();
   const ttsBucketPaths = new Set<string>();
+  const photoBucketPaths = new Set<string>();
   const crewIds = new Set<string>();
   const proofIds = new Set<string>();
 
@@ -156,6 +169,9 @@ export async function deleteAccount(userId: string, admin: SupabaseClient): Prom
   }
   for (const prompt of recallPrompts) {
     for (const path of extractStoragePaths(prompt.question_audio_paths_json)) ttsBucketPaths.add(path);
+  }
+  for (const checkin of checkins) {
+    if (isPath(checkin.photo_path)) photoBucketPaths.add(checkin.photo_path);
   }
   for (const row of memberships) if (row.crew_id) crewIds.add(row.crew_id);
   for (const row of createdCrews) if (row.id) crewIds.add(row.id);
@@ -171,13 +187,20 @@ export async function deleteAccount(userId: string, admin: SupabaseClient): Prom
       ttsBucketPaths.add(path);
     }
   }
+  // Practice photos live under `{user_id}/{proof_date}/{checkin_id}.{ext}`; sweep the whole
+  // user folder so photos whose check-in row was removed or replaced are cleaned up too.
+  for (const path of await listObjectPaths(admin, PRACTICE_PHOTO_BUCKET, userId)) {
+    photoBucketPaths.add(path);
+  }
 
   /* 2b. Remove Storage objects (counts logged; failures never block account deletion) */
   const proofResult = await removeObjects(admin, AUDIO_BUCKET, [...proofBucketPaths]);
   const ttsResult = await removeObjects(admin, TTS_BUCKET, [...ttsBucketPaths]);
+  const photoResult = await removeObjects(admin, PRACTICE_PHOTO_BUCKET, [...photoBucketPaths]);
   console.info('[account] storage cleanup', {
     proofAudio: { removed: proofResult.removed, failed: proofResult.failed },
     ttsAudio: { removed: ttsResult.removed, failed: ttsResult.failed },
+    practicePhotos: { removed: photoResult.removed, failed: photoResult.failed },
   });
 
   /* 3. PII-free analytics marker (user_id NULL so it survives the user deletion) */

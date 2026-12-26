@@ -302,6 +302,8 @@ export function LogPracticeSheet({
 
   const handleCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
+    /* A file picker cancel event bubbles from the photo input — that must not close the sheet. */
+    if (event.target !== dialogRef.current) return;
     requestClose();
   };
 

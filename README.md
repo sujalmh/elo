@@ -8,8 +8,17 @@ Elo is a skill-and-habit tracker for small friend groups. Everyone builds a shel
 
 - **Live app:** https://elo-lyart-ten.vercel.app
 - **Repo:** https://github.com/sujalmh/elo
+- **Demo account:** `riya.demo@elo.app` / `EloDemo!2026` — seeded Crew **Hostel Crew** (join code `CREW26`)
+- **90-second demo video:** _TODO — paste the final video link here before submission_
 - **Design:** [Painted League board](design/sketch-board.webp) · [UI plan](design/ui-plan.md) · [preview](design/elo-preview.html) · [full board](design/sketch-board.html)
 - **Plans (reference):** [feature plan](research/feature-plan.md) · [product spec](research/reference/product-spec.md) · [architecture](research/reference/architecture.md) · [implementation plan](research/reference/implementation-plan.md) · [research](research/reference/plan.md)
+
+## Try it in 2 minutes (judges)
+
+1. Open **https://elo-lyart-ten.vercel.app**.
+2. **Fast path:** sign in as `riya.demo@elo.app` / `EloDemo!2026` → Crew **Hostel Crew** (Season 1 seeded with Riya · Aisha · Rohan · Tanvi). Look at **Today** (skills shelf, proof prompt, 2-minute plan), **Crew** (Season League, Daily board, gated proof feed, Vouch), **Skill** (ladder, focus, practice log, Elo/global ladder), and a real public **Proof Card**: https://elo-lyart-ten.vercel.app/share/W5N6SndzHdiBq3hR
+3. **Your own run:** create an account (email/password or **Continue with Google**, 18+ consent) → onboarding with Ollie → name a skill → **Crew** → create a Crew or join `CREW26` (Hostel Crew) → **Today → Record proof** → answer Ollie's question → **Receipt** → share the Proof Card. Reading/Books skills unlock the bookshelf, Open Library search, reading pace and Crew reads.
+4. Call-reminder notes: activities with call reminders appear on Today/Crew; live outbound calls are off by default (`SARVAM_VOICE_CALLS_ENABLED=0`) and the UI only shows real server call state.
 
 ## What works today (Day 1 + feedback pass + web expansion)
 
@@ -64,27 +73,51 @@ Raw evidence is git-ignored in `research/probes/day0-results.json` (synthetic fi
 
 ```bash
 bun install
-cp .env.example .env.local   # fill Supabase URL/keys, Sarvam key, secrets
+cp .env.example .env.local   # fill Supabase URL/keys, Sarvam key, secrets (+ Firebase for Google, Sarvam Voice for calls)
 # Apply supabase/migrations/0001_init.sql → 0002_rls.sql → 0003_functions.sql → 0004_multiskill_photos_voice.sql → 0005_skill_catalogue_elo.sql → 0006_activities_calls.sql → 0007_reading_skill.sql
 # Create the private storage buckets (proof-audio, tts-audio, practice-photos):
 bun scripts/setup-storage.ts
 bun run dev                  # http://localhost:3000
-bun run verify               # typegen + tsc + vitest + next build
+bun run verify               # typegen + tsc + vitest (28 files / 370 tests) + next build
+bun scripts/verify-demo-seed.ts      # verify the seeded Hostel Crew demo state (read-only)
+bun scripts/seed-demo.ts --apply     # refresh the Hostel Crew demo (resets only the 4 demo accounts)
 bun scripts/day0-probes.ts --section=stt,tts,chat,prism,chat-fallback
 VERIFY_BASE_URL=http://localhost:3111 bun scripts/verify-proofs.ts   # live proof-pipeline smoke
 ```
 
-Stack: Next.js 16 (App Router, TypeScript strict), CSS Modules on Painted League tokens, Supabase (Postgres + Auth + private Storage, BFF with service-role server access and deny-all RLS), Sarvam AI, Vitest, Vercel (`bom1` project).
+### Scheduler (cron)
 
-## Honest limits (as of Day 1 + feedback pass)
+`POST /api/cron/activity-calls` (per-minute reminder scheduler) and `GET /api/cron/retention` (daily cleanup) require `Authorization: Bearer <CRON_SECRET>`. The `scheduler/` Cloudflare Worker runs both on Cloudflare's free Workers plan (100k requests/day, 5 cron triggers, 1-minute granularity — this uses ~1,441 invocations/day):
 
-- **Physical device QA is not done yet.** Mic capture, MIME handling and playback have been verified only in desktop Chrome (including a fake-mic MediaRecorder run); Android Chrome and iPhone Safari are the Day-2 hard gate.
+```powershell
+cd scheduler
+bunx wrangler@latest login
+bunx wrangler@latest secret put CRON_SECRET   # same value as Vercel Production CRON_SECRET
+bunx wrangler@latest deploy
+```
+
+Manual trigger for tests/demo:
+
+```powershell
+$secret = (Select-String -Path .env.local -Pattern '^CRON_SECRET=(.*)$').Matches.Groups[1].Value
+Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/cron/activity-calls -Headers @{ Authorization = "Bearer $secret" }
+```
+
+Real call-reminder testing needs a public webhook origin (the outbound call payload embeds `${NEXT_PUBLIC_APP_URL}/api/webhooks/sarvam/outbound?token=…`): expose localhost with a tunnel, set `NEXT_PUBLIC_APP_URL=https://<tunnel-host>` and `SARVAM_VOICE_CALLS_ENABLED=1` in `.env.local`, restart dev, then create an activity with a call reminder inside the **08:00–21:30 IST** calling window (skill lead 0 min, Crew group lead 30 min; max 3 callbacks; consent required). Set calls back to `0` afterwards.
+
+Architecture: the browser only talks to Next.js route handlers; all DB/storage access is server-side with the Supabase service role after cookie-session authz, behind deny-all RLS and service-role-only RPCs. Pure TypeScript modules own scoring (`lib/scoring`), call-window/callback rules (`lib/domain/activityCalls.ts`) and reading progress (`lib/domain/reading.ts`). Sarvam AI handles STT (Saaras v4), JSON chat/fallbacks and Prism gates, and TTS (Bulbul v4 Flash); call reminders use Sarvam Voice Agents Instant Outbound with the signed-token webhook above. Vitest covers scoring, services, AI validation and UI helpers; GitHub Actions runs `typegen → typecheck → test → build` on every push.
+
+Stack: Next.js 16 (App Router, TypeScript strict), CSS Modules on Painted League tokens, Supabase (Postgres + Auth + private Storage, BFF with service-role server access and deny-all RLS), Sarvam AI, Cloudflare Workers (scheduler), Vitest, Vercel (`bom1` project).
+
+## Honest limits (as of 26 Dec 2026)
+
+- **Physical device QA is not done yet.** Mic capture, MIME handling and playback have been verified in desktop Chrome (including a fake-mic MediaRecorder run) and the Apple-WebKit MP4/AAC MIME pick has a unit test (`tests/ui/audioMime.test.ts`); real Android Chrome and iPhone Safari remain to be verified on hardware.
 - **Elo ratings and Global ladder** appear only when the rating API returns data (`SkillSummary.elo`, `SkillOverviewResponse.elo`, `GET /api/leaderboard?skill=`); unrated skills show Unrated with no rank or delta, and no placeholder ratings are ever shown.
-- **Google sign-in** needs the `NEXT_PUBLIC_FIREBASE_*` web config env vars on the deployment and the app origin in Firebase Auth's authorized domains (see `.env.example`). Popup, cancel, error mapping and redirect handling are implemented; real Google consent should be exercised by a human on the target device. Email/password always remains available.
+- **Google sign-in** needs the `NEXT_PUBLIC_FIREBASE_*` web config env vars on the deployment and the app origin in Firebase Auth's authorized domains (see `.env.example`). Popup, cancel, error mapping and redirect handling are implemented; the local bridge has been exercised end to end, and a real Google consent run on the production domain should still be confirmed with a human.
 - **105B structured JSON is unreliable** (11–12/20). Ladders still try 105B first; Phase A, Cold Recall and other JSON use `deepseekv4.1-flash-1214` first with 105B as fallback. If both fail, the proof becomes Needs a Crewmate rather than a fake score.
 - **Email confirmation** is still ON at the Supabase project level (`mailer_autoconfirm=false`); beta signup creates already-confirmed accounts through the server's admin path, and the confirm-email notice UX remains as a fallback.
 - **Web only for now:** the mobile/Expo app is paused; this repo ships the web app. Preview-only fixtures (`?preview=1`) exist for design QA and are never used in real mode.
-- **Voice call reminders are off by default.** `SARVAM_VOICE_CALLS_ENABLED=0` holds the activity-call cron and outbound calls; the UI shows real call state only from server responses, and phone numbers are stored with explicit consent.
+- **Voice call reminders are off by default.** `SARVAM_VOICE_CALLS_ENABLED=0` holds the activity-call cron and outbound calls; the scheduler, consent gate, 08:00–21:30 IST window, snooze buckets (10/15/30 min) and 3-callback cap are covered by tests and unit-verified, while a real phone call + webhook callback remains to be verified live. The UI shows call state only from server responses, and phone numbers are stored with explicit consent. A deployed scheduler worker (`scheduler/`) is required for automatic triggering; otherwise trigger the cron route manually.
 - **Reading recommendations return `[]`** for now (core first); the reading section hides the recommendation row when empty.
 - **Not built yet:** Crew admin tools beyond invite and leave (member removal/transfer), push notifications (in-app due banner and `.ics` only), profile photo upload, and native share sheets beyond copy text and copy link. Ollie chat/speak and voice transcription have live routes with graceful inline fallbacks in the UI; onboarding chat also falls back to a local skill extractor if the chat route is unavailable.
 - Notifications are in-app due banner plus `.ics` only; no push.

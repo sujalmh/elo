@@ -1,0 +1,12 @@
+name = "elo-cron"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+
+# Both jobs run on Cloudflare's free Workers plan (5 Cron Triggers per account, 100k requests/day):
+#   - every minute: POST /api/cron/activity-calls (materialize activities + dial due call reminders)
+#   - 18:00 UTC (23:30 IST) daily: GET /api/cron/retention (expire old audio, purge stale rows)
+[triggers]
+crons = ["* * * * *", "0 18 * * *"]
+
+[vars]
+APP_URL = "https://elo-lyart-ten.vercel.app"

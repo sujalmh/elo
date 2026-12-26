@@ -637,11 +637,25 @@
   }
 
   .typedSection {
-    margin-top: 12px;
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .typedLabel {
+    font-size: 22px;
   }
 
   .typedArea {
-    min-height: 160px;
+    min-height: 128px;
+  }
+
+  .typedMeta {
+    margin-top: 0;
+  }
+
+  .typedActions {
+    margin-top: 4px;
+    gap: 6px;
   }
 
   .micStage {

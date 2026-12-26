@@ -105,6 +105,14 @@ Invoke-RestMethod -Method Post -Uri http://localhost:3000/api/cron/activity-call
 
 Real call-reminder testing needs a webhook origin Sarvam can reach (the outbound call payload embeds `${NEXT_PUBLIC_APP_URL}/api/webhooks/sarvam/outbound?token=…`). Local `.env.local`'s `CALL_WEBHOOK_TOKEN` matches Vercel Production, so the simplest test is to set `NEXT_PUBLIC_APP_URL=https://elo-lyart-ten.vercel.app` and `SARVAM_VOICE_CALLS_ENABLED=1` in `.env.local` and restart dev: the local scheduler dials, the webhook is handled by prod (same Supabase project), and the local UI shows the updated call state. A tunnel (`NEXT_PUBLIC_APP_URL=https://<tunnel-host>`) also works. Create an activity with a call reminder inside the **08:00–21:30 IST** calling window (skill lead 0 min, Crew group lead 30 min; max 3 callbacks; consent required). Set calls back to `0` afterwards.
 
+Helper for the live test (inside that window, with the dev server restarted):
+
+```powershell
+bun scripts/call-test.ts            # readiness check only (no writes, no calls)
+bun scripts/call-test.ts --apply    # create a skill call-reminder activity, tick the local cron every minute,
+                                    # print job/participant transitions through the snooze callback, then clean up
+```
+
 Architecture: the browser only talks to Next.js route handlers; all DB/storage access is server-side with the Supabase service role after cookie-session authz, behind deny-all RLS and service-role-only RPCs. Pure TypeScript modules own scoring (`lib/scoring`), call-window/callback rules (`lib/domain/activityCalls.ts`) and reading progress (`lib/domain/reading.ts`). Sarvam AI handles STT (Saaras v4), JSON chat/fallbacks and Prism gates, and TTS (Bulbul v4 Flash); call reminders use Sarvam Voice Agents Instant Outbound with the signed-token webhook above. Vitest covers scoring, services, AI validation and UI helpers; GitHub Actions runs `typegen → typecheck → test → build` on every push.
 
 Stack: Next.js 16 (App Router, TypeScript strict), CSS Modules on Painted League tokens, Supabase (Postgres + Auth + private Storage, BFF with service-role server access and deny-all RLS), Sarvam AI, Cloudflare Workers (scheduler), Vitest, Vercel (`bom1` project).

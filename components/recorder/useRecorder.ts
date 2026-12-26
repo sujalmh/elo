@@ -29,6 +29,7 @@ export type RecorderStatus =
   | 'recording'
   | 'stopping'
   | 'take'
+  | 'failed'
   | 'permission-denied'
   | 'unavailable';
 
@@ -188,7 +189,7 @@ export function useRecorder({ minMs, maxMs, onTake }: UseRecorderOptions): UseRe
       if (chunks.length === 0) {
         setLevels(zeroLevels());
         setElapsedMs(0);
-        setStatus('idle');
+        setStatus('failed');
         return;
       }
 
@@ -196,7 +197,7 @@ export function useRecorder({ minMs, maxMs, onTake }: UseRecorderOptions): UseRe
       if (blob.size === 0) {
         setLevels(zeroLevels());
         setElapsedMs(0);
-        setStatus('idle');
+        setStatus('failed');
         return;
       }
 
@@ -395,7 +396,7 @@ export function useRecorder({ minMs, maxMs, onTake }: UseRecorderOptions): UseRe
           if (mountedRef.current) {
             setLevels(zeroLevels());
             setElapsedMs(0);
-            setStatus('idle');
+            setStatus('failed');
           }
         }
       };

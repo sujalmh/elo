@@ -697,6 +697,7 @@ export function RecorderScreen({
   const showKeepGoing = recording && elapsedMs < minMs;
   const isPermissionDenied = status === 'permission-denied';
   const isUnavailable = status === 'unavailable';
+  const isFailed = status === 'failed';
 
   let liveStatus = '';
   if (requesting) {
@@ -711,6 +712,8 @@ export function RecorderScreen({
     liveStatus = 'Microphone blocked. You can type your proof instead.';
   } else if (isUnavailable) {
     liveStatus = 'No microphone available. You can type your proof instead.';
+  } else if (isFailed) {
+    liveStatus = 'That take did not record. Try again, or type your proof instead.';
   }
 
   const linksDisabled = submitting;
@@ -837,6 +840,21 @@ export function RecorderScreen({
                 </p>
                 <div className={styles.panelActions}>
                   <Button variant="primary" size="lg" full onClick={enterTyped}>
+                    Type instead
+                  </Button>
+                </div>
+              </div>
+            ) : isFailed ? (
+              <div className={styles.panelCard} role="alert" data-testid="recorder-failed">
+                <p className={styles.panelTitle}>That take didn&apos;t record.</p>
+                <p className={styles.panelText}>
+                  Your microphone didn&apos;t capture any audio. Try again, or type your proof instead.
+                </p>
+                <div className={styles.panelActions}>
+                  <Button variant="primary" size="lg" full onClick={start}>
+                    Try recording again
+                  </Button>
+                  <Button variant="secondary" full onClick={enterTyped}>
                     Type instead
                   </Button>
                 </div>

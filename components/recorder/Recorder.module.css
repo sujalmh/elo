@@ -630,10 +630,18 @@
   }
 }
 
-@media (max-height: 700px) {
+@media (max-height: 780px) {
   .topBar {
     padding-top: 8px;
     min-height: 42px;
+  }
+
+  .typedSection {
+    margin-top: 12px;
+  }
+
+  .typedArea {
+    min-height: 160px;
   }
 
   .micStage {

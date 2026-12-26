@@ -106,6 +106,18 @@ export function cleanSkillPlan(plan: Partial<SkillPlan> | null | undefined): Ski
   return sanitizePlan(plan, DEFAULT_ONBOARDING_PLAN);
 }
 
+/**
+ * Resolve one skill's schedule: an explicit per-skill override wins; otherwise the
+ * schedule negotiated with Ollie (`proposal.plan`) applies; otherwise sensible defaults.
+ */
+export function resolveSkillPlan(
+  name: string,
+  overrides: Record<string, SkillPlan>,
+  proposalPlan: Partial<SkillPlan> | null | undefined,
+): SkillPlan {
+  return cleanSkillPlan(overrides[planKey(name)] ?? proposalPlan);
+}
+
 /** Convert a skill schedule to the onboarding complete top-level plan payload. */
 export function planInputFrom(plan: SkillPlan): OnboardingPlanInput {
   const clean = cleanSkillPlan(plan);

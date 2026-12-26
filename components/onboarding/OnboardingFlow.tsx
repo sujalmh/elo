@@ -45,6 +45,7 @@ import {
   planInputFrom,
   planKey,
   plansEqual,
+  resolveSkillPlan,
   skillSlug,
   type SkillPlan,
 } from './schedule';
@@ -107,8 +108,8 @@ export function OnboardingFlow({
   const completedRef = useRef(false);
 
   const planFor = useCallback(
-    (name: string): SkillPlan => cleanSkillPlan(skillPlans[planKey(name)]),
-    [skillPlans],
+    (name: string): SkillPlan => resolveSkillPlan(name, skillPlans, proposal.plan),
+    [proposal.plan, skillPlans],
   );
 
   const handleSkillPlanChange = useCallback((name: string, next: SkillPlan) => {
@@ -242,9 +243,10 @@ export function OnboardingFlow({
       return;
     }
 
-    // Per-skill schedules: top-level plan = first skill's schedule; any later skill
-    // whose schedule differs gets its own PATCH /api/plan after completion.
-    const skillSchedules = skillsPayload.map((skill) => cleanSkillPlan(skillPlans[planKey(skill.name)]));
+    // Per-skill schedules: the schedule negotiated with Ollie applies by default; a skill
+    // manually edited in the shelf keeps its own override. Top-level plan = first skill's
+    // schedule; any later skill whose schedule differs gets its own PATCH /api/plan.
+    const skillSchedules = skillsPayload.map((skill) => planFor(skill.name));
     const firstSchedule = skillSchedules[0];
     const plan = planInputFrom(firstSchedule);
 
@@ -380,7 +382,7 @@ export function OnboardingFlow({
       setSubmitting(false);
       setStartError("Couldn't reach Elo. Check your connection and try again.");
     }
-  }, [audio, initialProfile.ollieLang, preview, proposal, router, skillPlans]);
+  }, [audio, initialProfile.ollieLang, planFor, preview, proposal, router]);
 
   /* ================================================================ */
   /* Crew gate                                                         */

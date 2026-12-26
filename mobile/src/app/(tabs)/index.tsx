@@ -99,6 +99,7 @@ export default function TodayScreen() {
     try {
       await selectSkill(id);
       await refreshBootstrap();
+      void loadActivities();
     } catch (err) {
       setSelectError(errorMessage(err));
     } finally {

@@ -63,6 +63,7 @@ export function Screen({ children, scroll = true, footer, bottomPad = 28, conten
       style={styles.flex}
       contentContainerStyle={[{ paddingBottom: bottomPad, paddingHorizontal: space.xl }, contentStyle]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
     >
       {children}

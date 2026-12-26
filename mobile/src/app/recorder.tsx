@@ -310,7 +310,7 @@ export default function RecorderScreen() {
   if (loadState === 'loading') {
     return (
       <Screen>
-        <TopBar title="Record your proof" onBack={() => router.back()} />
+        <TopBar title="Record your proof" />
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={colors.indigo} />
           <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 12 }}>
@@ -324,7 +324,7 @@ export default function RecorderScreen() {
   if (loadState === 'error' || !context) {
     return (
       <Screen>
-        <TopBar title="Record your proof" onBack={() => router.back()} />
+        <TopBar title="Record your proof" />
         <ErrorState
           title="We couldn't open this practice log"
           message={loadError ?? 'Something went wrong.'}
@@ -388,7 +388,7 @@ export default function RecorderScreen() {
         ) : undefined
       }
     >
-      <TopBar title="Record your proof" onBack={() => router.back()} />
+      <TopBar title="Record your proof" />
 
       <Card tone="cream" style={styles.contextCard}>
         <View style={[styles.skillTile, { backgroundColor: visual.bg }]}>

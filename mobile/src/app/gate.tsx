@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
@@ -93,7 +93,7 @@ export default function GateScreen() {
         </Pressable>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View>
         {created ? (
           <>
             <Txt variant="title" style={{ marginTop: 10 }}>
@@ -235,7 +235,7 @@ export default function GateScreen() {
             )}
           </>
         )}
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

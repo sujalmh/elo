@@ -297,7 +297,7 @@ export default function YouScreen() {
   })();
 
   return (
-    <Screen bottomPad={48}>
+    <Screen keyboard bottomPad={48}>
       <View style={styles.headerRow}>
         <View style={styles.flex}>
           <Txt variant="eyebrow">Your account</Txt>

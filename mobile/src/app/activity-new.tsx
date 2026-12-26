@@ -179,7 +179,7 @@ export default function ActivityNewScreen() {
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
-      <TopBar title="Plan an activity" onBack={() => router.back()} />
+      <TopBar title="Plan an activity" />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           style={styles.flex}

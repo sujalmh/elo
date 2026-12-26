@@ -262,7 +262,7 @@ export default function LogPracticeScreen() {
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
-      <TopBar title="Log practice" onBack={() => router.back()} />
+      <TopBar title="Log practice" />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

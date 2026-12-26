@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -80,7 +80,7 @@ export default function SignUpScreen() {
 
   return (
     <Screen keyboard bottomPad={52}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      <View style={styles.flex}>
         <View style={styles.brand}>
           <OwlMark size={76} />
           <Txt variant="title" style={{ marginTop: 8 }}>
@@ -182,7 +182,7 @@ export default function SignUpScreen() {
             Sign in
           </Txt>
         </Pressable>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

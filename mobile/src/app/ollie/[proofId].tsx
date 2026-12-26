@@ -323,7 +323,7 @@ export default function OllieAsksScreen() {
   if (loadState === 'loading') {
     return (
       <Screen>
-        <TopBar title="Ollie asks" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.centerBox}>
           <OwlMark size={84} />
           <ActivityIndicator size="small" color={colors.indigo} style={{ marginTop: 16 }} />
@@ -338,7 +338,7 @@ export default function OllieAsksScreen() {
   if (loadState === 'error' || !data) {
     return (
       <Screen>
-        <TopBar title="Ollie asks" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
         <ErrorState
           title="Ollie couldn't read your proof just now"
           message={loadError ?? 'Check your connection and try again.'}
@@ -352,7 +352,7 @@ export default function OllieAsksScreen() {
           label="Back to Today"
           variant="secondary"
           size="md"
-          onPress={() => router.replace('/' as never)}
+          onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 12 }}
         />
       </Screen>
@@ -370,8 +370,21 @@ export default function OllieAsksScreen() {
   const remainingToMin = Math.max(0, ANSWER_MIN_SECONDS - elapsedSec);
 
   return (
-    <Screen keyboard bottomPad={48}>
-      <TopBar title="Ollie asks" onBack={() => router.replace('/' as never)} />
+    <Screen
+      keyboard
+      bottomPad={mode === 'typed' ? 28 : 48}
+      footer={
+        mode === 'typed' ? (
+          <Btn
+            testID="ollie-typed-submit"
+            label={submitting ? 'Sending your answer…' : 'Send answer'}
+            onPress={() => void submitTyped()}
+            loading={submitting}
+          />
+        ) : undefined
+      }
+    >
+      <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
 
       <View style={styles.owlHead}>
         <OwlMark size={64} />
@@ -440,14 +453,8 @@ export default function OllieAsksScreen() {
             hint={`${typedWords}/${ANSWER_MIN_WORDS} words minimum`}
           />
           {submitError ? <ErrorBanner message={submitError} /> : null}
-          <Btn
-            testID="ollie-typed-submit"
-            label={submitting ? 'Sending your answer…' : 'Send answer'}
-            onPress={() => void submitTyped()}
-            loading={submitting}
-          />
           {submitting ? (
-            <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
+            <Txt variant="small" style={{ textAlign: 'center', marginTop: 4 }}>
               Ollie is scoring your proof. This can take a few seconds.
             </Txt>
           ) : null}

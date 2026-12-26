@@ -70,18 +70,24 @@ export function Screen({ children, scroll = true, footer, bottomPad = 28, conten
   ) : (
     <View style={[styles.flex, { paddingHorizontal: space.xl }, contentStyle]}>{children}</View>
   );
+  const footerNode = footer ? (
+    <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>{footer}</View>
+  ) : null;
+  const body = (
+    <>
+      {inner}
+      {footerNode}
+    </>
+  );
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       {keyboard ? (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          {inner}
+          {body}
         </KeyboardAvoidingView>
       ) : (
-        inner
+        body
       )}
-      {footer ? (
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>{footer}</View>
-      ) : null}
     </SafeAreaView>
   );
 }

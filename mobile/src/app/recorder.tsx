@@ -374,7 +374,20 @@ export default function RecorderScreen() {
   const remainingToMin = Math.max(0, bounds.min - elapsedSec);
 
   return (
-    <Screen keyboard bottomPad={44}>
+    <Screen
+      keyboard
+      bottomPad={typedMode ? 28 : 44}
+      footer={
+        typedMode ? (
+          <Btn
+            testID="recorder-typed-submit"
+            label={submitting ? 'Sending to Ollie…' : 'Send typed proof to Ollie'}
+            onPress={() => void submitTyped()}
+            loading={submitting}
+          />
+        ) : undefined
+      }
+    >
       <TopBar title="Record your proof" onBack={() => router.back()} />
 
       <Card tone="cream" style={styles.contextCard}>
@@ -443,14 +456,8 @@ export default function RecorderScreen() {
               hint={`${typedWords}/${TYPED_PROOF_MIN_WORDS} words minimum`}
             />
             {submitError ? <ErrorBanner message={submitError} /> : null}
-            <Btn
-              testID="recorder-typed-submit"
-              label={submitting ? 'Sending to Ollie…' : 'Send typed proof to Ollie'}
-              onPress={() => void submitTyped()}
-              loading={submitting}
-            />
             {submitting ? (
-              <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
+              <Txt variant="small" style={{ textAlign: 'center', marginTop: 4 }}>
                 Ollie is reading and picking a follow-up question. This can take a few seconds.
               </Txt>
             ) : null}

@@ -417,7 +417,7 @@ export default function ReceiptScreen() {
   if (loadState === 'loading' && !receipt) {
     return (
       <Screen>
-        <TopBar title="Proof card" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.centerBox}>
           <OwlMark size={84} />
           <ActivityIndicator size="small" color={colors.indigo} style={{ marginTop: 16 }} />
@@ -432,7 +432,7 @@ export default function ReceiptScreen() {
   if (loadState === 'error' || !receipt) {
     return (
       <Screen>
-        <TopBar title="Proof card" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <ErrorState
           title="We couldn't load your card"
           message={loadError ?? 'Please try again.'}
@@ -446,7 +446,7 @@ export default function ReceiptScreen() {
           label="Back to Today"
           variant="secondary"
           size="md"
-          onPress={() => router.replace('/' as never)}
+          onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 12 }}
         />
       </Screen>
@@ -460,7 +460,7 @@ export default function ReceiptScreen() {
   if (processing) {
     return (
       <Screen>
-        <TopBar title="Proof card" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <Card tone="cream" style={{ alignItems: 'center', paddingVertical: 28, marginTop: 8 }}>
           <OwlMark size={78} />
           <ActivityIndicator size="small" color={colors.indigo} style={{ marginTop: 14 }} />
@@ -483,7 +483,7 @@ export default function ReceiptScreen() {
             style={{ marginTop: 16 }}
           />
         </Card>
-        <Pressable onPress={() => router.replace('/' as never)} style={styles.linkBtn} hitSlop={8}>
+        <Pressable onPress={() => router.dismissTo('/' as never)} style={styles.linkBtn} hitSlop={8}>
           <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
             Back to Today
           </Txt>
@@ -500,7 +500,7 @@ export default function ReceiptScreen() {
   if (isNeedsCrewmate) {
     return (
       <Screen bottomPad={44}>
-        <TopBar title="Proof card" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <Card tone="marigoldSoft" style={{ alignItems: 'center', paddingVertical: 24, marginTop: 8 }}>
           <View style={styles.sealedSeal}>
             <OwlMark size={64} />
@@ -547,7 +547,7 @@ export default function ReceiptScreen() {
         <Btn
           label="Back to Today"
           variant="indigo"
-          onPress={() => router.replace('/' as never)}
+          onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 10 }}
         />
       </Screen>
@@ -557,7 +557,7 @@ export default function ReceiptScreen() {
   if (!isScored) {
     return (
       <Screen bottomPad={44}>
-        <TopBar title="Proof card" onBack={() => router.replace('/' as never)} />
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <Card tone="vermilionSoft" style={{ paddingVertical: 22, marginTop: 8 }}>
           <Txt variant="title">This proof didn&apos;t score.</Txt>
           <Txt variant="body" style={{ marginTop: 8 }}>
@@ -571,7 +571,7 @@ export default function ReceiptScreen() {
         </Card>
         <Btn
           label="Back to Today"
-          onPress={() => router.replace('/' as never)}
+          onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 20 }}
         />
       </Screen>
@@ -587,12 +587,12 @@ export default function ReceiptScreen() {
     <Screen bottomPad={48}>
       <TopBar
         title="Proof card"
-        onBack={() => router.replace('/' as never)}
+        onBack={() => router.dismissTo('/' as never)}
         right={
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back to Today"
-            onPress={() => router.replace('/' as never)}
+            onPress={() => router.dismissTo('/' as never)}
             hitSlop={8}
           >
             <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
@@ -756,7 +756,7 @@ export default function ReceiptScreen() {
           />
           <Btn
             label="Back to Today"
-            onPress={() => router.replace('/' as never)}
+            onPress={() => router.dismissTo('/' as never)}
             style={{ marginTop: 8 }}
           />
         </View>
@@ -765,7 +765,7 @@ export default function ReceiptScreen() {
       {showShare ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.replace('/' as never)}
+          onPress={() => router.dismissTo('/' as never)}
           style={styles.linkBtn}
           hitSlop={8}
         >

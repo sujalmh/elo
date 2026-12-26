@@ -39,6 +39,35 @@ cd mobile && npm install && npx expo start --ios
 
 The app signs in against the live API by default — there are no baked-in fixtures and no demo fallback.
 
+### Metro on the Windows PC + Mac Simulator fallback
+
+When all bundling runs on the Windows PC and the MacBook is only an emulator (no repo checkout, npm, or Metro on the Mac):
+
+On the PC (repo root):
+
+```powershell
+cd mobile
+npm install
+$env:REACT_NATIVE_PACKAGER_HOSTNAME='192.168.0.114'   # PC LAN IP; substitute your current one if different
+npx expo start --lan --port 8081
+```
+
+Confirm the dev server is reachable on the LAN from the PC:
+
+```powershell
+curl http://192.168.0.114:8081/status   # -> packager-status:running
+```
+
+On the MacBook (simulator + Expo Go SDK 58 only):
+
+```sh
+curl -sS http://192.168.0.114:8081/status   # must return packager-status:running first
+xcrun simctl boot "iPhone 17 Pro"            # or your own fresh simulator
+xcrun simctl openurl booted exp://192.168.0.114:8081
+```
+
+Expo Go opens the project served by the PC. The app uses the production API by default (`https://elo-lyart-ten.vercel.app`); `EXPO_PUBLIC_API_URL=http://localhost:3117` works only while the backend's local Next server is running (otherwise use prod). If the simulator cannot reach `192.168.0.114:8081`, allow Node.js through Windows Defender Firewall on the private network or use the PC's current LAN IP — do not start Metro on the Mac as a first response. When Device hub + Agent device access is enabled, the same simulator can be driven from the PC session (`device_list` → `device_open` → bound `agent-device` commands).
+
 ### Environment variables
 
 Expo inlines `EXPO_PUBLIC_*` variables at bundle time. Copy `mobile/.env.example` to `mobile/.env.local` if you need overrides (both are git-ignored except the example).

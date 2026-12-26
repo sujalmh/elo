@@ -646,7 +646,8 @@
   }
 
   .typedArea {
-    min-height: 128px;
+    height: 140px;
+    min-height: 140px;
   }
 
   .typedMeta {

@@ -119,6 +119,7 @@ export function LogPracticeSheet({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
   const readingEntryIdRef = useRef<string | null>(null);
+  const readingLookupRef = useRef<{ skillId: string; promise: Promise<string | null> } | null>(null);
   const titleId = useId();
   const noteId = useId();
   const photoId = useId();
@@ -245,6 +246,7 @@ export function LogPracticeSheet({
 
   /* On a Reading skill, quietly look up the current book to attach readingEntryId. */
   useEffect(() => {
+    readingLookupRef.current = null;
     if (!open || preview) {
       readingEntryIdRef.current = null;
       return undefined;
@@ -261,30 +263,35 @@ export function LogPracticeSheet({
 
     const controller = new AbortController();
     let cancelled = false;
-    (async () => {
+    const lookup = (async (): Promise<string | null> => {
       try {
         const res = await fetch(`${API.readingOverview}?skillId=${encodeURIComponent(skill.id)}`, {
           credentials: 'same-origin',
           cache: 'no-store',
           signal: controller.signal,
         });
-        if (!res.ok || cancelled) return;
+        if (!res.ok || cancelled) return null;
         const data = (await res.json().catch(() => null)) as
           | { current?: { id?: string | null } | null }
           | null;
-        if (cancelled) return;
+        if (cancelled) return null;
         const entryId = data?.current?.id;
-        readingEntryIdRef.current =
-          typeof entryId === 'string' && entryId.length > 0 ? entryId : null;
+        return typeof entryId === 'string' && entryId.length > 0 ? entryId : null;
       } catch {
-        readingEntryIdRef.current = null;
+        return null;
       }
     })();
+    const currentLookup = { skillId: skill.id, promise: lookup };
+    readingLookupRef.current = currentLookup;
+    void lookup.then((entryId) => {
+      if (!cancelled) readingEntryIdRef.current = entryId;
+    });
 
     return () => {
       cancelled = true;
       controller.abort();
       readingEntryIdRef.current = null;
+      if (readingLookupRef.current === currentLookup) readingLookupRef.current = null;
     };
   }, [open, preview, chosenId, selectedSkillId, skillList, today.skillId]);
 
@@ -409,6 +416,15 @@ export function LogPracticeSheet({
 
     setSubmitting(true);
     try {
+      /* If the quiet book lookup is still in flight, wait for it so the check-in keeps its context. */
+      let readingEntryId = readingEntryIdRef.current;
+      if (!readingEntryId && isReadingSkillName(activeSkill.name)) {
+        const pendingLookup = readingLookupRef.current;
+        if (pendingLookup && pendingLookup.skillId === activeSkill.id) {
+          readingEntryId = await pendingLookup.promise.catch(() => null);
+          if (readingEntryId) readingEntryIdRef.current = readingEntryId;
+        }
+      }
       const res = await fetch(API.checkins, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -416,7 +432,7 @@ export function LogPracticeSheet({
           minutes,
           note: trimmedNote || undefined,
           skillId: activeSkill.id || undefined,
-          readingEntryId: readingEntryIdRef.current ?? undefined,
+          readingEntryId: readingEntryId ?? undefined,
           rescue: mode === 'rescue' ? true : undefined,
           bonus: mode === 'bonus' ? true : undefined,
         }),

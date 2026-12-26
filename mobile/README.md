@@ -23,6 +23,8 @@ npm install
 npx expo start
 ```
 
+`mobile/.npmrc` sets `legacy-peer-deps=true` so both `npm install` and `npm ci` resolve Expo Router's optional web peer ranges cleanly on npm 11 without extra flags.
+
 Then either:
 
 - press **`i`** to open the app in the iOS Simulator (Expo Go), or

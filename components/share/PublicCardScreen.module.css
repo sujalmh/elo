@@ -363,6 +363,48 @@
   box-decoration-break: clone;
 }
 
+.readingWrap {
+  position: relative;
+  z-index: 4;
+  margin: 12px 8px 0;
+  padding: 8px 10px;
+  border: 1px dashed rgba(27, 26, 47, 0.38);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--font-ui), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #464259;
+}
+
+.readingLabel {
+  font-weight: 700;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6d687c;
+}
+
+.readingTitle {
+  margin: 0;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.readingMeta {
+  margin: 0;
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #464259;
+  overflow-wrap: anywhere;
+}
+
 .factRow {
   position: relative;
   z-index: 4;

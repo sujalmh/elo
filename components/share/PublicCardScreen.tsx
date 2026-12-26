@@ -258,6 +258,21 @@ function CardScreen({ card }: { card: ShareCardData }) {
                 </div>
               ) : null}
 
+              {card.reading ? (
+                <div className={styles.readingWrap} data-testid="public-card-reading">
+                  <span className={styles.readingLabel}>Reading</span>
+                  <p className={styles.readingTitle}>{card.reading.title}</p>
+                  <p className={styles.readingMeta}>
+                    {[
+                      card.reading.authors.length > 0 ? card.reading.authors.join(', ') : null,
+                      card.reading.progressPct !== null ? `${card.reading.progressPct}% read` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              ) : null}
+
               <div className={styles.factRow}>
                 <span className={styles.fact}>{streakLabel}</span>
                 {card.beat ? (

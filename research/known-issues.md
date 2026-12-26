@@ -1,7 +1,7 @@
 # Elo — Mistakes & Known Issues Log
 
 Maintained by the boss thread (acting for the user). Note first, fix next.
-Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 scheduler/README commit on top).
+Snapshot: 2026-12-26 ~23:59 IST. Main at time of writing: `eecd8dc` (prod deployment READY on Vercel).
 
 ## A. OPEN — verify / fix now
 
@@ -16,14 +16,15 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
      token + `{}` returned 200 `{ok:true,processed:false}`), and local `CRON_SECRET` **does not** match prod
      (prod cron with local secret returned 401).
    - Test recipe (no tunnel needed): in `.env.local` set `NEXT_PUBLIC_APP_URL=https://elo-lyart-ten.vercel.app`
-     and `SARVAM_VOICE_CALLS_ENABLED=1`, restart dev, confirm the phone with consent in Settings
-     (owner account currently has a saved consented phone ending 9448; `ELO_TEST_PHONE_E164` ends 4895 —
-     confirm which number to ring), create a skill/group activity with call reminder inside 08:00–21:30 IST,
-     POST `http://localhost:3000/api/cron/activity-calls` with the local `CRON_SECRET` (the local route
-     verifies against local env). The dialer embeds the prod webhook URL; prod verifies the matching token
-     and writes to the shared Supabase project, so the local UI reflects the state.
-     Say "do it later" → expect participant response `later`, a snooze job at now+10/15/30, second cron
-     tick when due → callback with motivation line. Also check no-answer/busy and no-call-without-consent.
+     and `SARVAM_VOICE_CALLS_ENABLED=1`, restart dev. Owner confirmed the saved Settings phone (ending 9448)
+     is the one that should ring (`ELO_TEST_PHONE_E164` ending 4895 is not used). Helper ready:
+     `bun scripts/call-test.ts` = readiness check (no writes); `bun scripts/call-test.ts --apply` inside the
+     window = creates a skill call-reminder activity, ticks the local cron every minute, prints
+     job/participant transitions through the snooze callback, and cleans up. The dialer embeds the prod
+     webhook URL; prod verifies the matching token and writes to the shared Supabase project, so the local
+     UI reflects the state. Say "do it later" → expect participant response `later`, a snooze job at
+     now+10/15/30 (default 10), second cron tick when due → callback with motivation line. Also check
+     no-answer/busy and no-call-without-consent.
    - Turn `SARVAM_VOICE_CALLS_ENABLED` back to `0` (and restore `NEXT_PUBLIC_APP_URL` if desired) afterwards.
      Local dev uses the **production Supabase** project, so clean test rows afterwards.
 
@@ -41,15 +42,7 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
      create → Ollie onboarding → Today. Production popup + redirect + new-user gate still needs an
      incognito run against https://elo-lyart-ten.vercel.app (authorized domains, cookies).
 
-4. **[P0] Cloudflare Worker scheduler added but not deployed yet.**
-   - Files: `scheduler/wrangler.toml`, `scheduler/src/index.ts`, `scheduler/README.md`.
-   - Free Workers plan covers it (100k req/day, 5 cron triggers, 10 ms CPU; uses ~1,441 invocations/day).
-   - Deploy once with the user's Cloudflare account:
-     `cd scheduler; bunx wrangler@latest login; bunx wrangler@latest secret put CRON_SECRET` (Vercel Production
-     value); `bunx wrangler@latest deploy`; verify with `bunx wrangler@latest tail`.
-   - Until deployed, trigger `/api/cron/activity-calls` / `/api/cron/retention` manually.
-
-5. **[P0] Submission artifacts still with the user.**
+4. **[P0] Submission artifacts still with the user.**
    - 90-second demo video + backup file; README has a visible TODO placeholder for the link.
    - Incognito check of the final production build; Discord final submission by ~16:30 IST Tue 29 (team
      form Dec 28–29, Track T4); leaderboard runbook (Building → Shipped, daily posts, Tally, commits
@@ -70,11 +63,22 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
   clean unvouched state, 20 proofs (19 scored + 1 needs_witness), share card `W5N6SndzHdiBq3hR`,
   Tanvi vouch proof `6a3a4f7e-5dcb-427f-bc22-f7b98403b749`; worked example Aisha 85.3 (Most Improved),
   Rohan 78.5, Tanvi 75.3, Riya 69.5.
-- Scheduler worker + README judge path / demo account / architecture / cron docs added (P0 commit).
-- Prod verified 26 Dec: `/api/health` 200 db ok; landing 200; latest API routes live (`8ea17ff` pushed, CI
-  green); `CRON_SECRET` and `CALL_WEBHOOK_TOKEN` present on Vercel (bogus-token probes 401, not 503);
-  migrations 0006/0007 applied on prod Supabase (all 7 tables, `claim_activity_call_jobs` RPC,
-  `checkins.reading_entry_id`); buckets `proof-audio`, `tts-audio`, `practice-photos` exist and are private.
+- Scheduler worker + README judge path / demo account / architecture / cron docs added (P0 commits).
+- **Cloudflare Worker scheduler LIVE (26 Dec ~23:57 IST):** `elo-cron` deployed to the user's Cloudflare
+  account (free Workers plan), cron triggers `* * * * *` and `0 18 * * *`, `CRON_SECRET` secret set from
+  the Vercel Production value (never printed), `APP_URL=https://elo-lyart-ten.vercel.app`. Verified with
+  `wrangler tail`: `[elo-cron] ok {"job":"activity-calls","status":200,"ms":7756,"summary":{"callsEnabled":false,"materialized":4,"scheduled":0,"dialed":0,"skipped":0,"failures":0}}`.
+  Prod `SARVAM_VOICE_CALLS_ENABLED=0`, so the live minute cron never dials (materializes activities only).
+- **Vercel Production env verified via friend's project-scoped token (26 Dec; token file deleted):** all 30
+  production keys present. Supabase, Sarvam API, Firebase match local `.env.local`; `NEXT_PUBLIC_APP_URL`
+  = `https://elo-lyart-ten.vercel.app`; all 8 `SARVAM_VOICE_*` keys present and equal local (values from
+  Vercel API include a trailing newline — matched after trim), `CALL_WEBHOOK_TOKEN` equals local,
+  `SARVAM_VOICE_CALLS_ENABLED=0`. `CRON_SECRET` is the only different value (worker uses prod value).
+  Latest prod deployment `dpl_7ERqHM3N6G9ijP6roKwVD3QrURKM` READY for commit `eecd8dc`.
+- Prod verified 26 Dec: `/api/health` 200 db ok; landing 200; latest API routes live (CI green on every
+  push `8ea17ff` → `9355e76` → `eecd8dc`); migrations 0006/0007 applied on prod Supabase (all 7 tables,
+  `claim_activity_call_jobs` RPC, `checkins.reading_entry_id`); buckets `proof-audio`, `tts-audio`,
+  `practice-photos` exist and are private.
 - Prod live smoke 26 Dec — **ALL PASS** (throwaway account cleaned up): signup → crew create → reading
   overview (empty) → Open Library books search (8 results, "Atomic Habits") → add shelf entry → log reading
   session (12 pages, currentPage=12, pagesThisWeek=12) → privacy patch → crew reading 200 → group activity
@@ -82,8 +86,9 @@ Snapshot: 2026-12-26 ~23:05 IST. Main at time of writing: `dd3012e` (+ the P0 sc
   gone; no orphan crew). Also verified on prod: demo login, bootstrap (Hostel Crew, Guitar, 4 members),
   crew overview (boardRanked=3, feed 4), skill overview, public share card `W5N6SndzHdiBq3hR`, leaderboard
   (`Guitar`, myRating 1020.23, 1 entry). Reading overview without a Reading skill returns 409 by design.
-- Final DB state after cleanup + smoke: 5 users (4 demo + owner), 2 crews (Hostel Crew `CREW26`, Sujis crew
-  `AR6Z36`), 1 activity (`Guitar`, call_reminder=false), 0 call jobs, 0 witnesses.
+- Final DB state after cleanup + smoke + first worker tick: 5 users (4 demo + owner), 2 crews (Hostel Crew
+  `CREW26`, Sujis crew `AR6Z36`), 5 activities (today's scheduled skills Guitar/Python/UPSC/Tamil/Fitness,
+  all `call_reminder=false`), 0 call jobs, 0 witnesses.
 - `bun run verify` green on 26 Dec: typegen + tsc + 28 test files / 370 tests + next build.
 - Photo picker camera-only bug — fixed `81fe6b1` (no `capture` attributes remain).
 - Receipt "1 sessions" plural, notebook ellipsis/clamp, Today recent-meta wrap — fixed `ccf69b6`.

@@ -1,5 +1,7 @@
 # Elo cron scheduler (Cloudflare Worker)
 
+**Status (26 Dec 2026): deployed as Worker `elo-cron` with both triggers live; `CRON_SECRET` is set to the Vercel Production value; verified via `wrangler tail` (`[elo-cron] ok … status 200, callsEnabled:false`).**
+
 Runs the two server-side jobs that have no built-in timer in the app:
 
 | Trigger (UTC) | Call | What it does |

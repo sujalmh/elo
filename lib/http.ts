@@ -1,8 +1,10 @@
 // Server-only HTTP plumbing for Next.js Route Handlers. Never import from client components.
 //
 // `withRoute({ auth }, handler)` is the default way to write an API route:
-//   - rejects cross-site mutating requests (Origin / Sec-Fetch-Site same-origin check),
-//   - resolves the session and enforces the auth level (`public` | `user` | `crew` | `admin`),
+//   - rejects cross-site cookie-authenticated mutations (Origin / Sec-Fetch-Site check; skipped
+//     when the request carries an `Authorization: Bearer ...` header),
+//   - resolves the session (cookie, or server-verified Supabase bearer token) and enforces the
+//     auth level (`public` | `user` | `crew` | `admin`),
 //   - parses JSON body and dynamic route params with zod + the shared validation error shape,
 //   - exposes the service-role client only after authorization has passed,
 //   - maps any thrown `AppError` / unknown error to `{ error: { code, message, requestId? } }`.
@@ -15,6 +17,7 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { ApiErrorBody, CrewRole } from '@/lib/contracts';
 import { AppError, toApiErrorBody } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
+import { readBearerHeader, resolveBearerSession, type BearerSession } from '@/lib/auth/bearer';
 import {
   getActiveMembership,
   requireActiveCrew,
@@ -145,7 +148,7 @@ interface RouteFields<P, B> {
   requestId: string;
   params: P;
   body: B;
-  /** Lazily create the cookie-scoped Supabase client (not created for public routes unless used). */
+  /** Lazily create the request-scoped Supabase client (cookie session, or the bearer client). */
   getSupabase: () => Promise<SupabaseClient>;
   /** Lazily create the service-role client (not created until authorization needs it or you call it). */
   getAdmin: () => SupabaseClient;
@@ -239,11 +242,26 @@ export function withRoute<A extends AuthLevel, P = Record<string, string>, B = u
   return async (request: NextRequest, context?: unknown): Promise<Response> => {
     const requestId = newRequestId();
     try {
-      if (options.sameOrigin !== false) assertSameOrigin(request);
+      const bearer = readBearerHeader(request.headers.get('authorization'));
+      const hasBearerHeader = bearer.kind === 'bearer';
+      const useBearerAuth = hasBearerHeader && options.auth !== 'public';
+      const bearerToken = hasBearerHeader ? bearer.token : '';
+
+      // Cookies are the only ambient credential: a request presenting a Bearer header (even an
+      // invalid one) is not a CSRF target, so the same-origin check does not apply to it.
+      if (!hasBearerHeader && options.sameOrigin !== false) assertSameOrigin(request);
 
       let supabasePromise: Promise<SupabaseClient> | null = null;
+      let bearerSessionPromise: Promise<BearerSession> | null = null;
       let adminClient: SupabaseClient | null = null;
-      const getSupabase = () => (supabasePromise ??= createServerSupabase());
+      const getBearerSession = () => (bearerSessionPromise ??= resolveBearerSession(bearerToken));
+      const getSupabase = (): Promise<SupabaseClient> => {
+        if (supabasePromise) return supabasePromise;
+        supabasePromise = useBearerAuth
+          ? getBearerSession().then((session) => session.supabase)
+          : createServerSupabase();
+        return supabasePromise;
+      };
       const getAdmin = () => (adminClient ??= createAdminClient());
 
       const rawParams = await readParams(context);
@@ -268,7 +286,7 @@ export function withRoute<A extends AuthLevel, P = Record<string, string>, B = u
       }
 
       const supabase = await getSupabase();
-      const user = await requireUser(supabase);
+      const user = useBearerAuth ? (await getBearerSession()).user : await requireUser(supabase);
 
       if (options.auth === 'user') {
         const membership = await getActiveMembership(user.id, getAdmin());

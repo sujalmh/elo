@@ -23,6 +23,8 @@ import { Dock } from '@/components/ui/Dock';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
 import { adaptIfThenText } from '@/components/skills/planIfThen';
+import { clearAllDrafts } from '@/components/recorder/drafts';
+import { signOutGoogleClient } from '@/components/auth/googleAuth';
 import { ContactSettingsCard } from './ContactSettingsCard';
 import styles from './SettingsScreen.module.css';
 
@@ -103,6 +105,33 @@ function ErrorLine({ text, testId }: { text: string | null; testId?: string }) {
       {text}
     </p>
   );
+}
+
+const ONBOARDING_DRAFT_KEYS = ['elo-onboarding-chat-draft', 'elo-onboarding-skill-plans'];
+
+/**
+ * Shared-device hygiene after sign-out or account deletion: clear local proof drafts
+ * (typed + audio), onboarding drafts, and any Firebase client auth record. Keeps the
+ * harmless `elo-ollie-muted` preference. Best-effort; never throws or blocks navigation.
+ */
+async function clearLocalAccountResidue(): Promise<void> {
+  try {
+    await clearAllDrafts();
+  } catch {
+    /* never block navigation */
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      for (const key of ONBOARDING_DRAFT_KEYS) localStorage.removeItem(key);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  try {
+    await signOutGoogleClient();
+  } catch {
+    /* best-effort Firebase sign-out */
+  }
 }
 
 /**
@@ -394,6 +423,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         | ErrorBody
         | null;
       if (res.ok && data && 'ok' in data && data.ok) {
+        await clearLocalAccountResidue();
         router.replace(PAGES.landing);
         router.refresh();
         return;
@@ -416,6 +446,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         | ErrorBody
         | null;
       if (res.ok && (!data || !('error' in data))) {
+        await clearLocalAccountResidue();
         router.replace(PAGES.landing);
         router.refresh();
         return;

@@ -277,3 +277,61 @@ export async function deleteDraft(key: string): Promise<void> {
     /* ignore */
   }
 }
+
+/**
+ * Wipe every local proof draft on this browser: all `elo:typed-draft:*` localStorage mirrors
+ * and every record (typed + audio blobs) in the `elo-drafts` IndexedDB store.
+ * Best-effort for shared-device sign-out/account deletion — never throws, never rejects.
+ */
+export async function clearAllDrafts(): Promise<void> {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const keys: string[] = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key === 'elo:typed-draft' || (typeof key === 'string' && key.startsWith('elo:typed-draft:'))) {
+          keys.push(key);
+        }
+      }
+      for (const key of keys) localStorage.removeItem(key);
+    }
+  } catch {
+    /* localStorage blocked or unavailable */
+  }
+
+  try {
+    if (typeof indexedDB === 'undefined') return;
+    const db = await openDraftsDb();
+    await new Promise<void>((resolve) => {
+      try {
+        if (!db.objectStoreNames.contains(DRAFTS_STORE)) {
+          db.close();
+          resolve();
+          return;
+        }
+        const tx = db.transaction(DRAFTS_STORE, 'readwrite');
+        tx.objectStore(DRAFTS_STORE).clear();
+        const done = () => {
+          try {
+            db.close();
+          } catch {
+            /* ignore */
+          }
+          resolve();
+        };
+        tx.oncomplete = done;
+        tx.onerror = done;
+        tx.onabort = done;
+      } catch {
+        try {
+          db.close();
+        } catch {
+          /* ignore */
+        }
+        resolve();
+      }
+    });
+  } catch {
+    /* IndexedDB unavailable, blocked, or failed to open */
+  }
+}

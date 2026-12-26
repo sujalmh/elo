@@ -138,6 +138,24 @@ function readErrorField(body: unknown): { code: string | null; message: string }
 }
 
 /**
+ * Best-effort local Firebase sign-out after Elo sign-out or account deletion. Only touches an
+ * already-initialized app (never initializes Firebase for email/password users). Never throws
+ * and never logs tokens.
+ */
+export async function signOutGoogleClient(): Promise<void> {
+  if (!readGoogleFirebaseConfig()) return;
+  try {
+    const appSdk = await import('firebase/app');
+    const existing = appSdk.getApps().find((app) => app.name === APP_NAME);
+    if (!existing) return;
+    const authSdk = await import('firebase/auth');
+    await authSdk.signOut(authSdk.getAuth(existing));
+  } catch {
+    /* best-effort: never block Elo sign-out or account deletion */
+  }
+}
+
+/**
  * Opens the Google account chooser in a popup. If the browser blocks popups
  * (or the environment can't support them) we fall back to a full-page redirect,
  * which is resolved on the next load by `resolveGoogleRedirect`.

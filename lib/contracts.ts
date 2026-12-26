@@ -203,6 +203,10 @@ export const API = {
     login: '/api/auth/login',
     logout: '/api/auth/logout',
     google: '/api/auth/google',
+    mobile: {
+      refresh: '/api/auth/mobile/refresh',
+      logout: '/api/auth/mobile/logout',
+    },
   },
   bootstrap: '/api/app/bootstrap',
   profile: '/api/profile',
@@ -397,17 +401,32 @@ export interface HabitPlan {
 /* Auth                                                                 */
 /* ------------------------------------------------------------------ */
 
+/** `web` (default) uses cookies; `mobile` returns Supabase bearer tokens instead of a cookie session. */
+export type AuthClient = 'web' | 'mobile';
+
 export interface SignupRequest {
   email: string;
   password: string;
   displayName: string;
   consent: true;
   age18: true;
+  /** Defaults to `web`. */
+  client?: AuthClient;
 }
 
 export interface LoginRequest {
   email: string;
   password: string;
+  /** Defaults to `web`. */
+  client?: AuthClient;
+}
+
+export interface MobileSignupRequest extends SignupRequest {
+  client: 'mobile';
+}
+
+export interface MobileLoginRequest extends LoginRequest {
+  client: 'mobile';
 }
 
 /** POST /api/auth/google — bridges a verified Firebase Google ID token into a Supabase cookie session. */
@@ -434,6 +453,40 @@ export type AuthResponse =
 export interface LogoutResponse {
   ok: true;
 }
+
+/**
+ * Mobile bearer session (Supabase Auth tokens). Send `Authorization: Bearer <accessToken>` on
+ * every API request; on 401 refresh once, then retry.
+ */
+export interface MobileSessionTokens {
+  tokenType: 'bearer';
+  accessToken: string;
+  refreshToken: string;
+  /** Unix epoch milliseconds when `accessToken` expires (`Date.now() + expiresIn * 1000`). */
+  expiresAt: number;
+  /** Access-token lifetime in seconds (Supabase `expires_in`, typically 3600). */
+  expiresIn: number;
+}
+
+/** Response when `client: 'mobile'` signs in through /api/auth/login or /api/auth/signup. */
+export type MobileSignedInResponse = Extract<AuthResponse, { status: 'signed_in' }> & MobileSessionTokens;
+
+/** Mobile signup can still answer `confirm_email` if Supabase returns no session. */
+export type MobileAuthResponse = MobileSignedInResponse | Extract<AuthResponse, { status: 'confirm_email' }>;
+
+/** POST /api/auth/mobile/refresh → new tokens (Supabase may rotate the refresh token; always store both). */
+export interface MobileRefreshRequest {
+  refreshToken: string;
+}
+
+export type MobileRefreshResponse = MobileSessionTokens;
+
+/** POST /api/auth/mobile/logout — best-effort revoke; always answers `{ ok: true }`. */
+export interface MobileLogoutRequest {
+  refreshToken: string;
+}
+
+export type MobileLogoutResponse = LogoutResponse;
 
 /* ------------------------------------------------------------------ */
 /* Crews                                                                */

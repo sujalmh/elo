@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
@@ -115,21 +115,28 @@ export default function SkillDetailScreen() {
   const skillName = overview?.skill.name;
   const isReading = isReadingSkillName(skillName);
 
-  // Quietly load the Reading summary for a Reading skill.
-  useEffect(() => {
-    if (!isReading || !skillId) return undefined;
-    let alive = true;
-    getReadingOverview(skillId)
-      .then((res) => {
-        if (alive) setReadingLookup({ skillId, overview: res });
-      })
-      .catch(() => {
-        if (alive) setReadingLookup({ skillId, overview: null });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [isReading, skillId]);
+  // Quietly load (and refresh on focus) the Reading summary for a Reading skill.
+  const readingSkillKey = isReading && skillId ? skillId : '';
+  useFocusEffect(
+    useCallback(() => {
+      if (!readingSkillKey) return undefined;
+      let alive = true;
+      getReadingOverview(readingSkillKey)
+        .then((res) => {
+          if (alive) setReadingLookup({ skillId: readingSkillKey, overview: res });
+        })
+        .catch(() => {
+          if (alive) {
+            setReadingLookup((prev) =>
+              prev && prev.skillId === readingSkillKey ? prev : { skillId: readingSkillKey, overview: null },
+            );
+          }
+        });
+      return () => {
+        alive = false;
+      };
+    }, [readingSkillKey]),
+  );
 
   const reading = readingLookup && readingLookup.skillId === skillId ? readingLookup.overview : null;
   const readingLoading = isReading && (!readingLookup || readingLookup.skillId !== skillId);

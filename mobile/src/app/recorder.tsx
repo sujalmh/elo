@@ -276,6 +276,7 @@ export default function RecorderScreen() {
       const res = await submitProof({
         checkinId,
         audio: { uri: take.uri, durationMs: Math.round(take.durationMs) },
+        discardProofId: existing?.status === 'rejected' ? existing.id : undefined,
       });
       routeAfterSubmit(res);
     } catch (err) {
@@ -294,7 +295,11 @@ export default function RecorderScreen() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await submitProof({ checkinId, typedText });
+      const res = await submitProof({
+        checkinId,
+        typedText,
+        discardProofId: existing?.status === 'rejected' ? existing.id : undefined,
+      });
       routeAfterSubmit(res);
     } catch (err) {
       setSubmitError(friendlySubmitError(err));
@@ -361,7 +366,8 @@ export default function RecorderScreen() {
   const requesting = phase === 'requesting';
   const canStop = recording && elapsedMs >= minMs;
   const uploadsRemaining = bootstrap?.today?.uploadsRemaining;
-  const voiceAllowed = uploadsRemaining === undefined || uploadsRemaining > 0;
+  const isReRecord = existing?.status === 'rejected';
+  const voiceAllowed = isReRecord || uploadsRemaining === undefined || uploadsRemaining > 0;
   const modeLabel =
     mode === 'rescue' ? 'Rescue proof · scores up to 6.0' : mode === 'bonus' ? 'Bonus proof' : 'Full proof';
   const elapsedSec = Math.floor(elapsedMs / 1000);
@@ -406,7 +412,7 @@ export default function RecorderScreen() {
         </View>
       ) : null}
 
-      {!typedMode && uploadsRemaining === 0 ? (
+      {!typedMode && uploadsRemaining === 0 && !isReRecord ? (
         <View style={{ marginTop: 12 }}>
           <NoticeBanner
             tone="warn"

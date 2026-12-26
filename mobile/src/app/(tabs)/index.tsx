@@ -305,7 +305,7 @@ export default function TodayScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Open your profile"
-          onPress={() => router.push('/you')}
+          onPress={() => router.navigate('/you')}
           hitSlop={8}
         >
           <Avatar name={displayName} color={profile.avatarColor} size={42} />
@@ -355,7 +355,7 @@ export default function TodayScreen() {
         title="Your shelf"
         caption={selectedSkill ? `${selectedSkill.name} · ${formatScheduleSummary(selectedSkill.plan)}` : undefined}
         right={
-          <Pressable accessibilityRole="button" onPress={() => router.push('/skills')} hitSlop={8}>
+          <Pressable accessibilityRole="button" onPress={() => router.navigate('/skills')} hitSlop={8}>
             <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
               All skills
             </Txt>

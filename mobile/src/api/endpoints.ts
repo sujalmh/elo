@@ -177,13 +177,15 @@ function audioPart(audio: RecordedAudio): Blob {
   return filePart(audio.uri, name, mime);
 }
 
-export type ProofSubmitInput =
+export type ProofSubmitInput = (
   | { checkinId: string; audio: RecordedAudio; typedText?: undefined; durationMs?: number }
-  | { checkinId: string; typedText: string; audio?: undefined; durationMs?: undefined };
+  | { checkinId: string; typedText: string; audio?: undefined; durationMs?: undefined }
+) & { discardProofId?: string };
 
 export function submitProof(input: ProofSubmitInput): Promise<import('./contracts').ProofSubmitResponse> {
   const form = new FormData();
   form.append('proofCheckinId', input.checkinId);
+  if (input.discardProofId) form.append('discardProofId', input.discardProofId);
   if (input.audio) {
     form.append('durationMs', String(Math.max(0, Math.round(input.audio.durationMs))));
     form.append('audio', audioPart(input.audio));

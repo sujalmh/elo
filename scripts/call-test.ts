@@ -18,8 +18,10 @@
  *   - the user has a consented, callable phone in Settings
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '../lib/supabase/admin';
-import { createActivity } from '../lib/services/activities';
+import { getActiveMembership } from '../lib/authz';
+import { createActivity, listActivities } from '../lib/services/activities';
 import { getContactRow, isContactCallable } from '../lib/services/contact';
 import { isWithinCallWindow } from '../lib/domain/activityCalls';
 
@@ -131,6 +133,16 @@ function describeState(state: Awaited<ReturnType<typeof readState>>): string {
   return `participant=${state.participant?.response ?? 'pending'}${state.participant?.responded_via ? ` via=${state.participant.responded_via}` : ''} · jobs=[${jobs || 'none'}]`;
 }
 
+/** The same read model GET /api/activities (and the Today / Crew cards) show for this activity. */
+async function readCardState(admin: SupabaseClient, userId: string, activityId: string): Promise<string> {
+  const membership = await getActiveMembership(userId, admin);
+  const { activities } = await listActivities(userId, membership, {}, admin);
+  const card = activities.find((activity) => activity.id === activityId);
+  if (!card) return 'card=missing';
+  const call = card.call;
+  return `card: response=${card.myStatus ?? 'pending'}${card.myRespondedVia ? ` via=${card.myRespondedVia}` : ''} · call{enabled=${call.enabled}, state=${call.state}${call.isCallback ? ', isCallback=true' : ''}${call.scheduledAt ? `, scheduledAt=${call.scheduledAt}` : ''}, callbacksUsed=${call.callbacksUsed}${call.reason ? `, reason=${call.reason}` : ''}}`;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const now = new Date();
@@ -223,6 +235,7 @@ async function main() {
 
   const deadline = Date.now() + args.minutes * 60_000;
   let lastDescription = '';
+  let lastCardDescription = '';
   let lastTick = 0;
   try {
     while (Date.now() < deadline) {
@@ -243,12 +256,19 @@ async function main() {
         console.log(`[${istClock(new Date())}] ${description}`);
         lastDescription = description;
       }
+      const cardDescription = await readCardState(admin, user.id, activityId);
+      if (cardDescription !== lastCardDescription) {
+        console.log(`[${istClock(new Date())}] ${cardDescription}`);
+        lastCardDescription = cardDescription;
+      }
       const active = state.jobs.some((j) => j.status === 'scheduled' || j.status === 'dialing');
-      if (state.participant?.response && !active) break;
+      // Stop once the user responded or the first call already ended (no_answer / busy / failed / skipped).
+      if (!active && (state.participant?.response || state.jobs.length > 0)) break;
       await sleep(15_000);
     }
     const finalState = await readState(activityId, user.id);
     console.log('\nFinal:', describeState(finalState));
+    console.log('Final:', await readCardState(admin, user.id, activityId));
   } finally {
     if (args.keep) {
       console.log(`Kept activity ${activityId}`);

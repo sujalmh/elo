@@ -21,7 +21,9 @@ import {
   type HabitPlan,
   type ProofMode,
   type ProofSubmitResponse,
+  type RecallQuestionsResponse,
 } from '@/lib/contracts';
+import { RecallPreStep } from './RecallPreStep';
 import { TypedFallback, countWords } from './TypedFallback';
 import { Waveform } from './Waveform';
 import {
@@ -90,7 +92,10 @@ function friendlySubmitError(code: string | undefined, serverMessage?: string): 
     case 'credits_exhausted':
       return 'Service credits are exhausted right now. Your take is saved on this device.';
     case 'proof_state_invalid':
-      return "Today's ranked proof is already in for this practice log. Head back to Today.";
+      /* Surface the server's specific reason (expired recall questions, re-record used, …). */
+      return serverMessage && serverMessage.trim().length > 0
+        ? serverMessage
+        : "Today's ranked proof is already in for this practice log. Head back to Today.";
     default:
       return serverMessage && serverMessage.trim().length > 0 ? serverMessage : GENERIC_ERROR;
   }
@@ -371,11 +376,26 @@ export function RecorderScreen({
   const [takesUsed, setTakesUsed] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [checkinIsBonus, setCheckinIsBonus] = useState(false);
+  const [checkinMode, setCheckinMode] = useState<ProofMode | null>(null);
+  const [recallState, setRecallState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [recall, setRecall] = useState<RecallQuestionsResponse | null>(null);
+  const [recallError, setRecallError] = useState<string | null>(null);
+  const [recallNotice, setRecallNotice] = useState<string | null>(null);
+  const [recallAcked, setRecallAcked] = useState(false);
   const idempotencyRef = useRef<string | null>(null);
   const takeBoxRef = useRef<HTMLDivElement | null>(null);
 
   const storageKey = draftKey(checkinId);
   const isRescue = mode === 'rescue';
+  /* Cold Recall (From Memory) pre-step: only full, non-bonus check-ins on a From Memory day. */
+  const effectiveMode: ProofMode = checkinMode ?? mode;
+  const recallRequired =
+    !preview &&
+    Boolean(checkinId) &&
+    event === 'from_memory' &&
+    effectiveMode === 'full' &&
+    !checkinIsBonus;
   const minMs = (isRescue ? RESCUE_MIN_SECONDS : FULL_PROOF_MIN_SECONDS) * 1000;
   const maxMs = (isRescue ? RESCUE_MAX_SECONDS : FULL_PROOF_MAX_SECONDS) * 1000;
   const tickCount = isRescue ? RESCUE_MAX_SECONDS : FULL_PROOF_MAX_SECONDS;
@@ -400,6 +420,8 @@ export function RecorderScreen({
             setEvent(data.event);
             setPlan(data.plan);
             setSkillName(data.skill?.name ?? null);
+            setCheckinIsBonus(Boolean(data.checkin?.isBonus) || data.mode === 'bonus');
+            setCheckinMode(data.mode ?? null);
             setBootStatus('ready');
             return;
           }
@@ -436,6 +458,70 @@ export function RecorderScreen({
   useEffect(() => {
     if (!eventProp) void loadContext();
   }, [eventProp, loadContext]);
+
+  /* Cold Recall pre-step: fetch the two questions from earlier proofs before the recorder opens. */
+  const loadRecall = useCallback(async () => {
+    if (!checkinId) return;
+    setRecallState('loading');
+    setRecallError(null);
+    try {
+      const res = await fetch(API.proofs.recallQuestions, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ checkinId }),
+      });
+      let body: unknown = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      if (!res.ok) {
+        const info = (body as Partial<ApiErrorBody> | null)?.error;
+        setRecallError(
+          (typeof info?.message === 'string' && info.message.trim()) ||
+            "Ollie couldn't pick your From Memory questions just now. Try again.",
+        );
+        setRecallState('error');
+        return;
+      }
+      const data = body as Partial<RecallQuestionsResponse> | null;
+      if (
+        !data ||
+        typeof data.promptId !== 'string' ||
+        !Array.isArray(data.questions) ||
+        data.questions.length < 2
+      ) {
+        setRecallError("Ollie couldn't pick your From Memory questions just now. Try again.");
+        setRecallState('error');
+        return;
+      }
+      setRecall(data as RecallQuestionsResponse);
+      setRecallState('ready');
+    } catch {
+      setRecallError('Could not reach Elo. Check your connection and try again.');
+      setRecallState('error');
+    }
+  }, [checkinId]);
+
+  useEffect(() => {
+    if (bootStatus !== 'ready' || !recallRequired) return;
+    if (recallState !== 'idle') return;
+    void loadRecall();
+  }, [bootStatus, recallRequired, recallState, loadRecall]);
+
+  /* Prompt expired / was consumed: grab two fresh questions and return to the pre-step,
+     keeping the typed draft or recorded take so nothing the learner wrote is lost. */
+  const restartRecall = (message: string) => {
+    idempotencyRef.current = null;
+    setSubmitError(null);
+    setRecall(null);
+    setRecallAcked(false);
+    setRecallNotice(message);
+    setRecallState('idle');
+  };
 
   /* Recorder hook — draft saving happens when a take is finalized */
   const handleTake = useCallback(
@@ -566,6 +652,14 @@ export function RecorderScreen({
   const handleSubmitResponse = async (res: Response): Promise<boolean> => {
     if (!res.ok) {
       const { code, message } = await readApiError(res);
+      if (
+        recallRequired &&
+        code === 'proof_state_invalid' &&
+        /from memory|expired|start again|recall/i.test(message ?? '')
+      ) {
+        restartRecall('Those questions expired. Here are two fresh ones — start again.');
+        return false;
+      }
       setSubmitError(friendlySubmitError(code, message));
       return false;
     }
@@ -600,6 +694,7 @@ export function RecorderScreen({
       form.append('durationMs', String(Math.round(take.durationMs)));
       const ext = extensionFromMime(take.mime);
       form.append('audio', new File([take.blob], `take${ext}`, { type: take.mime || 'audio/webm' }));
+      if (recallRequired && recall?.promptId) form.append('recallPromptId', recall.promptId);
       if (!idempotencyRef.current) idempotencyRef.current = makeIdempotencyKey();
       const res = await fetch(API.proofs.submit, {
         method: 'POST',
@@ -623,6 +718,7 @@ export function RecorderScreen({
       const form = new FormData();
       form.append('proofCheckinId', checkinId);
       form.append('typedText', typedText.trim());
+      if (recallRequired && recall?.promptId) form.append('recallPromptId', recall.promptId);
       if (!idempotencyRef.current) idempotencyRef.current = makeIdempotencyKey();
       const res = await fetch(API.proofs.submit, {
         method: 'POST',
@@ -797,7 +893,23 @@ export function RecorderScreen({
           </p>
         ) : null}
 
-        {typedMode ? (
+        {recallRequired && !recallAcked ? (
+          <RecallPreStep
+            state={recallState === 'ready' && recall ? 'ready' : recallState === 'error' ? 'error' : 'loading'}
+            recall={recall}
+            error={recallError}
+            notice={recallNotice}
+            eventLabel={eventLabel}
+            onRetry={() => {
+              setRecallNotice(null);
+              void loadRecall();
+            }}
+            onStart={() => {
+              setRecallNotice(null);
+              setRecallAcked(true);
+            }}
+          />
+        ) : typedMode ? (
           <TypedFallback
             value={typedText}
             onChange={handleTypedChange}

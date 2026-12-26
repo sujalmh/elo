@@ -33,6 +33,7 @@ import {
   type ReadingPrivacyRequest,
   type ReadingPrivacyResponse,
   type ReadingSessionResponse,
+  type RecallQuestionsResponse,
   type ReceiptResponse,
   type ShareCardRequest,
   type ShareCardResponse,
@@ -180,12 +181,25 @@ function audioPart(audio: RecordedAudio): Blob {
 export type ProofSubmitInput = (
   | { checkinId: string; audio: RecordedAudio; typedText?: undefined; durationMs?: number }
   | { checkinId: string; typedText: string; audio?: undefined; durationMs?: undefined }
-) & { discardProofId?: string };
+) & {
+  discardProofId?: string;
+  /** Cold Recall ("From Memory") prompt id from POST /api/proofs/recall-questions. */
+  recallPromptId?: string;
+};
+
+export function getRecallQuestions(checkinId: string): Promise<RecallQuestionsResponse> {
+  return apiRequest<RecallQuestionsResponse>(API.proofs.recallQuestions, {
+    method: 'POST',
+    body: { checkinId },
+    timeoutMs: 45_000,
+  });
+}
 
 export function submitProof(input: ProofSubmitInput): Promise<import('./contracts').ProofSubmitResponse> {
   const form = new FormData();
   form.append('proofCheckinId', input.checkinId);
   if (input.discardProofId) form.append('discardProofId', input.discardProofId);
+  if (input.recallPromptId) form.append('recallPromptId', input.recallPromptId);
   if (input.audio) {
     form.append('durationMs', String(Math.max(0, Math.round(input.audio.durationMs))));
     form.append('audio', audioPart(input.audio));

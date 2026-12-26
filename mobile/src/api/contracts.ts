@@ -165,6 +165,7 @@ export const API = {
   checkinPhoto: (checkinId: string) => `/api/checkins/${encodeURIComponent(checkinId)}/photo`,
   proofs: {
     submit: '/api/proofs',
+    recallQuestions: '/api/proofs/recall-questions',
     receipt: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/receipt`,
     question: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/question`,
     answer: (proofId: string) => `/api/proofs/${encodeURIComponent(proofId)}/answer`,
@@ -731,6 +732,28 @@ export interface CheckinContextResponse {
   issueNo: number;
   mode: ProofMode;
   existingProof: ProofSummary | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Recall questions (From Memory pre-step)                              */
+/* ------------------------------------------------------------------ */
+
+export interface RecallQuestionsRequest {
+  checkinId: string;
+}
+
+export interface RecallQuestion {
+  textEn: string;
+  textNative: string;
+  /** Signed/private audio URL from Bulbul; null when TTS failed (show text). */
+  audioUrl: string | null;
+}
+
+export interface RecallQuestionsResponse {
+  promptId: string;
+  expiresAt: string;
+  questions: [RecallQuestion, RecallQuestion];
+  sourceProofIds: string[];
 }
 
 /* ------------------------------------------------------------------ */

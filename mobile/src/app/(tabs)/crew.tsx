@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { cheerProof, getCrewOverview, listActivities, witnessProof } from '@/api/endpoints';
+import { cheerProof, getContact, getCrewOverview, listActivities, witnessProof } from '@/api/endpoints';
 import type { ActivitySummary, AvatarColor, CrewOverviewResponse, FeedItem } from '@/api/contracts';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import {
@@ -36,6 +36,7 @@ export default function CrewScreen() {
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
+  const [callReady, setCallReady] = useState<boolean | undefined>(undefined);
   const [actError, setActError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cheeringId, setCheeringId] = useState<string | null>(null);
@@ -46,9 +47,14 @@ export default function CrewScreen() {
     setLoadError(null);
     setActError(null);
     try {
-      const [ov, acts] = await Promise.all([getCrewOverview(), listActivities()]);
+      const [ov, acts, contact] = await Promise.all([
+        getCrewOverview(),
+        listActivities(),
+        getContact().catch(() => null),
+      ]);
       setOverview(ov);
       setActivities(acts.activities.filter((a) => a.kind === 'group'));
+      if (contact?.contact) setCallReady(contact.contact.callable === true);
       setLoadState('ready');
     } catch (err) {
       const msg = errorMessage(err);
@@ -354,7 +360,12 @@ export default function CrewScreen() {
         </Card>
       ) : (
         activities.map((activity) => (
-          <ActivityCard key={activity.id} activity={activity} onChanged={updateActivity} />
+          <ActivityCard
+            key={activity.id}
+            activity={activity}
+            onChanged={updateActivity}
+            callReady={callReady}
+          />
         ))
       )}
 

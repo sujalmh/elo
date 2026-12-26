@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } fro
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth, deriveSkills } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { listActivities, retryProof, selectSkill } from '@/api/endpoints';
+import { getContact, listActivities, retryProof, selectSkill } from '@/api/endpoints';
 import { EVENT_CHAT_PROMPT, type ActivitySummary } from '@/api/contracts';
 import { skillTheme } from '@/theme/skillTheme';
 import { colors, shadows, space, type as typeStyles } from '@/theme/tokens';
@@ -52,6 +52,7 @@ interface CtaPlan {
 export default function TodayScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
+  const [callReady, setCallReady] = useState<boolean | undefined>(undefined);
   const [actLoading, setActLoading] = useState(true);
   const [actError, setActError] = useState<string | null>(null);
   const [selectingId, setSelectingId] = useState<string | null>(null);
@@ -74,8 +75,12 @@ export default function TodayScreen() {
       return;
     }
     try {
-      const res = await listActivities({ from: proofDate, to: proofDate });
+      const [res, contact] = await Promise.all([
+        listActivities({ from: proofDate, to: proofDate }),
+        getContact().catch(() => null),
+      ]);
       setActivities(res.activities);
+      if (contact?.contact) setCallReady(contact.contact.callable === true);
       setActError(null);
     } catch (err) {
       setActError(errorMessage(err));
@@ -124,6 +129,9 @@ export default function TodayScreen() {
   const updateActivity = useCallback((next: ActivitySummary) => {
     setActivities((prev) => prev.map((a) => (a.id === next.id ? next : a)));
   }, []);
+
+  /* Activities answered "Not today" / "Not coming" leave Today's list (still on the Crew tab). */
+  const todayActivities = activities.filter((a) => a.myStatus !== 'out');
 
   if (!bootstrap || !profile) return <LaunchScreen label="Loading your day…" />;
   if (!today) {
@@ -625,19 +633,22 @@ export default function TodayScreen() {
           <ActivityIndicator size="small" color={colors.indigo} />
           <Txt variant="small">Loading today&apos;s activities…</Txt>
         </View>
-      ) : activities.length === 0 && !actError ? (
+      ) : todayActivities.length === 0 && !actError ? (
         <Card tone="paper">
           <Txt variant="bodyMedium">Nothing planned for today.</Txt>
           <Txt variant="small" style={{ marginTop: 3 }}>
-            Set a time for a skill session or plan a Crew activity.
+            {activities.length > 0
+              ? 'Activities you answered “Not today” or “Not coming” are tucked away until you change them in Crew.'
+              : 'Set a time for a skill session or plan a Crew activity.'}
           </Txt>
         </Card>
       ) : (
-        activities.map((activity) => (
+        todayActivities.map((activity) => (
           <ActivityCard
             key={activity.id}
             activity={activity}
             onChanged={updateActivity}
+            callReady={callReady}
             onDoNow={(a) =>
               router.push(a.skillId ? `/log?skillId=${encodeURIComponent(a.skillId)}` : '/log')
             }

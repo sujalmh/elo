@@ -5,7 +5,22 @@ import type { ActivityStatus, ActivitySummary } from '@/api/contracts';
 import { errorMessage } from '@/api/client';
 import { formatIstDateTime } from '@/lib/format';
 import { colors, radii, shadows } from '@/theme/tokens';
+import { CheckIcon } from './icons';
 import { Avatar, Card, Ribbon, Txt } from './ui';
+
+const NO_PHONE_LINE = 'Add a phone number + consent in You to get call reminders.';
+
+/** Plain confirmation shown under the response buttons once a status is saved. */
+function responseConfirmation(kind: ActivitySummary['kind'], value: ActivityStatus): string {
+  if (kind === 'group') {
+    if (value === 'in') return 'Saved — you’re in. See you there.';
+    if (value === 'later') return 'Saved — we’ll nudge you when it’s time.';
+    return 'Saved — you’re not coming. You can change this anytime.';
+  }
+  if (value === 'in') return 'Saved — you’re doing it now.';
+  if (value === 'later') return 'Saved — we’ll remind you later.';
+  return 'Saved — not today. Taken off today’s list.';
+}
 
 function callStateLabel(activity: ActivitySummary): string | null {
   const c = activity.call;
@@ -71,10 +86,13 @@ export function ActivityCard({
   activity,
   onChanged,
   onDoNow,
+  callReady,
 }: {
   activity: ActivitySummary;
   onChanged: (next: ActivitySummary) => void;
   onDoNow?: (activity: ActivitySummary) => void;
+  /** False when the learner has no callable phone + consent yet (unknown = undefined). */
+  callReady?: boolean;
 }) {
   const [pending, setPending] = useState<ActivityStatus | null>(null);
   const [callPending, setCallPending] = useState(false);
@@ -83,6 +101,10 @@ export function ActivityCard({
   const options = statusOptions(activity.kind);
   const callLine = activity.callReminder || activity.call.state !== 'none' ? callStateLabel(activity) : null;
   const isPast = at.isPast;
+  const canTurnCallOn = callReady !== false;
+  const needsPhone = !canTurnCallOn && !activity.callReminder;
+  const callToggleBlocked = callPending || pending !== null || needsPhone;
+  const confirmation = activity.myStatus ? responseConfirmation(activity.kind, activity.myStatus) : null;
 
   const respond = async (value: ActivityStatus) => {
     if (pending || callPending) return;
@@ -106,6 +128,10 @@ export function ActivityCard({
 
   const toggleCall = async () => {
     if (callPending || pending) return;
+    if (needsPhone) {
+      setError('Add a phone number and call consent in You first.');
+      return;
+    }
     setError(null);
     setCallPending(true);
     try {
@@ -145,20 +171,33 @@ export function ActivityCard({
         </Txt>
       ) : null}
 
-      {callLine || activity.createdByMe ? (
+      {callLine || activity.createdByMe || needsPhone ? (
         <View style={styles.callRow}>
           <Txt variant="tiny" style={styles.flex}>
-            {activity.callReminder || activity.call.state !== 'none'
-              ? `📞 ${callLine ?? 'Call reminder on.'}`
-              : '📞 Call reminder off.'}
+            {needsPhone
+              ? `📞 ${NO_PHONE_LINE}`
+              : activity.callReminder || activity.call.state !== 'none'
+                ? `📞 ${callLine ?? 'Call reminder on.'}`
+                : '📞 Call reminder off.'}
           </Txt>
           {activity.createdByMe ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={activity.callReminder ? 'Turn call reminder off' : 'Turn call reminder on'}
+              accessibilityLabel={
+                needsPhone
+                  ? 'Call reminders need a phone number in You'
+                  : activity.callReminder
+                    ? 'Turn call reminder off'
+                    : 'Turn call reminder on'
+              }
+              accessibilityState={{ disabled: callToggleBlocked }}
               onPress={() => void toggleCall()}
-              disabled={callPending}
-              style={[styles.callToggle, activity.callReminder && styles.callToggleOn]}
+              disabled={callToggleBlocked}
+              style={[
+                styles.callToggle,
+                activity.callReminder && styles.callToggleOn,
+                needsPhone && styles.callToggleDisabled,
+              ]}
               hitSlop={6}
             >
               {callPending ? (
@@ -217,6 +256,7 @@ export function ActivityCard({
                   style={[styles.actionLabel, { color: selected ? activeFg(opt.value) : colors.ink }]}
                   numberOfLines={1}
                 >
+                  {selected ? `${STATUS_MARK[opt.value]} ` : ''}
                   {opt.label}
                 </Txt>
               )}
@@ -224,6 +264,15 @@ export function ActivityCard({
           );
         })}
       </View>
+
+      {confirmation ? (
+        <View style={styles.confirmRow} testID="activity-confirm">
+          <CheckIcon size={14} color={colors.leaf} />
+          <Txt variant="small" color={colors.leaf} style={styles.flex}>
+            {confirmation}
+          </Txt>
+        </View>
+      ) : null}
     </Card>
   );
 }
@@ -245,6 +294,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cream,
   },
   callToggleOn: { backgroundColor: colors.marigoldSoft },
+  callToggleDisabled: { opacity: 0.45 },
+  confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   participants: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   participant: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   actions: { flexDirection: 'row', gap: 6, marginTop: 12 },

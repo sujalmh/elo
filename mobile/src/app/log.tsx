@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -12,6 +14,7 @@ import {
   Card,
   ErrorBanner,
   Field,
+  NoticeBanner,
   Screen,
   Txt,
   TopBar,
@@ -33,6 +36,31 @@ const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const MIN_MINUTES = 5;
 const MAX_MINUTES = 120;
 const STEP_MINUTES = 5;
+const PHOTO_MAX_WIDTH = 1600;
+
+/**
+ * Re-encode the picked library asset to a JPEG in the cache directory.
+ * iOS library picks can be HEIC/PNG (quality is ignored for PNGs), and the server only
+ * accepts JPEG/PNG/WebP up to 4 MB — so normalise first, cap the width, then upload.
+ */
+async function normalizePickedPhoto(asset: ImagePicker.ImagePickerAsset): Promise<PickedPhoto> {
+  const context = ImageManipulator.manipulate(asset.uri);
+  if (asset.width && asset.width > PHOTO_MAX_WIDTH) {
+    context.resize({ width: PHOTO_MAX_WIDTH });
+  }
+  const rendered = await context.renderAsync();
+  const saved = await rendered.saveAsync({ compress: 0.72, format: SaveFormat.JPEG });
+  const file = new File(saved.uri);
+  if (!file.exists || file.size <= 0) {
+    throw new Error('empty normalized photo');
+  }
+  return {
+    uri: saved.uri,
+    mimeType: 'image/jpeg',
+    fileName: `practice-photo-${Date.now()}.jpg`,
+    fileSize: file.size,
+  };
+}
 
 function isScheduledToday(
   skill: { id: string; scheduledToday?: boolean },
@@ -72,7 +100,7 @@ export default function LogPracticeScreen() {
   const [pickerBusy, setPickerBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ minutes: number; skillName: string } | null>(null);
+  const [done, setDone] = useState<{ minutes: number; skillName: string; photoWarning?: string | null } | null>(null);
   const [readingLookup, setReadingLookup] = useState<{ skillId: string; entryId: string | null } | null>(null);
 
   const chosen = skills.find((s) => s.id === chosenId) ?? initialSkill;
@@ -149,29 +177,20 @@ export default function LogPracticeScreen() {
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       const asset = result.assets[0];
-      const mime = (asset.mimeType || 'image/jpeg').toLowerCase();
-      const name = asset.fileName ?? null;
-      const lowerName = (name ?? '').toLowerCase();
-      const looksHeic = mime.includes('heic') || mime.includes('heif') || lowerName.endsWith('.heic') || lowerName.endsWith('.heif');
-      if (!looksHeic && !mime.startsWith('image/')) {
-        setPhotoError('That file type won’t work. Pick a JPEG, PNG or WebP photo up to 4 MB.');
+      if (!asset?.uri) {
+        setPhotoError('That photo couldn’t be read. Pick another one, or save without a photo.');
         return;
       }
-      if (looksHeic) {
-        setPhotoError('That photo is HEIC. Pick a JPEG or PNG photo instead (or save without a photo).');
-        return;
+      try {
+        const normalized = await normalizePickedPhoto(asset);
+        if (normalized.fileSize != null && normalized.fileSize > MAX_PHOTO_BYTES) {
+          setPhotoError('That photo is over 4 MB even after resizing. Pick a smaller one, or save without a photo.');
+          return;
+        }
+        setPhoto(normalized);
+      } catch {
+        setPhotoError('That photo couldn’t be prepared for upload. Pick a JPEG or PNG, or save without a photo.');
       }
-      if (asset.fileSize && asset.fileSize > MAX_PHOTO_BYTES) {
-        setPhotoError('That photo is over 4 MB. Pick a smaller one, or save without a photo.');
-        return;
-      }
-      const safeMime = mime.includes('png') ? 'image/png' : mime.includes('webp') ? 'image/webp' : 'image/jpeg';
-      setPhoto({
-        uri: asset.uri,
-        mimeType: safeMime,
-        fileName: name,
-        fileSize: asset.fileSize ?? null,
-      });
     } catch {
       setPhotoError('Could not open your photo library. You can still save without a photo.');
     } finally {
@@ -193,26 +212,33 @@ export default function LogPracticeScreen() {
         bonus: mode === 'bonus' ? true : undefined,
         readingEntryId: readingEntryId ?? undefined,
       });
+      let photoWarning: string | null = null;
       if (photo) {
         try {
-          await uploadCheckinPhoto(res.checkinId, {
+          const uploaded = await uploadCheckinPhoto(res.checkinId, {
             uri: photo.uri,
             mimeType: photo.mimeType,
             fileName: photo.fileName,
           });
-        } catch {
-          // Best-effort: the practice log is already saved without the photo.
+          if (!uploaded?.photoUrl) {
+            photoWarning = 'Your practice is saved, but your photo didn’t upload. You can add a photo next time.';
+          }
+        } catch (err) {
+          // Never lose the practice log over a photo — but tell the learner it didn't attach.
+          photoWarning = `Your practice is saved, but your photo didn’t upload (${errorMessage(err)}).`;
         }
       }
       const skillName = res.skillName?.trim() || chosen.name;
       if (res.isExtraPractice) {
-        setDone({ minutes: finalMinutes, skillName });
+        setDone({ minutes: finalMinutes, skillName, photoWarning });
         setBusy(false);
         return;
       }
       const nextMode = res.isBonus ? 'bonus' : res.mode === 'rescue' ? 'rescue' : 'full';
       router.replace(
-        `/recorder?checkinId=${encodeURIComponent(res.checkinId)}&mode=${nextMode}`,
+        `/recorder?checkinId=${encodeURIComponent(res.checkinId)}&mode=${nextMode}${
+          photoWarning ? `&photoWarning=${encodeURIComponent(photoWarning)}` : ''
+        }`,
       );
     } catch (err) {
       setError(errorMessage(err));
@@ -237,6 +263,11 @@ export default function LogPracticeScreen() {
           <Txt variant="small" style={{ marginTop: 6, textAlign: 'center' }}>
             Today&apos;s ranked proof is already in, so this counts as extra practice.
           </Txt>
+          {done.photoWarning ? (
+            <View style={{ marginTop: 12, alignSelf: 'stretch' }}>
+              <NoticeBanner tone="warn" message={done.photoWarning} />
+            </View>
+          ) : null}
           <Btn
             label="Back to Today"
             onPress={() => {

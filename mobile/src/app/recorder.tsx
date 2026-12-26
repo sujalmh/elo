@@ -12,13 +12,15 @@ import {
 } from 'expo-audio';
 import { useAuth } from '@/state/auth';
 import { errorMessage, isApiError } from '@/api/client';
-import { getCheckinContext, submitProof } from '@/api/endpoints';
+import { getCheckinContext, getRecallQuestions, submitProof } from '@/api/endpoints';
 import {
   TYPED_PROOF_MIN_WORDS,
   type CheckinContextResponse,
   type EventType,
   type ProofMode,
   type ProofSubmitResponse,
+  type RecallQuestion,
+  type RecallQuestionsResponse,
 } from '@/api/contracts';
 import { skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
@@ -66,7 +68,8 @@ function friendlySubmitError(err: unknown): string {
       case 'credits_exhausted':
         return "Ollie's voice credits are exhausted right now. Your take is still here — try again later or type it.";
       case 'proof_state_invalid':
-        return "Today's ranked proof is already in for this practice log. Head back to Today.";
+        /* Show the server's specific reason (expired recall questions, re-record used, …). */
+        return err.message || "Today's ranked proof is already in for this practice log. Head back to Today.";
       default:
         return err.message || 'Something went wrong sending your proof. Please try again.';
     }
@@ -105,9 +108,90 @@ function TakePlayback({ uri }: { uri: string }) {
   );
 }
 
+/** Small audio toggle for one recall question (signed Bulbul URL). */
+function RecallAudioButton({ audioUrl, index }: { audioUrl: string; index: number }) {
+  const player = useAudioPlayer({ uri: audioUrl });
+  const status = useAudioPlayerStatus(player);
+  const [audioError, setAudioError] = useState(false);
+  const toggle = async () => {
+    try {
+      setAudioError(false);
+      if (status.playing) {
+        player.pause();
+        return;
+      }
+      if (status.didJustFinish || status.currentTime >= (status.duration || 0) - 0.05) {
+        await player.seekTo(0);
+      }
+      player.play();
+    } catch {
+      setAudioError(true);
+    }
+  };
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={status.playing ? `Pause question ${index + 1}` : `Hear question ${index + 1}`}
+        onPress={() => void toggle()}
+        style={({ pressed }) => [styles.hearBtn, pressed && { opacity: 0.85 }]}
+      >
+        <VolumeIcon size={18} />
+        <Txt variant="label">{status.playing ? 'Pause' : `Hear question ${index + 1}`}</Txt>
+      </Pressable>
+      {audioError ? (
+        <Txt variant="tiny" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
+          Couldn’t play the audio. Read the question above.
+        </Txt>
+      ) : null}
+    </>
+  );
+}
+
+/** One Cold Recall question from Ollie (native + English, optional audio). */
+function RecallQuestionCard({ index, question }: { index: number; question: RecallQuestion }) {
+  const native = (question.textNative ?? '').trim();
+  const english = (question.textEn ?? '').trim();
+  const hasNative = native.length > 0 && native !== english;
+  const primary = hasNative ? native : english;
+  return (
+    <View testID={`recall-question-${index}`}>
+      <Card tone="cream">
+        <View style={styles.recallQHead}>
+          <View style={styles.recallNum}>
+            <Txt variant="label" style={{ fontSize: 13 }}>
+              {index + 1}
+            </Txt>
+          </View>
+          <Txt variant="eyebrow" style={{ flex: 1 }}>
+            Question {index + 1}
+          </Txt>
+        </View>
+        <Txt variant="heading" style={{ marginTop: 8 }}>
+          {primary}
+        </Txt>
+        {hasNative && english ? (
+          <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6 }}>
+            {english}
+          </Txt>
+        ) : null}
+        {question.audioUrl ? (
+          <RecallAudioButton audioUrl={question.audioUrl} index={index} />
+        ) : (
+          <Txt variant="tiny" color={colors.inkSoft} style={{ marginTop: 8 }}>
+            Audio isn’t available for this question — read it above.
+          </Txt>
+        )}
+      </Card>
+    </View>
+  );
+}
+
 export default function RecorderScreen() {
-  const params = useLocalSearchParams<{ checkinId?: string; mode?: string }>();
+  const params = useLocalSearchParams<{ checkinId?: string; mode?: string; photoWarning?: string }>();
   const checkinId = typeof params.checkinId === 'string' && params.checkinId ? params.checkinId : undefined;
+  const photoWarning =
+    typeof params.photoWarning === 'string' && params.photoWarning ? params.photoWarning : null;
   const paramMode: ProofMode =
     params.mode === 'rescue' ? 'rescue' : params.mode === 'bonus' ? 'bonus' : 'full';
 
@@ -126,6 +210,13 @@ export default function RecorderScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [recordError, setRecordError] = useState<string | null>(null);
+  // Cold Recall ("From Memory") pre-step state ('idle' = not fetched yet / loading).
+  const [recall, setRecall] = useState<RecallQuestionsResponse | null>(null);
+  const [recallState, setRecallState] = useState<'idle' | 'ready' | 'error'>('idle');
+  const [recallNonce, setRecallNonce] = useState(0);
+  const [recallError, setRecallError] = useState<string | null>(null);
+  const [recallNotice, setRecallNotice] = useState<string | null>(null);
+  const [recallAcked, setRecallAcked] = useState(false);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -135,6 +226,14 @@ export default function RecorderScreen() {
   const bounds = mode === 'rescue' ? { min: 8, max: 15 } : { min: 10, max: 28 };
   const minMs = bounds.min * 1000;
   const maxMs = bounds.max * 1000;
+  /* Cold Recall applies only to a full, non-bonus check-in on a From Memory day. */
+  const recallRequired =
+    Boolean(context) &&
+    context?.event === 'from_memory' &&
+    mode === 'full' &&
+    context?.checkin.isBonus !== true &&
+    !context?.existingProof;
+  const showRecall = recallRequired && !recallAcked;
 
   // Load check-in context (skill, mode, event) for the recorder.
   useEffect(() => {
@@ -182,6 +281,62 @@ export default function RecorderScreen() {
       router.replace(existingRedirect as never);
     }
   }, [loadState, existingRedirect]);
+
+  // Fetch Ollie's two From Memory questions before the recorder opens (full, non-bonus only).
+  // State stays 'idle' while the request is in flight (the pre-step renders its loading card),
+  // and the sequence ref ignores stale responses across retries / expiry refetches.
+  const recallSeqRef = useRef(0);
+  useEffect(() => {
+    if (loadState !== 'ready' || !recallRequired || recallState !== 'idle' || !checkinId) return;
+    const seq = recallSeqRef.current + 1;
+    recallSeqRef.current = seq;
+    getRecallQuestions(checkinId)
+      .then((res) => {
+        if (recallSeqRef.current !== seq) return;
+        if (
+          !res ||
+          typeof res.promptId !== 'string' ||
+          !Array.isArray(res.questions) ||
+          res.questions.length < 2
+        ) {
+          setRecallError('Ollie couldn’t pick your From Memory questions just now. Try again.');
+          setRecallState('error');
+          return;
+        }
+        setRecall(res);
+        setRecallState('ready');
+      })
+      .catch((err) => {
+        if (recallSeqRef.current !== seq) return;
+        setRecallError(errorMessage(err));
+        setRecallState('error');
+      });
+  }, [loadState, recallRequired, recallState, checkinId, recallNonce]);
+
+  /* Prompt expired / consumed: fetch two fresh questions and return to the pre-step,
+     keeping the typed draft or recorded take so nothing the learner wrote is lost. */
+  const restartRecall = (message: string) => {
+    setSubmitError(null);
+    setRecall(null);
+    setRecallError(null);
+    setRecallAcked(false);
+    setRecallNotice(message);
+    setRecallState('idle');
+    setRecallNonce((n) => n + 1);
+  };
+
+  const handleSubmitError = (err: unknown) => {
+    if (
+      isApiError(err) &&
+      err.code === 'proof_state_invalid' &&
+      recallRequired &&
+      /from memory|expired|start again|recall/i.test(err.message ?? '')
+    ) {
+      restartRecall('Those questions expired. Here are two fresh ones — start again.');
+      return;
+    }
+    setSubmitError(friendlySubmitError(err));
+  };
 
   const stopTake = useCallback(async () => {
     if (stoppingRef.current) return;
@@ -277,10 +432,11 @@ export default function RecorderScreen() {
         checkinId,
         audio: { uri: take.uri, durationMs: Math.round(take.durationMs) },
         discardProofId: existing?.status === 'rejected' ? existing.id : undefined,
+        recallPromptId: recallRequired && recall ? recall.promptId : undefined,
       });
       routeAfterSubmit(res);
     } catch (err) {
-      setSubmitError(friendlySubmitError(err));
+      handleSubmitError(err);
       setSubmitting(false);
     }
   };
@@ -299,10 +455,11 @@ export default function RecorderScreen() {
         checkinId,
         typedText,
         discardProofId: existing?.status === 'rejected' ? existing.id : undefined,
+        recallPromptId: recallRequired && recall ? recall.promptId : undefined,
       });
       routeAfterSubmit(res);
     } catch (err) {
-      setSubmitError(friendlySubmitError(err));
+      handleSubmitError(err);
       setSubmitting(false);
     }
   };
@@ -376,9 +533,9 @@ export default function RecorderScreen() {
   return (
     <Screen
       keyboard
-      bottomPad={typedMode ? 28 : 44}
+      bottomPad={typedMode && !showRecall ? 28 : 44}
       footer={
-        typedMode ? (
+        typedMode && !showRecall ? (
           <Btn
             testID="recorder-typed-submit"
             label={submitting ? 'Sending to Ollie…' : 'Send typed proof to Ollie'}
@@ -413,8 +570,16 @@ export default function RecorderScreen() {
           ? 'A short rescue proof — one honest update is enough.'
           : mode === 'bonus'
             ? 'Bonus practice still gets Ollie feedback. It doesn’t count for the League or streak.'
-            : 'Tell Ollie what you practised and one concrete example.'}
+            : event === 'from_memory'
+              ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
+              : 'Tell Ollie what you practised and one concrete example.'}
       </Txt>
+
+      {photoWarning ? (
+        <View style={{ marginTop: 12 }}>
+          <NoticeBanner tone="warn" message={photoWarning} />
+        </View>
+      ) : null}
 
       {existing?.status === 'rejected' ? (
         <View style={{ marginTop: 12 }}>
@@ -425,7 +590,7 @@ export default function RecorderScreen() {
         </View>
       ) : null}
 
-      {!typedMode && uploadsRemaining === 0 && !isReRecord ? (
+      {!typedMode && !showRecall && uploadsRemaining === 0 && !isReRecord ? (
         <View style={{ marginTop: 12 }}>
           <NoticeBanner
             tone="warn"
@@ -434,7 +599,88 @@ export default function RecorderScreen() {
         </View>
       ) : null}
 
-      {typedMode ? (
+      {showRecall ? (
+        <View style={styles.recallWrap} testID="recall-prestep">
+          {recallState === 'error' ? (
+            <Card tone="vermilionSoft" style={{ marginTop: 16 }}>
+              <Txt variant="subhead">We couldn’t load your From Memory questions</Txt>
+              <Txt variant="small" style={{ marginTop: 4 }}>
+                {recallError ?? 'Something went wrong picking your questions. Try again.'}
+              </Txt>
+              <Btn
+                testID="recall-retry"
+                label="Try again"
+                size="md"
+                onPress={() => {
+                  setRecallNotice(null);
+                  setRecallError(null);
+                  setRecallState('idle');
+                  setRecallNonce((n) => n + 1);
+                }}
+                style={{ marginTop: 12 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.replace('/' as never)}
+                style={styles.linkBtn}
+                hitSlop={8}
+              >
+                <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
+                  Back to Today
+                </Txt>
+              </Pressable>
+            </Card>
+          ) : recallState === 'ready' && recall ? (
+            <>
+              <Txt variant="eyebrow" style={{ marginTop: 18 }}>
+                Before you record
+              </Txt>
+              <Txt variant="title" style={{ marginTop: 4 }}>
+                Ollie’s two questions
+              </Txt>
+              <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
+                Read or hear both first. Then answer both in one proof — a voice take or a typed proof.
+              </Txt>
+              {recallNotice ? (
+                <View style={{ marginTop: 12 }} testID="recall-notice">
+                  <NoticeBanner tone="warn" message={recallNotice} />
+                </View>
+              ) : null}
+              <View style={{ marginTop: 14, gap: 12 }}>
+                {recall.questions.slice(0, 2).map((question, index) => (
+                  <RecallQuestionCard
+                    key={`${recall.promptId}-${index}`}
+                    index={index}
+                    question={question}
+                  />
+                ))}
+              </View>
+              <Btn
+                testID="recall-start"
+                label="I’ve got the questions — start"
+                onPress={() => {
+                  setRecallNotice(null);
+                  setRecallAcked(true);
+                }}
+                style={{ marginTop: 16 }}
+              />
+              <Txt variant="tiny" color={colors.inkSoft} style={{ textAlign: 'center', marginTop: 8 }}>
+                These questions last 15 minutes. If they expire, Ollie will pick two fresh ones.
+              </Txt>
+            </>
+          ) : (
+            <Card tone="cream" style={{ marginTop: 16, alignItems: 'center', paddingVertical: 24 }}>
+              <ActivityIndicator size="large" color={colors.indigo} />
+              <Txt variant="subhead" style={{ marginTop: 12, textAlign: 'center' }}>
+                Ollie is picking your two questions…
+              </Txt>
+              <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 4, textAlign: 'center' }}>
+                They come from what you proved earlier this season.
+              </Txt>
+            </Card>
+          )}
+        </View>
+      ) : typedMode ? (
         <>
           <Card tone="cream" style={{ marginTop: 16 }}>
             <Txt variant="heading">Type your proof</Txt>
@@ -763,4 +1009,30 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   takeActions: { flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' },
+  recallWrap: { marginTop: 2 },
+  recallQHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recallNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: radii.pill,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 10,
+    ...shadows.cardSmall,
+  },
 });

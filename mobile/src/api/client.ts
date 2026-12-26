@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { API, type ApiErrorBody, type MobileRefreshResponse, type MobileSessionTokens } from './contracts';
 import { clearStoredTokens, getTokens, persistTokens, type StoredTokens } from './tokens';
 import { mockRequest } from './mock';
@@ -306,9 +307,29 @@ export async function revokeMobileSession(): Promise<void> {
   }
 }
 
-/** Helper for multipart file parts in React Native. */
+/**
+ * Helper for multipart file parts.
+ *
+ * Expo SDK 58 replaces global `fetch` with `expo/fetch`, whose FormData encoder only
+ * accepts strings, Blobs, or objects exposing `bytes()` — the legacy React Native
+ * `{ uri, name, type }` part throws "Unsupported FormDataPart implementation" and the
+ * upload never reaches the server. Read the file through expo-file-system and hand
+ * `expo/fetch` a part it understands (name + content type + real bytes).
+ */
 export function filePart(uri: string, name: string, type: string): Blob {
-  return { uri, name, type } as unknown as Blob;
+  const file = new File(uri);
+  let size = 0;
+  try {
+    size = file.exists ? file.size : 0;
+  } catch {
+    size = 0;
+  }
+  return {
+    name,
+    type,
+    size,
+    bytes: async () => new Uint8Array(await file.bytes()),
+  } as unknown as Blob;
 }
 
 export type { MobileSessionTokens };

@@ -167,7 +167,11 @@ export default function SkillDetailScreen() {
 
   const openPlan = () => {
     if (!overview) return;
-    setDraftPlan(cleanPlan(overview.plan));
+    /* Prefer the latest bootstrap plan so a schedule Ollie just changed in chat is what the
+       edit sheet opens with, even before this screen refetches. */
+    const latestPlan =
+      bootstrap?.skills?.find((s) => s.id === overview.skill.id)?.plan ?? overview.plan;
+    setDraftPlan(cleanPlan(latestPlan));
     setPlanError(null);
     setPlanNotice(null);
     setPlanOpen(true);
@@ -293,10 +297,13 @@ export default function SkillDetailScreen() {
   }
 
   const skill = overview.skill;
-  const plan = overview.plan;
+  /* bootstrap is refreshed whenever Ollie applies a chat action, so its plan (minutes, schedule,
+     adapted if-then sentence) updates this screen immediately. */
+  const bootstrapSkill = bootstrap?.skills?.find((s) => s.id === skill.id);
+  const plan = bootstrapSkill?.plan ?? overview.plan;
   const stats = overview.stats;
-  const v = skillTheme(bootstrap?.skills?.find((s) => s.id === skill.id)?.themeKey);
-  const skillIcon = bootstrap?.skills?.find((s) => s.id === skill.id)?.icon ?? skillVisualFor(skill.name).icon;
+  const v = skillTheme(bootstrapSkill?.themeKey);
+  const skillIcon = bootstrapSkill?.icon ?? skillVisualFor(skill.name).icon;
   const canDos = skill.ladder.levels.flatMap((level) => level.canDo);
   const focusUnchanged = draftFocus === skill.focusMilestone;
   const elo = overview.elo;

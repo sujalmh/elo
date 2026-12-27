@@ -563,7 +563,9 @@ export function clipBriefText(value: string | null | undefined, max: number): st
 function renderLocale(locale: BriefLocale, input: OllieBriefInput): string {
   const name = clipBriefText(input.displayName, 24) || 'there';
   const skill = clipBriefText(input.skillName, 28);
-  const focus = clipBriefText(input.focus, 36);
+  /* Keep the whole can-do statement when it fits (drop/shorten the event prompt first); only
+     clip the focus itself when even an otherwise-minimal brief would overflow 220 chars. */
+  const focusSource = String(input.focus ?? '').replace(/\s+/g, ' ').trim();
   const score =
     typeof input.proofScore === 'number' && Number.isFinite(input.proofScore)
       ? String(Math.round(input.proofScore * 10) / 10)
@@ -574,7 +576,7 @@ function renderLocale(locale: BriefLocale, input: OllieBriefInput): string {
   const streakLine = input.streak > 0 ? fill(locale.streak, { n: Math.floor(input.streak) }) : locale.fresh;
   const baseVars = { season: input.seasonNo, day: input.seasonDay, event: eventLabel };
 
-  const hasFocus = Boolean(skill && focus);
+  const hasFocus = Boolean(skill && focusSource);
   const build = (options: {
     promptMax: number;
     withFocus: boolean;
@@ -588,19 +590,30 @@ function renderLocale(locale: BriefLocale, input: OllieBriefInput): string {
       ? fill(locale.dayEvent, { ...baseVars, prompt })
       : fill(locale.dayEventShort, baseVars);
     const skillName = clipBriefText(skill, options.skillMax ?? 28);
+    const focus = focusSource ? clipBriefText(focusSource, options.focusMax ?? 120) : '';
     const skillPart = skillName
       ? options.withFocus && focus
-        ? fill(locale.skillFocus, { skill: skillName, focus: clipBriefText(focus, options.focusMax ?? 40) })
+        ? fill(locale.skillFocus, { skill: skillName, focus })
         : fill(locale.skillOnly, { skill: skillName })
       : '';
-    return [greeting, dayPart, skillPart, streakLine, stateLine].filter(Boolean).join(' ');
+    return [greeting, dayPart, skillPart, streakLine, stateLine]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/…\./g, '…');
   };
 
-  // Keep the focus clause ahead of prompt length: shorten or drop the prompt before dropping focus.
+  // Keep the full focus clause ahead of prompt length: shorten or drop the prompt before
+  // shortening focus, and only shorten focus at 120 → 64 → 40 code points when unavoidable.
   const candidates = [
-    build({ promptMax: 90, withFocus: hasFocus }),
-    build({ promptMax: 44, withFocus: hasFocus }),
-    build({ promptMax: 0, withFocus: hasFocus }),
+    build({ promptMax: 90, withFocus: hasFocus, focusMax: 120 }),
+    build({ promptMax: 44, withFocus: hasFocus, focusMax: 120 }),
+    build({ promptMax: 0, withFocus: hasFocus, focusMax: 120 }),
+    build({ promptMax: 90, withFocus: hasFocus, focusMax: 64 }),
+    build({ promptMax: 44, withFocus: hasFocus, focusMax: 64 }),
+    build({ promptMax: 0, withFocus: hasFocus, focusMax: 64 }),
+    build({ promptMax: 90, withFocus: hasFocus, focusMax: 40 }),
+    build({ promptMax: 44, withFocus: hasFocus, focusMax: 40 }),
+    build({ promptMax: 0, withFocus: hasFocus, focusMax: 40 }),
     build({ promptMax: 90, withFocus: false }),
     build({ promptMax: 44, withFocus: false }),
     build({ promptMax: 0, withFocus: false }),

@@ -156,6 +156,25 @@ describe('English daily brief', () => {
     expect(copy.text).toMatch(/Ready/);
   });
 
+  it('keeps the full can-do statement instead of clipping it mid-sentence with "…."', () => {
+    const shortCanDo = 'I can hold down the E minor chord and switch cleanly to G';
+    const shortCopy = buildOllieBriefCopy(input({ focus: shortCanDo, state: 'ready' }));
+    expect(codePoints(shortCopy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
+    expect(shortCopy.text).toContain(`Today: Guitar — ${shortCanDo}.`);
+    expect(shortCopy.text).not.toContain('….');
+
+    const longCanDo = 'I can switch between two basic open chords smoothly within four beats';
+    const longCopy = buildOllieBriefCopy(
+      input({ displayName: 'QA Ollie', focus: longCanDo, streak: 0, state: 'ready' }),
+    );
+    expect(codePoints(longCopy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
+    expect(longCopy.text).toContain(`Today: Guitar — ${longCanDo}.`);
+    expect(longCopy.text).toContain('From memory');
+    expect(longCopy.text).toContain('Fresh start today.');
+    expect(longCopy.text).toMatch(/Ready/);
+    expect(longCopy.text).not.toContain('….');
+  });
+
   it('omits the focus clause when there is no focus milestone', () => {
     const copy = buildOllieBriefCopy(input({ focus: null }));
     expect(copy.text).toContain('Today: Guitar.');

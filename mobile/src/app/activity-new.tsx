@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -200,7 +200,8 @@ export default function ActivityNewScreen() {
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
       <TopBar title="Plan an activity" />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Edge-to-edge Android doesn't resize for the keyboard, so pad on both platforms. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           style={styles.flex}
           contentContainerStyle={styles.content}

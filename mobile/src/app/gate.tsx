@@ -118,24 +118,22 @@ export default function GateScreen() {
               <Text style={styles.codeMeta} numberOfLines={1}>
                 {created.name} · {created.memberCount}/{created.maxMembers} members
               </Text>
+              {/* Stacked full-width: both labels ("Copy invite link", "Code copied") stay inside
+                  the card on 360dp phones instead of fighting for one row. */}
               <View style={styles.copyRow}>
                 <Btn
                   label={copied === 'code' ? 'Code copied' : 'Copy code'}
                   variant={copied === 'code' ? 'leaf' : 'secondary'}
                   size="md"
-                  full={false}
                   onPress={() => void copyText('code')}
                   icon={copied === 'code' ? <CheckIcon size={16} color={colors.cream} /> : undefined}
-                  style={{ flexGrow: 1 }}
                 />
                 <Btn
                   label={copied === 'link' ? 'Link copied' : 'Copy invite link'}
                   variant={copied === 'link' ? 'leaf' : 'indigo'}
                   size="md"
-                  full={false}
                   onPress={() => void copyText('link')}
                   icon={copied === 'link' ? <CheckIcon size={16} color={colors.cream} /> : undefined}
-                  style={{ flexGrow: 1 }}
                 />
               </View>
               <Text style={styles.codeFine}>Anyone with the link can join this Crew on Elo.</Text>
@@ -324,7 +322,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   codeMeta: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.inkSoft, marginTop: 2 },
-  copyRow: { flexDirection: 'row', gap: 10, marginTop: 16, alignSelf: 'stretch' },
+  copyRow: { gap: 10, marginTop: 16, alignSelf: 'stretch' },
   codeFine: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 12, textAlign: 'center' },
   flex: { flex: 1 },
 });

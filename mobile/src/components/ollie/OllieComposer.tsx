@@ -18,13 +18,15 @@ export interface OllieComposerProps {
   mic: ReturnType<typeof useOllieMic>;
   error?: string | null;
   onSend: (text: string) => void;
+  /** Optional: called when the typed input gains focus (e.g. to reveal the thread). */
+  onFocus?: () => void;
 }
 
 /**
  * Voice-first composer for Talk to Ollie: tap the vermilion mic to record a short note
  * (Saaras transcribes it), watch the waveform while Ollie listens, or type in the fallback.
  */
-export function OllieComposer({ sending, transcribing, mic, error, onSend }: OllieComposerProps) {
+export function OllieComposer({ sending, transcribing, mic, error, onSend, onFocus }: OllieComposerProps) {
   const [text, setText] = useState('');
   const busy = sending || transcribing;
   const recording = mic.phase === 'recording' || mic.phase === 'stopping';
@@ -134,6 +136,10 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend }: Oll
             editable={!busy}
             multiline
             maxLength={800}
+            returnKeyType="send"
+            submitBehavior="submit"
+            onSubmitEditing={submit}
+            onFocus={onFocus}
             style={styles.input}
           />
 

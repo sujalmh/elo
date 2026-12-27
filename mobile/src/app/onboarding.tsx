@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -129,6 +129,15 @@ export default function OnboardingScreen() {
   const ollieLangRef = useRef(ollieLang);
   const [langOpen, setLangOpen] = useState(false);
 
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const chatLayoutRef = useRef({ y: 0, height: 0 });
+  const revealChat = () => {
+    const { y, height } = chatLayoutRef.current;
+    /* Bring the lower part of the conversation just above the pinned composer. */
+    const target = Math.max(0, y + Math.max(0, height - 220));
+    scrollRef.current?.scrollTo({ y: target, animated: true });
+  };
+
   // Schedule sheet
   const [editingName, setEditingName] = useState<string | null>(null);
   const [draftPlan, setDraftPlan] = useState<SkillPlan>(() => defaultSkillPlan());
@@ -151,6 +160,13 @@ export default function OnboardingScreen() {
   useEffect(() => {
     ollieLangRef.current = ollieLang;
   }, [ollieLang]);
+
+  /* Keep the newest turn in view above the pinned composer after sending/receiving. */
+  useEffect(() => {
+    if (messages.length <= 1 && !sending) return undefined;
+    const timer = setTimeout(revealChat, 200);
+    return () => clearTimeout(timer);
+  }, [messages.length, sending]);
 
   const idRef = useRef(0);
   const nextId = (role: 'u' | 'a') => {
@@ -441,7 +457,27 @@ export default function OnboardingScreen() {
         <FieldDecor tone="cream" />
       </View>
       <View style={styles.scrollWrap}>
-        <Screen keyboard bottomPad={44} contentStyle={{ paddingHorizontal: 20 }}>
+        <Screen
+          keyboard
+          scrollRef={scrollRef}
+          bottomPad={28}
+          contentStyle={{ paddingHorizontal: 20 }}
+          footer={
+            /* Pin the composer above the keyboard (like Talk to Ollie) so typing is never hidden. */
+            <View testID="onboarding-composer">
+              <OllieComposer
+                sending={sending}
+                transcribing={transcribing}
+                mic={mic}
+                error={voiceError}
+                onSend={(text) => void sendTurn(text)}
+                onFocus={() => {
+                  setTimeout(revealChat, 320);
+                }}
+              />
+            </View>
+          }
+        >
           <View style={styles.topRow}>
             <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
             <Pressable accessibilityRole="button" onPress={() => void signOut()} hitSlop={8}>
@@ -465,6 +501,11 @@ export default function OnboardingScreen() {
           </View>
 
           {/* Conversation */}
+          <View
+            onLayout={(e) => {
+              chatLayoutRef.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
+            }}
+          >
           <Card tone="cream" style={styles.chatCard}>
             <View testID="onboarding-chat">
               {messages.map((m) =>
@@ -529,17 +570,8 @@ export default function OnboardingScreen() {
                 </View>
               ) : null}
             </View>
-
-            <View style={styles.composerWrap}>
-              <OllieComposer
-                sending={sending}
-                transcribing={transcribing}
-                mic={mic}
-                error={voiceError}
-                onSend={(text) => void sendTurn(text)}
-              />
-            </View>
           </Card>
+          </View>
 
           {fallbackNote ? (
             <View style={{ marginTop: 12 }}>
@@ -826,12 +858,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   chatCard: { marginTop: 14, paddingVertical: 14 },
-  composerWrap: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 2,
-    borderTopColor: 'rgba(27,26,47,0.12)',
-  },
   aRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
   aAvatar: {
     width: 34,

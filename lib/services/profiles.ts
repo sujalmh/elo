@@ -36,6 +36,7 @@ import type {
 } from '@/lib/contracts';
 import { PAGES } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
+import { adaptIfThenText } from '@/lib/domain/planIfThen';
 import { composeIfThen, skillVisualFor } from '@/lib/domain/skills';
 import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
@@ -696,7 +697,17 @@ export async function updatePlan(
   if (data.daysOfWeek !== undefined) patch.days_of_week = data.daysOfWeek;
   if (data.minutesTarget !== undefined) patch.minutes_target = data.minutesTarget;
   if (data.preferredTime !== undefined) patch.preferred_time = data.preferredTime;
-  if (data.ifThenText !== undefined) patch.if_then_text = data.ifThenText;
+  if (data.ifThenText !== undefined) {
+    patch.if_then_text = data.ifThenText;
+  } else if (data.minutesTarget !== undefined || data.preferredTime !== undefined) {
+    /* Ollie chat (or any PATCH that only moves minutes/time) must not leave the default
+       "…practise 20 min Guitar." sentence stale on Today/skill detail. */
+    const adapted = adaptIfThenText(plan.ifThenText, {
+      minutesTarget: data.minutesTarget ?? plan.minutesTarget,
+      preferredTime: data.preferredTime ?? plan.preferredTime,
+    });
+    if (adapted !== plan.ifThenText) patch.if_then_text = adapted;
+  }
   if (data.cueAfter !== undefined) patch.cue_after = data.cueAfter === '' ? null : data.cueAfter;
   if (data.cuePlace !== undefined) patch.cue_place = data.cuePlace === '' ? null : data.cuePlace;
 

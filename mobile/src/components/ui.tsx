@@ -4,7 +4,6 @@ import {
   Animated,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -66,6 +65,8 @@ export interface ScreenProps {
   lightStatusBar?: boolean;
   /** Decorative layer rendered behind the scroll content (e.g. FieldDecor, soft shapes). */
   decor?: React.ReactNode;
+  /** Optional ref to the body ScrollView (e.g. to reveal a focused input above the footer). */
+  scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }
 
 export function Screen({
@@ -78,12 +79,17 @@ export function Screen({
   background,
   lightStatusBar = false,
   decor,
+  scrollRef,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const inner = scroll ? (
     <ScrollView
+      ref={scrollRef}
       style={styles.flex}
-      contentContainerStyle={[{ paddingBottom: bottomPad, paddingHorizontal: space.xl }, contentStyle]}
+      contentContainerStyle={[
+        { paddingBottom: bottomPad + insets.bottom, paddingHorizontal: space.xl },
+        contentStyle,
+      ]}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
@@ -111,7 +117,9 @@ export function Screen({
         </View>
       ) : null}
       {keyboard ? (
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        /* Expo apps are edge-to-edge on Android, so the window no longer resizes for the
+           keyboard: `padding` is needed on both platforms to lift inputs and footers. */
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
           {body}
         </KeyboardAvoidingView>
       ) : (
@@ -848,7 +856,7 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={styles.sheetRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.sheetRoot} behavior="padding">
         <Pressable style={styles.sheetScrim} onPress={onClose} accessibilityLabel="Close sheet" />
         <View style={[styles.sheetPanel, { paddingBottom: Math.max(insets.bottom, 18) }]}>
           <View style={styles.sheetHandle} />
@@ -961,7 +969,7 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
   },
   btnPressed: { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: '1px 1px 0px #1b1a2f' },
-  btnText: { fontFamily: fonts.display, fontWeight: '700', letterSpacing: 0.15 },
+  btnText: { flexShrink: 1, fontFamily: fonts.display, fontWeight: '700', letterSpacing: 0.15 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

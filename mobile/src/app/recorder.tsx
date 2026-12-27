@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
@@ -251,6 +251,7 @@ export default function RecorderScreen() {
   // Ollie's spoken prompt for this event (Bulbul, cached per event + mode + language).
   const [promptAudioUrl, setPromptAudioUrl] = useState<string | null>(null);
   const promptPlayedRef = useRef(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -268,6 +269,22 @@ export default function RecorderScreen() {
     context?.checkin.isBonus !== true &&
     !context?.existingProof;
   const showRecall = recallRequired && !recallAcked;
+  const compactTyped = typedMode && !showRecall;
+
+  /* Typed mode: keep the proof textarea visible above the pinned footer while the keyboard is up. */
+  useEffect(() => {
+    if (!compactTyped) return undefined;
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 160);
+    return () => clearTimeout(timer);
+  }, [compactTyped]);
+  useEffect(() => {
+    if (!compactTyped) return undefined;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+      return () => clearTimeout(timer);
+    });
+    return () => sub.remove();
+  }, [compactTyped]);
 
   // Load check-in context (skill, mode, event) for the recorder.
   useEffect(() => {
@@ -605,7 +622,8 @@ export default function RecorderScreen() {
   return (
     <Screen
       keyboard
-      bottomPad={typedMode && !showRecall ? 28 : 44}
+      scrollRef={scrollRef}
+      bottomPad={compactTyped ? 20 : 44}
       background={colors.vermilion}
       lightStatusBar
       decor={<FieldDecor tone="vermilion" />}
@@ -648,20 +666,23 @@ export default function RecorderScreen() {
         </Ribbon>
       </View>
 
-      {/* Big painted event title */}
-      <Text style={styles.eventTitle}>{eventLabel(event)}.</Text>
-      <Text style={styles.eventSub}>
-        {mode === 'rescue'
-          ? 'A short rescue proof — one honest update is enough.'
-          : mode === 'bonus'
-            ? 'Bonus practice still gets Ollie feedback. It doesn’t count for the League or streak.'
-            : event === 'from_memory'
-              ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
-              : 'Tell Ollie what you practised and one concrete example.'}
-      </Text>
+      {/* Big painted event title (compact in typed mode so the textarea stays in view) */}
+      <Text style={[styles.eventTitle, compactTyped && styles.eventTitleCompact]}>{eventLabel(event)}.</Text>
+      {compactTyped ? null : (
+        <Text style={styles.eventSub}>
+          {mode === 'rescue'
+            ? 'A short rescue proof — one honest update is enough.'
+            : mode === 'bonus'
+              ? 'Bonus practice still gets Ollie feedback. It doesn’t count for the League or streak.'
+              : event === 'from_memory'
+                ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
+                : 'Tell Ollie what you practised and one concrete example.'}
+        </Text>
+      )}
 
-      {/* Ollie speaks the event prompt aloud; the owl shows when he is speaking or listening */}
-      {!showRecall ? (
+      {/* Ollie speaks the event prompt aloud; the owl shows when he is speaking or listening.
+          In typed mode the prompt moves into the proof card as a compact line. */}
+      {!showRecall && !compactTyped ? (
         <View style={styles.olliePromptCard} testID="recorder-ollie-prompt">
           <View style={styles.olliePromptOwl}>
             <OllieStamp size={36} />
@@ -797,9 +818,36 @@ export default function RecorderScreen() {
         </View>
       ) : typedMode ? (
         <>
-          <Card tone="cream" style={{ marginTop: 16 }}>
-            <Txt variant="heading">Type your proof</Txt>
-            <Txt variant="small" style={{ marginTop: 4, marginBottom: 10 }}>
+          <Card tone="cream" style={[styles.typedCard, compactTyped && styles.typedCardCompact]}>
+            <View style={styles.typedPromptRow} testID="recorder-typed-prompt">
+              <View style={styles.typedPromptOwl}>
+                <OllieStamp size={28} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.typedPromptKicker}>OLLIE SAYS…</Text>
+                <Text style={styles.typedPromptText} numberOfLines={2}>
+                  {olliePromptText}
+                </Text>
+              </View>
+              {promptAudioUrl ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={promptSpeaking ? 'Stop Ollie’s prompt' : 'Hear Ollie’s prompt again'}
+                  onPress={() => {
+                    if (promptSpeaking) voice.stop();
+                    else voice.play(promptAudioUrl);
+                  }}
+                  style={styles.typedHearBtn}
+                  hitSlop={6}
+                >
+                  <VolumeIcon size={16} />
+                </Pressable>
+              ) : null}
+            </View>
+            <Txt variant="heading" style={{ marginTop: 10 }}>
+              Type your proof
+            </Txt>
+            <Txt variant="small" style={{ marginTop: 2, marginBottom: 8 }}>
               Write at least {TYPED_PROOF_MIN_WORDS} words: what you worked on, and one example from it.
             </Txt>
             <Field
@@ -809,11 +857,14 @@ export default function RecorderScreen() {
                 setTypedText(text);
                 if (submitError) setSubmitError(null);
               }}
+              onFocus={() => {
+                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 280);
+              }}
               placeholder="Today I worked on… One example is…"
               multiline
               maxLength={4000}
               editable={!submitting}
-              inputStyle={{ minHeight: 132, backgroundColor: '#FFF9EE' }}
+              inputStyle={{ minHeight: 120, backgroundColor: '#FFF9EE' }}
               hint={`${typedWords}/${TYPED_PROOF_MIN_WORDS} words minimum`}
             />
             {submitError ? <ErrorBanner message={submitError} /> : null}
@@ -1119,6 +1170,7 @@ const styles = StyleSheet.create({
     color: colors.cream,
     marginTop: 16,
   },
+  eventTitleCompact: { fontSize: 30, lineHeight: 34, marginTop: 8 },
   eventSub: {
     fontFamily: fonts.medium,
     fontSize: 14.5,
@@ -1126,6 +1178,43 @@ const styles = StyleSheet.create({
     color: 'rgba(251,241,222,0.9)',
     marginTop: 4,
     maxWidth: 330,
+  },
+  typedCard: { marginTop: 16 },
+  typedCardCompact: { marginTop: 10, padding: 14 },
+  typedPromptRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  typedPromptOwl: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.butter,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  typedPromptKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    color: colors.vermilionDeep,
+  },
+  typedPromptText: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: colors.ink,
+    marginTop: 1,
+  },
+  typedHearBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigoldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   /* Recall pre-step */

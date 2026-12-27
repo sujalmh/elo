@@ -92,10 +92,11 @@ function friendlySubmitError(code: string | undefined, serverMessage?: string): 
     case 'credits_exhausted':
       return 'Service credits are exhausted right now. Your take is saved on this device.';
     case 'proof_state_invalid':
-      /* Surface the server's specific reason (expired recall questions, re-record used, …). */
+      /* Surface the server's specific reason (expired recall questions, ranked slot taken,
+         re-record used, …). Only fall back when the server sent no message at all. */
       return serverMessage && serverMessage.trim().length > 0
         ? serverMessage
-        : "Today's ranked proof is already in for this practice log. Head back to Today.";
+        : "This proof can't be sent right now. Head back to Today and check what's still needed.";
     default:
       return serverMessage && serverMessage.trim().length > 0 ? serverMessage : GENERIC_ERROR;
   }

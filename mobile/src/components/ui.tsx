@@ -800,14 +800,14 @@ export function Sheet({
             </IconButton>
           </View>
           <ScrollView
-            style={styles.flex}
-            contentContainerStyle={{ paddingBottom: 12 }}
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetScrollContent}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {children}
           </ScrollView>
-          {footer ? <View style={{ paddingTop: 10 }}>{footer}</View> : null}
+          {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -1007,6 +1007,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.scrim,
   },
   sheetPanel: {
+    /* Concrete height: with only maxHeight, a ScrollView child using flex: 1 collapses the
+       scrollable body to a thin strip on iOS as soon as a footer sits beside it. A definite
+       height lets the body fill the panel between the header and the pinned footer. */
+    height: '86%',
     maxHeight: '86%',
     minHeight: 220,
     backgroundColor: colors.cream,
@@ -1019,6 +1023,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: 10,
   },
+  sheetScroll: { flex: 1 },
+  sheetScrollContent: { paddingBottom: 12 },
+  sheetFooter: { paddingTop: 10, flexShrink: 0 },
   sheetHandle: {
     alignSelf: 'center',
     width: 46,

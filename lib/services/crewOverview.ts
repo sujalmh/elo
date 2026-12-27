@@ -491,12 +491,17 @@ export async function getCrewOverview(
   const todayState: CrewStreakSummary['todayState'] =
     todayScheduled === 0 ? 'neutral' : todaySubmitted >= todayRequired ? 'met' : 'pending';
   let crewExplanation: string;
+  const crewmateWord = todayScheduled === 1 ? 'Crewmate' : 'Crewmates';
   if (todayScheduled === 0) {
     crewExplanation = 'Everyone is on a planned rest day today. The Crew streak carries.';
   } else if (todayState === 'met') {
-    crewExplanation = `${todaySubmitted} of ${todayScheduled} Crewmates practised today. ${todayRequired} were needed to keep the Crew streak.`;
+    crewExplanation = `${todaySubmitted} of ${todayScheduled} ${crewmateWord} practised today. ${todayRequired} ${
+      todayRequired === 1 ? 'was' : 'were'
+    } needed to keep the Crew streak.`;
   } else {
-    crewExplanation = `${todaySubmitted} of ${todayScheduled} Crewmates have practised today. ${todayRequired} are needed to keep the Crew streak.`;
+    crewExplanation = `${todaySubmitted} of ${todayScheduled} ${crewmateWord} ${
+      todayScheduled === 1 ? 'has' : 'have'
+    } practised today. ${todayRequired} ${todayRequired === 1 ? 'is' : 'are'} needed to keep the Crew streak.`;
   }
   const crewStreak: CrewStreakSummary = {
     current: crewStreakResult.currentStreak,

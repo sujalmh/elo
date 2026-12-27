@@ -68,8 +68,9 @@ function friendlySubmitError(err: unknown): string {
       case 'credits_exhausted':
         return "Ollie's voice credits are exhausted right now. Your take is still here — try again later or type it.";
       case 'proof_state_invalid':
-        /* Show the server's specific reason (expired recall questions, re-record used, …). */
-        return err.message || "Today's ranked proof is already in for this practice log. Head back to Today.";
+        /* Show the server's specific reason (expired recall questions, ranked slot taken,
+           re-record used, …). Only fall back when the server sent no message at all. */
+        return err.message || "This proof can't be sent right now. Head back to Today and check what's still needed.";
       default:
         return err.message || 'Something went wrong sending your proof. Please try again.';
     }

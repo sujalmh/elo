@@ -136,10 +136,13 @@ export function SkeletonPulse({
   children,
   style,
   testID,
+  delay = 0,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Optional startup delay (ms) so sibling skeleton regions shimmer slightly out of phase. */
+  delay?: number;
 }) {
   const reduced = useReducedMotion();
   const [opacity] = useState(() => new Animated.Value(0.62));
@@ -148,15 +151,16 @@ export function SkeletonPulse({
       opacity.setValue(0.72);
       return undefined;
     }
-    const loop = Animated.loop(
+    const pulse = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, { toValue: 0.96, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         Animated.timing(opacity, { toValue: 0.5, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ]),
     );
-    loop.start();
-    return () => loop.stop();
-  }, [reduced, opacity]);
+    const run = delay > 0 ? Animated.sequence([Animated.delay(delay), pulse]) : pulse;
+    run.start();
+    return () => run.stop();
+  }, [reduced, opacity, delay]);
   return (
     <Animated.View testID={testID} style={[style, { opacity }]}>
       {children}

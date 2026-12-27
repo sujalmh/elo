@@ -96,9 +96,19 @@ function CrewLoadingSkeleton({
               <Text style={styles.inviteCopyLink}>Copy invite link</Text>
             </View>
           ) : null}
+          <Text style={styles.crewLoadingNote}>Opening your Crew…</Text>
 
-          <SkeletonPulse style={{ marginTop: 12 }}>
-            <View style={styles.skelTrail} />
+          {/* Painted Season League trail placeholder: the real scenic art under a soft dim,
+              breathing with SkeletonPulse — reads as loading a painted Crew, not an empty box. */}
+          <SkeletonPulse style={{ marginTop: 12, borderRadius: 16 }}>
+            <View style={styles.skelTrailFrame}>
+              <Image source={CREW_TRAIL} style={styles.skelTrailImage} resizeMode="cover" />
+              <View style={styles.skelTrailDim} pointerEvents="none" />
+              <View style={styles.skelTrailSheen} pointerEvents="none" />
+            </View>
+          </SkeletonPulse>
+
+          <SkeletonPulse delay={90}>
             <View style={styles.skelStreakCard}>
               <View style={styles.skelStreakRow}>
                 <View style={[styles.skelCream, { width: 78, height: 42, borderRadius: 12 }]} />
@@ -115,22 +125,30 @@ function CrewLoadingSkeleton({
           </SkeletonPulse>
         </View>
 
-        <SkeletonPulse style={[styles.sheet, { marginBottom: -CREW_BOTTOM_PAD }]}>
-          <View style={[styles.skelCream, { width: 132, height: 22, borderRadius: 8 }]} />
-          <View style={styles.skelCard}>
-            <View style={[styles.skelCream, { width: '52%', height: 14, borderRadius: 7 }]} />
-            <View style={[styles.skelCream, { width: '86%', height: 10, borderRadius: 5, marginTop: 10 }]} />
-            <View style={[styles.skelCream, { width: '68%', height: 10, borderRadius: 5, marginTop: 6 }]} />
-          </View>
-          <View style={styles.skelCard}>
-            <View style={[styles.skelCream, { width: '44%', height: 14, borderRadius: 7 }]} />
-            <View style={[styles.skelCream, { width: '78%', height: 10, borderRadius: 5, marginTop: 10 }]} />
-          </View>
-          <View style={styles.skelCard}>
-            <View style={[styles.skelCream, { width: '58%', height: 14, borderRadius: 7 }]} />
-            <View style={[styles.skelCream, { width: '90%', height: 10, borderRadius: 5, marginTop: 10 }]} />
-          </View>
-        </SkeletonPulse>
+        <View style={[styles.sheet, { marginBottom: -CREW_BOTTOM_PAD }]}>
+          <SkeletonPulse delay={60}>
+            <View style={[styles.skelCream, { width: 132, height: 22, borderRadius: 8 }]} />
+          </SkeletonPulse>
+          <SkeletonPulse delay={120}>
+            <View style={styles.skelCard}>
+              <View style={[styles.skelCream, { width: '52%', height: 14, borderRadius: 7 }]} />
+              <View style={[styles.skelCream, { width: '86%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+              <View style={[styles.skelCream, { width: '68%', height: 10, borderRadius: 5, marginTop: 6 }]} />
+            </View>
+          </SkeletonPulse>
+          <SkeletonPulse delay={200}>
+            <View style={styles.skelCard}>
+              <View style={[styles.skelCream, { width: '44%', height: 14, borderRadius: 7 }]} />
+              <View style={[styles.skelCream, { width: '78%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+            </View>
+          </SkeletonPulse>
+          <SkeletonPulse delay={280}>
+            <View style={styles.skelCard}>
+              <View style={[styles.skelCream, { width: '58%', height: 14, borderRadius: 7 }]} />
+              <View style={[styles.skelCream, { width: '90%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+            </View>
+          </SkeletonPulse>
+        </View>
       </TabFocusFade>
     </Screen>
   );
@@ -1529,12 +1547,37 @@ const styles = StyleSheet.create({
   },
 
   /* First-open Crew skeleton (painted, matches loaded hero + sheet) */
-  skelTrail: {
+  crewLoadingNote: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: 'rgba(251,241,222,0.74)',
+    marginTop: 5,
+  },
+  skelTrailFrame: {
     height: 112,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: colors.ink,
-    backgroundColor: 'rgba(251,241,222,0.16)',
+    overflow: 'hidden',
+    backgroundColor: colors.leafDeep,
+  },
+  skelTrailImage: { width: '100%', height: '100%' },
+  skelTrailDim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(21,92,61,0.34)',
+  },
+  skelTrailSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '42%',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   skelStreakCard: {
     backgroundColor: colors.cream,
@@ -1545,12 +1588,12 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   skelStreakRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  skelCream: { backgroundColor: 'rgba(27,26,47,0.12)' },
+  skelCream: { backgroundColor: 'rgba(27,26,47,0.15)' },
   skelCard: {
-    borderWidth: 2,
-    borderColor: 'rgba(27,26,47,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.18)',
     borderRadius: 16,
-    backgroundColor: 'rgba(27,26,47,0.05)',
+    backgroundColor: 'rgba(27,26,47,0.06)',
     padding: 14,
     marginTop: 12,
   },

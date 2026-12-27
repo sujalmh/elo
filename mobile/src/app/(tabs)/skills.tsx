@@ -10,7 +10,6 @@ import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, Field, Screen, Sheet, Txt } from '@/components/ui';
 import { ChevronRightIcon, PlusIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { Star4 } from '@/components/painted/Motifs';
 import { PressBounce, Reveal, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { formatMinutes, formatScheduleSummary } from '@/lib/format';
@@ -139,16 +138,11 @@ export default function SkillsScreen() {
                       {skill.name}
                     </Text>
                     <Text style={[styles.skillSub, { color: v.ink }]} numberOfLines={1}>
+                      {isFocus ? '✦ Focus · ' : ''}
                       {LEVEL_LABELS[skill.declaredLevel]} · {formatScheduleSummary(skill.plan)}
                     </Text>
                   </View>
                   <ChevronRightIcon size={22} color={v.ink} />
-                  {isFocus ? (
-                    <View style={styles.focusSticker}>
-                      <Star4 size={12} color={colors.marigoldLight} stroke={colors.ink} strokeWidth={2.6} />
-                      <Text style={styles.focusStickerText}>Focus</Text>
-                    </View>
-                  ) : null}
                 </View>
 
                 {/* Cream body: week progress + three big stats */}
@@ -308,25 +302,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 23, lineHeight: 27 },
-  skillSub: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, opacity: 0.88, marginTop: 1 },
-  focusSticker: {
-    position: 'absolute',
-    top: -2,
-    right: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.cream,
-    borderWidth: 1,
-    borderColor: colors.ink,
-    borderTopWidth: 0,
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    paddingHorizontal: 7,
-    paddingBottom: 4,
-    paddingTop: 3,
-  },
-  focusStickerText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.ink },
+  skillSub: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, opacity: 0.9, marginTop: 1 },
 
   skillBody: { paddingHorizontal: 13, paddingTop: 11, paddingBottom: 12 },
   weekRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
 import { VolumeIcon } from '@/components/icons';
@@ -8,7 +8,7 @@ import { PressBounce, Reveal, ThinkingOrbit } from '@/components/painted/Motion'
 import { useOllieChat, type OllieChatActionState } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { OllieActionChip } from './OllieActionChip';
-import { OlliePresence, type OllieState } from './OlliePresence';
+import { OlliePresence, OlliePresenceBar, type OllieState } from './OlliePresence';
 import { OllieComposer } from './OllieComposer';
 import { SarvamLine } from './SarvamLine';
 import { useOllieMic, type OllieMicClip } from './useOllieMic';
@@ -46,7 +46,9 @@ function AssistantBubble({
             scaleTo={0.94}
           >
             <VolumeIcon size={15} />
-            <Text style={styles.hearText}>{playing ? 'Stop' : 'Hear again'}</Text>
+            <Text style={styles.hearText} numberOfLines={1}>
+              {playing ? 'Stop' : 'Hear again'}
+            </Text>
           </PressBounce>
         ) : null}
         {action ? <OllieActionChip action={action} /> : null}
@@ -81,31 +83,77 @@ export function OllieChatSheet() {
   });
 
   const recording = mic.phase === 'recording' || mic.phase === 'requesting' || mic.phase === 'stopping';
-  const presence: OllieState =
-    recording || chat.transcribing
-      ? 'listening'
+  const presence: OllieState = recording
+    ? 'listening'
+    : chat.transcribing
+      ? 'thinking'
       : chat.sending
         ? 'thinking'
         : voice.speaking
           ? 'speaking'
           : 'idle';
+  const presenceLabel = chat.transcribing
+    ? 'Saaras is transcribing…'
+    : chat.sending
+      ? 'Ollie is thinking…'
+      : undefined;
+  const hasMessages = chat.messages.length > 0;
 
   const close = () => {
     void mic.cancel();
     chat.closeOllie();
   };
 
+  const scrollToEnd = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd({ animated });
+    });
+  }, []);
+
   // Keep the newest turn in view as the conversation grows.
   useEffect(() => {
     if (!chat.open) return undefined;
-    const timer = setTimeout(() => {
-      scrollRef.current?.scrollToEnd({ animated: true });
-    }, 90);
+    const timer = setTimeout(() => scrollToEnd(true), 110);
     return () => clearTimeout(timer);
-  }, [chat.open, chat.messages.length, chat.sending, chat.transcribing, chat.suggestions.length]);
+  }, [chat.open, chat.messages.length, chat.sending, chat.transcribing, chat.suggestions.length, scrollToEnd]);
+
+  // The keyboard shrinks the sheet: scroll again once it has finished animating so the newest
+  // Ollie bubble / thinking row is never left hidden behind the composer.
+  useEffect(() => {
+    if (!chat.open) return undefined;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const showSub = Keyboard.addListener(showEvent, () => {
+      timers.push(setTimeout(() => scrollToEnd(true), 200));
+      timers.push(setTimeout(() => scrollToEnd(true), 460));
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      timers.push(setTimeout(() => scrollToEnd(false), 120));
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, [chat.open, scrollToEnd]);
+
+  const focusTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearFocusTimers = useCallback(() => {
+    focusTimers.current.forEach(clearTimeout);
+    focusTimers.current = [];
+  }, []);
+  useEffect(() => () => clearFocusTimers(), [clearFocusTimers]);
+  const handleComposerFocus = useCallback(() => {
+    clearFocusTimers();
+    scrollToEnd(false);
+    focusTimers.current.push(setTimeout(() => scrollToEnd(true), 260));
+    focusTimers.current.push(setTimeout(() => scrollToEnd(true), 520));
+  }, [clearFocusTimers, scrollToEnd]);
 
   const canSuggest = !chat.sending && !chat.transcribing && !recording;
   const suggestions = chat.suggestions;
+  const liveLevel = mic.phase === 'recording' ? mic.level : null;
 
   return (
     <Sheet
@@ -113,8 +161,17 @@ export function OllieChatSheet() {
       onClose={close}
       title="Talk to Ollie"
       scrollRef={scrollRef}
+      onContentSizeChange={() => {
+        if (chat.open) scrollToEnd(true);
+      }}
       footer={
         <View>
+          {/* Once messages exist the living presence pins above the composer (always visible
+              above the keyboard) instead of scrolling half-clipped out of the thread. While
+              recording, the composer's own red waveform pill is the single focus. */}
+          {hasMessages && !recording ? (
+            <OlliePresenceBar state={presence} label={presenceLabel} level={liveLevel} />
+          ) : null}
           <OllieComposer
             sending={chat.sending}
             transcribing={chat.transcribing}
@@ -124,18 +181,22 @@ export function OllieChatSheet() {
               chat.clearVoiceError();
               chat.sendMessage(text);
             }}
+            onFocus={handleComposerFocus}
           />
           <SarvamLine />
         </View>
       }
     >
-      <View style={styles.presenceWrap}>
-        <OlliePresence
-          state={presence}
-          level={mic.phase === 'recording' ? mic.level : null}
-          caption={chat.session.skillName ? `About ${chat.session.skillName}` : undefined}
-        />
-      </View>
+      {!hasMessages ? (
+        <View style={styles.presenceWrap}>
+          <OlliePresence
+            state={presence}
+            label={presenceLabel}
+            level={liveLevel}
+            caption={chat.session.skillName ? `About ${chat.session.skillName}` : undefined}
+          />
+        </View>
+      ) : null}
 
       {chat.session.intro ? (
         <Reveal delay={60} y={8}>
@@ -166,7 +227,7 @@ export function OllieChatSheet() {
         <Reveal y={8}>
           <View style={styles.thinkingRow} testID="ollie-thinking">
             <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
-            <Text style={styles.thinkingText}>Ollie is thinking…</Text>
+            <Text style={styles.thinkingText}>Writing a reply…</Text>
           </View>
         </Reveal>
       ) : null}
@@ -238,9 +299,11 @@ const styles = StyleSheet.create({
   hearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     alignSelf: 'flex-start',
     gap: 5,
     marginTop: 8,
+    minWidth: 108,
     borderWidth: 2,
     borderColor: colors.ink,
     borderRadius: radii.pill,

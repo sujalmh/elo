@@ -33,12 +33,14 @@ import { CheckIcon } from '@/components/icons';
 import { Trophy } from '@/components/painted/Glyphs';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { FieldDecor } from '@/components/painted/Scenes';
-import { PopIn, Reveal } from '@/components/painted/Motion';
+import { PopIn, Reveal, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { eventLabel, formatRelativeTime } from '@/lib/format';
 
 const CREW_TRAIL = require('../../../assets/art/crew-trail.jpg');
 const LEAF_FIELD = '#155C3D';
+/* Bottom scroll clearance for the dock + raised Log button (same role as Today's bottomPad). */
+const CREW_BOTTOM_PAD = 84;
 
 export default function CrewScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
@@ -306,12 +308,14 @@ export default function CrewScreen() {
 
   return (
     <Screen
-      bottomPad={0}
+      /* Clear the dock + raised Log FAB so the footer and feed never sit under it at rest. */
+      bottomPad={CREW_BOTTOM_PAD}
       background={LEAF_FIELD}
       lightStatusBar
       decor={<FieldDecor tone="leaf" />}
       contentStyle={styles.screenContent}
     >
+      <TabFocusFade>
       <View style={styles.heroZone}>
         <View style={styles.topRow}>
           <Wordmark size={30} color={colors.cream} dot={colors.marigold} />
@@ -328,8 +332,7 @@ export default function CrewScreen() {
             {crew.name}
           </Text>
           <Text style={styles.crewMeta} numberOfLines={2}>
-            {crew.memberCount} of {crew.maxMembers} members · {eventLabel(season.event)} · Day {season.day} of{' '}
-            {season.totalDays}
+            {crew.memberCount} of {crew.maxMembers} members
           </Text>
         </Reveal>
 
@@ -563,7 +566,17 @@ export default function CrewScreen() {
         {boardRows.length === 0 ? (
           <Reveal delay={100} y={10}>
             <Card tone="paper">
-              <Txt variant="small">No one has an entry today yet. Log a proof to open the board.</Txt>
+              <View style={styles.emptyRow}>
+                <View style={styles.emptySeal}>
+                  <Star4 size={16} color={colors.ink} />
+                </View>
+                <View style={styles.flex}>
+                  <Txt variant="bodyMedium">The board opens with the first proof.</Txt>
+                  <Txt variant="small" style={{ marginTop: 2 }}>
+                    Log today&apos;s practice and your name goes up first.
+                  </Txt>
+                </View>
+              </View>
             </Card>
           </Reveal>
         ) : (
@@ -765,7 +778,17 @@ export default function CrewScreen() {
           </Card>
         ) : feed.length === 0 ? (
           <Card tone="paper">
-            <Txt variant="small">No proofs in the feed yet.</Txt>
+            <View style={styles.emptyRow}>
+              <View style={[styles.emptySeal, { backgroundColor: colors.marigoldSoft }]}>
+                <Flame size={16} color={colors.vermilion} inner={colors.marigoldLight} />
+              </View>
+              <View style={styles.flex}>
+                <Txt variant="bodyMedium">The feed fills as your Crew practises.</Txt>
+                <Txt variant="small" style={{ marginTop: 2 }}>
+                  Submit a proof and cheer a Crewmate to start the roll.
+                </Txt>
+              </View>
+            </View>
           </Card>
         ) : (
           feed.slice(0, 8).map((item, index) => (
@@ -873,9 +896,11 @@ export default function CrewScreen() {
           Signed in as {bootstrap?.profile.displayName ?? 'you'} · Crew kept private to members.
         </Text>
       </View>
+      </TabFocusFade>
 
       {/* Rename Crew sheet (admin) */}
       <Sheet
+        fit
         visible={renameOpen}
         onClose={() => {
           if (!renameBusy) setRenameOpen(false);
@@ -912,6 +937,7 @@ export default function CrewScreen() {
 
       {/* Regenerate invite code sheet (admin) */}
       <Sheet
+        fit
         visible={rotateOpen}
         onClose={() => {
           if (!rotateBusy) setRotateOpen(false);
@@ -998,7 +1024,7 @@ const styles = StyleSheet.create({
 
   trailFrame: {
     marginTop: 16,
-    height: 150,
+    height: 184,
     borderRadius: 20,
     borderWidth: 2.6,
     borderColor: colors.ink,
@@ -1009,7 +1035,7 @@ const styles = StyleSheet.create({
   trailImage: { width: '100%', height: '100%' },
   trailRibbon: { position: 'absolute', top: 12, left: 10 },
   trailRibbonText: { fontSize: 13, lineHeight: 16, paddingLeft: 10, paddingRight: 20, paddingVertical: 5 },
-  trophyWrap: { position: 'absolute', right: 12, top: 10 },
+  trophyWrap: { position: 'absolute', right: 12, top: 12 },
   trophyPlate: {
     width: 54,
     height: 54,
@@ -1028,8 +1054,7 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
     borderColor: colors.ink,
     padding: 14,
-    marginTop: -20,
-    marginHorizontal: 10,
+    marginTop: 10,
     ...shadows.card,
   },
   streakKicker: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, letterSpacing: 0.6, color: colors.vermilionDeep },
@@ -1071,7 +1096,9 @@ const styles = StyleSheet.create({
     marginTop: 22,
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: 28,
+    paddingBottom: 20,
+    /* Let the cream panel run to the bottom edge while Screen keeps the scroll clearance. */
+    marginBottom: -CREW_BOTTOM_PAD,
   },
   sectionHead: {
     flexDirection: 'row',
@@ -1191,10 +1218,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 58,
+    height: 48,
     backgroundColor: 'rgba(21,92,61,0.55)',
   },
-  trailStar: { position: 'absolute', right: 66, top: 16 },
+  trailStar: { position: 'absolute', right: 72, top: 18 },
   trailCaption: {
     position: 'absolute',
     left: 10,
@@ -1343,5 +1370,17 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     padding: 1.5,
     backgroundColor: colors.marigoldSoft,
+  },
+  emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  emptySeal: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigoldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.cardSmall,
   },
 });

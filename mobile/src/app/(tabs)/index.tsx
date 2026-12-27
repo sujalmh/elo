@@ -25,7 +25,7 @@ import { OllieStamp, OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { PopIn, PressBounce, PulseRings, Reveal, WaveBars } from '@/components/painted/Motion';
+import { PopIn, PressBounce, PulseRings, Reveal, TabFocusFade, WaveBars } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -451,12 +451,13 @@ export default function TodayScreen() {
   return (
     <Screen
       /* Clear the dock + raised Log FAB when scrolled to the bottom (rest card, activities, footnote). */
-      bottomPad={64}
+      bottomPad={84}
       background={colors.indigo}
       lightStatusBar
       decor={<FieldDecor tone="indigo" />}
       contentStyle={styles.screenContent}
     >
+      <TabFocusFade>
       <View style={styles.heroZone}>
         {/* Wordmark + medallion with streak flame */}
         <View style={styles.topRow}>
@@ -1088,6 +1089,7 @@ export default function TodayScreen() {
             : ''}
         </Text>
       </View>
+      </TabFocusFade>
     </Screen>
   );
 }

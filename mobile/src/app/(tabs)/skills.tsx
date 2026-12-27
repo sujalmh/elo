@@ -11,7 +11,7 @@ import { Btn, Card, Chip, ErrorBanner, Field, Screen, Sheet, Txt } from '@/compo
 import { ChevronRightIcon, PlusIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { Star4 } from '@/components/painted/Motifs';
-import { PressBounce, Reveal } from '@/components/painted/Motion';
+import { PressBounce, Reveal, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { formatMinutes, formatScheduleSummary } from '@/lib/format';
 import { eloRatingOrStart } from '@/lib/elo';
@@ -78,7 +78,8 @@ export default function SkillsScreen() {
   const suggestions = QUICK_SKILLS.filter((name) => !existingNames.has(name.toLowerCase()));
 
   return (
-    <Screen bottomPad={34}>
+    <Screen bottomPad={56}>
+      <TabFocusFade>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         <Btn
@@ -259,6 +260,7 @@ export default function SkillsScreen() {
           New skills start with their own default plan (Mon–Fri, 20 min, 7:30 pm IST). You can edit it in the skill.
         </Txt>
       </Sheet>
+      </TabFocusFade>
     </Screen>
   );
 }

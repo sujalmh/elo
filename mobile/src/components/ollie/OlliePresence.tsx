@@ -241,6 +241,120 @@ export function OlliePresence({
   );
 }
 
+/**
+ * Compact horizontal Ollie presence for the chat footer once the conversation has started:
+ * small breathing owl orb + live state label + waveform (listening/speaking) or orbit
+ * (thinking). Stays pinned above the composer/keyboard while the thread scrolls.
+ */
+export function OlliePresenceBar({
+  state,
+  label,
+  level = null,
+  testID = 'ollie-presence-bar',
+}: {
+  state: OllieState;
+  label?: string;
+  level?: number | null;
+  testID?: string;
+}) {
+  const reduced = useReducedMotion();
+  const rawId = useId();
+  const gradId = `olliePresenceBar${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const tone = label ?? STATE_LABELS[state];
+  const [breath] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (reduced) {
+      breath.setValue(0);
+      return undefined;
+    }
+    const duration = state === 'idle' ? 2200 : state === 'thinking' ? 880 : state === 'speaking' ? 740 : 1000;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breath, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 0, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, state, breath]);
+
+  const haloColor =
+    state === 'listening' ? colors.vermilionSoft : state === 'thinking' ? colors.marigoldSoft : colors.marigoldLight;
+  const haloScale = breath.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.14] });
+  const haloOpacity = breath.interpolate({
+    inputRange: [0, 1],
+    outputRange: state === 'idle' ? [0.4, 0.7] : [0.45, 0.9],
+  });
+  const orbScale = breath.interpolate({
+    inputRange: [0, 1],
+    outputRange: state === 'idle' ? [1, 1.03] : [0.97, 1.06],
+  });
+
+  return (
+    <View style={styles.barRow} testID={testID} accessibilityLabel={tone}>
+      <View style={styles.barOrbWrap}>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.barHalo,
+            {
+              backgroundColor: haloColor,
+              opacity: reduced ? 0.6 : haloOpacity,
+              transform: reduced ? [] : [{ scale: haloScale }],
+            },
+          ]}
+        />
+        <Animated.View style={[styles.barOrbFrame, { transform: reduced ? [] : [{ scale: orbScale }] }]}>
+          <Svg width={36} height={36} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <RadialGradient id={gradId} cx="34%" cy="28%" r="82%">
+                <Stop offset="0" stopColor="#FFE9A8" />
+                <Stop offset="0.45" stopColor={colors.butter} />
+                <Stop offset="1" stopColor={colors.marigold} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={18} cy={18} r={16.6} fill={`url(#${gradId})`} />
+          </Svg>
+          <OllieListener size={27} backdrop={false} />
+        </Animated.View>
+      </View>
+      <Text style={styles.barLabel} numberOfLines={1}>
+        {tone}
+      </Text>
+      <View style={styles.barWave}>
+        {state === 'listening' ? (
+          <FluidBars
+            active
+            level={level}
+            bars={10}
+            height={18}
+            barWidth={2.5}
+            gap={2}
+            color={colors.inkMuted}
+            activeColor={colors.vermilion}
+            seed={9}
+          />
+        ) : state === 'speaking' ? (
+          <FluidBars
+            active
+            level={null}
+            bars={10}
+            height={18}
+            barWidth={2.5}
+            gap={2}
+            color={colors.inkMuted}
+            activeColor={colors.marigold}
+            seed={13}
+          />
+        ) : state === 'thinking' ? (
+          <ThinkingOrbit size={20} color={colors.vermilion} accent={colors.marigold} />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center' },
   stage: { alignItems: 'center', justifyContent: 'center' },
@@ -262,4 +376,21 @@ const styles = StyleSheet.create({
   labelDark: { color: colors.cream },
   caption: { fontFamily: fonts.medium, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
   captionDark: { color: 'rgba(251,241,222,0.82)' },
+
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, marginBottom: 6 },
+  barOrbWrap: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  barHalo: { position: 'absolute', width: 40, height: 40, borderRadius: 20 },
+  barOrbFrame: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    backgroundColor: colors.butter,
+  },
+  barLabel: { flex: 1, fontFamily: fonts.bold, fontSize: 13, color: colors.ink, letterSpacing: 0.2 },
+  barWave: { width: 68, alignItems: 'flex-end', justifyContent: 'center' },
 });

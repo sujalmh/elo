@@ -13,6 +13,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useIsFocused } from 'expo-router';
 
 /**
  * Painted League motion kit — built on React Native's Animated API (no extra dependencies).
@@ -120,6 +121,96 @@ export function PopIn({
     return () => anim.stop();
   }, [reduced, delay, from, scale, opacity]);
   return <Animated.View style={[style, { opacity, transform: [{ scale }] }]}>{children}</Animated.View>;
+}
+
+/**
+ * Gentle opacity pulse for skeleton placeholders (skill detail on push, calling settings,
+ * focused-idea loading). Collapses to a calm static opacity with Reduce Motion.
+ */
+export function SkeletonPulse({
+  children,
+  style,
+  testID,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  const reduced = useReducedMotion();
+  const [opacity] = useState(() => new Animated.Value(0.62));
+  useEffect(() => {
+    if (reduced) {
+      opacity.setValue(0.72);
+      return undefined;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.96, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 0.5, duration: 640, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, opacity]);
+  return (
+    <Animated.View testID={testID} style={[style, { opacity }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * Per-tab content entrance: whenever a tab gains focus its content eases up a few pixels
+ * with a short fade, layered under the navigator's scene shift so tab switches read as
+ * fluid movement (not a hard cut). Keeps the outgoing screen visible during the scene
+ * transition and collapses to static under Reduce Motion.
+ */
+export function TabFocusFade({
+  children,
+  style,
+  distance = 10,
+  duration = 360,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  distance?: number;
+  duration?: number;
+}) {
+  const reduced = useReducedMotion();
+  const focused = useIsFocused();
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!focused) return undefined;
+    if (reduced) {
+      progress.setValue(1);
+      return undefined;
+    }
+    progress.setValue(0);
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [focused, reduced, progress, duration]);
+  if (reduced) {
+    return <View style={style}>{children}</View>;
+  }
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: progress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.2, 1, 1] }),
+          transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 /**
@@ -406,10 +497,12 @@ export function WaveBars({
 /* ------------------------------------------------------------------ */
 
 /**
- * Fluid waveform bars.
- * - `level` 0..1 (from expo-audio metering): bars smoothly chase the live voice level with
- *   per-bar shape + phase offsets (native-driver scaleY timing).
- * - `level == null` while active: gentle organic wave loops (for Bulbul speech / transcribing).
+ * Fluid waveform bars — always alive while `active`.
+ * - An organic multi-phase wave loop runs the whole time the bars are active (so a silent
+ *   microphone / iOS simulator never freezes the waveform into flat dashes).
+ * - `level` 0..1 (from expo-audio metering) is layered ON TOP as a per-bar amplitude boost,
+ *   so speaking visibly drives the bars higher while near-silence keeps the organic motion.
+ * - `level == null` (Bulbul speech / transcribing) simply uses the organic wave.
  * - inactive or Reduce Motion: calm static bars.
  */
 export function FluidBars({
@@ -434,7 +527,7 @@ export function FluidBars({
   seed?: number;
 }) {
   const reduced = useReducedMotion();
-  const values = useMemo(() => Array.from({ length: bars }, () => new Animated.Value(0.24)), [bars]);
+  const boosts = useMemo(() => Array.from({ length: bars }, () => new Animated.Value(0)), [bars]);
   const [loops] = useState(() => [
     new Animated.Value(0),
     new Animated.Value(0),
@@ -460,86 +553,75 @@ export function FluidBars({
     [bars, height, seed],
   );
 
-  // Meter-driven mode: smoothly chase the latest mic level (native driver).
+  // Organic wave loop: runs for as long as the bars are active, meter or no meter.
   useEffect(() => {
-    if (!active || reduced || level == null) return;
-    const clamped = Math.max(0, Math.min(1, level));
-    const anims = values.map((value, i) => {
-      const item = items[i];
-      if (!item) return null;
-      const wobble = 0.72 + 0.42 * pseudo(seed + i * 3.1 + clamped * 9.2);
-      const target = Math.max(0.14, Math.min(1, 0.12 + clamped * item.shape * wobble + item.p2 * 0.12));
-      return Animated.timing(value, {
-        toValue: target,
-        duration: 170 + (i % 4) * 35,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      });
-    }).filter((anim): anim is Animated.CompositeAnimation => Boolean(anim));
-    Animated.parallel(anims).start();
-    return () => {
-      anims.forEach((anim) => anim.stop());
-    };
-  }, [active, reduced, level, values, items, seed]);
-
-  // Quiet/reset when inactive or reduced.
-  useEffect(() => {
-    if (active && !reduced) return;
-    values.forEach((value, i) => {
-      value.stopAnimation();
-      value.setValue(0.26 + (items[i]?.p2 ?? 0.3) * 0.24);
-    });
-  }, [active, reduced, values, items]);
-
-  // Organic loop mode when active without a meter (speaking / transcribing).
-  useEffect(() => {
-    if (!active || reduced || level != null) {
-      loops.forEach((l) => l.setValue(0));
-      return;
+    if (!active || reduced) {
+      return undefined;
     }
     const anims = loops.map((value, i) => {
       const up = 420 + i * 90;
       const down = 520 + (3 - i) * 80;
       return Animated.loop(
         Animated.sequence([
-          Animated.delay(i * 110),
+          Animated.delay(i * 100),
           Animated.timing(value, { toValue: 1, duration: up, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
           Animated.timing(value, { toValue: 0, duration: down, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         ]),
       );
     });
     anims.forEach((a) => a.start());
-    return () => anims.forEach((a) => a.stop());
-  }, [active, reduced, level, loops]);
+    return () => {
+      anims.forEach((a) => a.stop());
+      loops.forEach((value) => value.setValue(0));
+    };
+  }, [active, reduced, loops]);
 
-  const meterMode = active && !reduced && level != null;
-  const organicMode = active && !reduced && level == null;
+  // Live meter boost layered on the organic wave (near-silence contributes nothing).
+  useEffect(() => {
+    if (!active || reduced) return undefined;
+    const clamped = level == null ? 0 : Math.max(0, Math.min(1, level));
+    const lively = clamped < 0.06 ? 0 : clamped;
+    const anims = boosts
+      .map((value, i) => {
+        const item = items[i];
+        if (!item) return null;
+        const wobble = 0.72 + 0.42 * pseudo(seed + i * 3.1 + clamped * 9.2);
+        const target = Math.min(0.3, lively * (0.2 + 0.52 * item.shape) * wobble);
+        return Animated.timing(value, {
+          toValue: target,
+          duration: 120 + (i % 4) * 30,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        });
+      })
+      .filter((anim): anim is Animated.CompositeAnimation => Boolean(anim));
+    Animated.parallel(anims).start();
+    return () => {
+      anims.forEach((anim) => anim.stop());
+    };
+  }, [active, reduced, level, boosts, items, seed]);
+
+  // Quiet/reset boosts when inactive or reduced.
+  useEffect(() => {
+    if (active && !reduced) return;
+    boosts.forEach((value) => {
+      value.stopAnimation();
+      value.setValue(0);
+    });
+  }, [active, reduced, boosts]);
+
+  const moving = active && !reduced;
   const fill = active && activeColor ? activeColor : color;
 
   return (
     <View style={[styles.fluidRow, { height, gap }]} testID="fluid-bars">
       {items.map((item, i) => {
-        if (meterMode) {
-          return (
-            <Animated.View
-              key={i}
-              style={{
-                width: barWidth,
-                height: item.h,
-                borderRadius: barWidth / 2,
-                backgroundColor: fill,
-                opacity: 0.92,
-                transform: [{ scaleY: values[i] }],
-              }}
-            />
-          );
-        }
-        if (organicMode) {
-          const loop = loops[item.loop];
-          const scaleY = loop.interpolate({
+        if (moving) {
+          const organic = loops[item.loop].interpolate({
             inputRange: [0, 1],
-            outputRange: [0.22 + item.p2 * 0.14, 0.72 + item.p * 0.34],
+            outputRange: [0.18 + item.p2 * 0.12, 0.62 + item.p * 0.26],
           });
+          const scaleY = Animated.add(organic, boosts[i]);
           return (
             <Animated.View
               key={i}

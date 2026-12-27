@@ -36,12 +36,62 @@ import {
   Txt,
 } from '@/components/ui';
 import { CheckIcon, ChevronRightIcon, OwlMark } from '@/components/icons';
+import { SkeletonPulse, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 
 const E164_RE = /^\+[1-9]\d{7,14}$/;
 
 function normalizePhone(raw: string): string {
   return raw.trim().replace(/[\s\-().]/g, '');
+}
+
+/** Reserves the loaded Call reminders card's shape so "Reading visibility" never jumps. */
+function CallingSettingsSkeleton() {
+  return (
+    <SkeletonPulse testID="you-calling-skeleton">
+      <View style={[styles.skelLine, { width: 96 }]} />
+      <View style={styles.skelInput} />
+      <View style={styles.skelHint} />
+      <View style={styles.skelToggleRow}>
+        <View style={styles.flex}>
+          <View style={[styles.skelLine, { width: '58%' }]} />
+          <View style={[styles.skelLine, { width: '94%', height: 9, marginTop: 7 }]} />
+        </View>
+        <View style={styles.skelSwitch} />
+      </View>
+      <View style={styles.skelToggleRow}>
+        <View style={styles.flex}>
+          <View style={[styles.skelLine, { width: '44%' }]} />
+          <View style={[styles.skelLine, { width: '86%', height: 9, marginTop: 7 }]} />
+        </View>
+        <View style={styles.skelSwitch} />
+      </View>
+      <View style={[styles.skelLine, { width: '74%', height: 10, marginTop: 2 }]} />
+      <View style={styles.skelButton} />
+    </SkeletonPulse>
+  );
+}
+
+function ReadingVisibilitySkeleton() {
+  return (
+    <SkeletonPulse testID="you-reading-skeleton">
+      <View style={styles.skelToggleRow}>
+        <View style={styles.flex}>
+          <View style={[styles.skelLine, { width: '68%' }]} />
+          <View style={[styles.skelLine, { width: '94%', height: 9, marginTop: 7 }]} />
+        </View>
+        <View style={styles.skelSwitch} />
+      </View>
+      <View style={styles.inlineDivider} />
+      <View style={styles.skelToggleRow}>
+        <View style={styles.flex}>
+          <View style={[styles.skelLine, { width: '62%' }]} />
+          <View style={[styles.skelLine, { width: '88%', height: 9, marginTop: 7 }]} />
+        </View>
+        <View style={styles.skelSwitch} />
+      </View>
+    </SkeletonPulse>
+  );
 }
 
 export default function YouScreen() {
@@ -350,6 +400,7 @@ export default function YouScreen() {
 
   return (
     <Screen keyboard bottomPad={48}>
+      <TabFocusFade>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         {memberSince ? (
@@ -417,10 +468,7 @@ export default function YouScreen() {
       />
       <Card tone="cream">
         {contactLoading ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={colors.indigo} />
-            <Txt variant="small">Loading calling settings…</Txt>
-          </View>
+          <CallingSettingsSkeleton />
         ) : contactLoadError ? (
           <>
             <ErrorBanner message={contactLoadError} />
@@ -506,10 +554,7 @@ export default function YouScreen() {
       <Card tone="cream">
         {readingError ? <ErrorBanner message={readingError} /> : null}
         {!readingLoaded ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={colors.indigo} />
-            <Txt variant="small">Loading reading visibility…</Txt>
-          </View>
+          <ReadingVisibilitySkeleton />
         ) : (
           <>
             <ToggleRow
@@ -634,7 +679,7 @@ export default function YouScreen() {
       </View>
 
       {/* Language sheet */}
-      <Sheet visible={langOpen} onClose={() => setLangOpen(false)} title="Ollie's language">
+      <Sheet fit visible={langOpen} onClose={() => setLangOpen(false)} title="Ollie's language">
         {OLLIE_LANGS.map((lang) => {
           const selected = lang === ollieLang;
           return (
@@ -663,6 +708,7 @@ export default function YouScreen() {
 
       {/* Leave Crew confirm sheet */}
       <Sheet
+        fit
         visible={leaveOpen}
         onClose={() => {
           if (!leaveBusy) setLeaveOpen(false);
@@ -701,6 +747,7 @@ export default function YouScreen() {
 
       {/* Delete account sheet */}
       <Sheet
+        fit
         visible={deleteOpen}
         onClose={() => {
           if (!deleteBusy) setDeleteOpen(false);
@@ -741,6 +788,7 @@ export default function YouScreen() {
           style={{ marginTop: 10 }}
         />
       </Sheet>
+      </TabFocusFade>
     </Screen>
   );
 }
@@ -763,6 +811,22 @@ const styles = StyleSheet.create({
   rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   callStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 2 },
+
+  /* Loading skeletons that mirror the loaded cards (no layout jump) */
+  skelLine: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
+  skelHint: { width: 152, height: 9, borderRadius: 5, backgroundColor: 'rgba(27,26,47,0.10)', marginTop: 8 },
+  skelInput: {
+    height: 50,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: 'rgba(27,26,47,0.16)',
+    backgroundColor: 'rgba(27,26,47,0.06)',
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  skelToggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, paddingVertical: 10 },
+  skelSwitch: { width: 50, height: 30, borderRadius: 15, backgroundColor: 'rgba(27,26,47,0.14)' },
+  skelButton: { height: 46, borderRadius: 16, backgroundColor: 'rgba(27,26,47,0.12)', marginTop: 12 },
   inlineDivider: { height: 1.5, backgroundColor: 'rgba(27,26,47,0.10)', marginVertical: 2 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   footBrand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 28 },

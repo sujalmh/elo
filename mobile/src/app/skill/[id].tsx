@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
@@ -15,9 +15,12 @@ import {
 } from '@/api/endpoints';
 import {
   LEVEL_LABELS,
+  type DeclaredLevel,
   type GlobalLeaderboardResponse,
   type ReadingOverviewResponse,
+  type SkillIconKey,
   type SkillOverviewResponse,
+  type SkillThemeKey,
 } from '@/api/contracts';
 import { isReadingSkillName, skillTheme, skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, shadows, space } from '@/theme/tokens';
@@ -39,9 +42,9 @@ import {
 import { CheckIcon, LeafCheck, MicIcon } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { Reveal, ThinkingOrbit } from '@/components/painted/Motion';
+import { FluidBars, Reveal, SkeletonPulse, ThinkingOrbit, useReducedMotion } from '@/components/painted/Motion';
 import { PlanEditorFields } from '@/components/PlanEditor';
-import { extractFocusIdeas } from '@/lib/ollie';
+import { extractFocusIdeas, focusIdeasPrompt } from '@/lib/ollie';
 import { ELO_PAR_RATING, ELO_START_RATING, eloRatingOrStart } from '@/lib/elo';
 import {
   buildIfThenText,
@@ -62,18 +65,28 @@ function statusTone(status: string): 'leaf' | 'marigold' | 'vermilion' | 'neutra
   return 'neutral';
 }
 
+/** Last overview per skill so reopening a pushed skill shows real content on the first frame. */
+const overviewCache = new Map<string, SkillOverviewResponse>();
+
 export default function SkillDetailScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const skillId = typeof params.id === 'string' ? params.id : '';
   const { bootstrap, refreshBootstrap } = useAuth();
   const { openOllie } = useOllieChat();
+  const reducedMotion = useReducedMotion();
 
-  const [overview, setOverview] = useState<SkillOverviewResponse | null>(null);
+  const cachedOverview = skillId ? (overviewCache.get(skillId) ?? null) : null;
+  const [overview, setOverview] = useState<SkillOverviewResponse | null>(cachedOverview);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
-    skillId ? 'loading' : 'error',
+    skillId ? (cachedOverview ? 'ready' : 'loading') : 'error',
   );
   const [loadError, setLoadError] = useState<string | null>(
     skillId ? null : 'We could not find that skill.',
+  );
+  const [contentOpacity] = useState(() => new Animated.Value(cachedOverview ? 1 : 0));
+  const shelfSkill = useMemo(
+    () => bootstrap?.skills?.find((s) => s.id === skillId) ?? null,
+    [bootstrap, skillId],
   );
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusBusy, setFocusBusy] = useState(false);
@@ -108,12 +121,14 @@ export default function SkillDetailScreen() {
     }
     try {
       const res = await getSkillOverview(skillId);
+      overviewCache.set(skillId, res);
       setOverview(res);
       setLoadError(null);
       setLoadState('ready');
     } catch (err) {
       setLoadError(errorMessage(err));
-      setLoadState('error');
+      /* Keep showing cached content if a quiet refresh fails; only a cold load shows the error. */
+      setLoadState((prev) => (prev === 'ready' ? 'ready' : 'error'));
     }
   }, [skillId]);
 
@@ -123,6 +138,24 @@ export default function SkillDetailScreen() {
       void refreshBootstrap();
     }, [load, refreshBootstrap]),
   );
+
+  // Smooth reveal once the first overview lands (cached re-opens are already visible).
+  const hasOverview = overview !== null;
+  useEffect(() => {
+    if (loadState !== 'ready' || !hasOverview || cachedOverview) return undefined;
+    if (reducedMotion) {
+      contentOpacity.setValue(1);
+      return undefined;
+    }
+    const anim = Animated.timing(contentOpacity, {
+      toValue: 1,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [loadState, hasOverview, cachedOverview, reducedMotion, contentOpacity]);
 
   const skillName = overview?.skill.name;
   const isReading = isReadingSkillName(skillName);
@@ -245,11 +278,12 @@ export default function SkillDetailScreen() {
     try {
       const updated = await updateSkillFocus({ skillId: overview.skill.id, focusMilestone: nextFocus });
       const savedFocus = updated?.skill?.focusMilestone?.trim() || nextFocus;
-      setOverview((prev) =>
-        prev && prev.skill.id === overview.skill.id
-          ? { ...prev, skill: { ...prev.skill, focusMilestone: savedFocus } }
-          : prev,
-      );
+      setOverview((prev) => {
+        if (!prev || prev.skill.id !== overview.skill.id) return prev;
+        const next = { ...prev, skill: { ...prev.skill, focusMilestone: savedFocus } };
+        overviewCache.set(skillId, next);
+        return next;
+      });
       setDraftFocus(savedFocus);
       setFocusOpen(false);
       setFocusSaving(false);
@@ -264,6 +298,7 @@ export default function SkillDetailScreen() {
   const askOllieForFocusIdeas = async () => {
     if (!overview || focusIdeasBusy) return;
     setFocusIdeasError(null);
+    setFocusIdeas([]);
     setFocusIdeasBusy(true);
     const skillForIdeas = overview.skill;
     const canDos = skillForIdeas.ladder.levels.flatMap((level) => level.canDo);
@@ -271,21 +306,17 @@ export default function SkillDetailScreen() {
       const res = await ollieChat({
         surface: 'coach',
         skillId: skillForIdeas.id,
-        messages: [
-          {
-            role: 'user',
-            content: `Give me 3 different focus ideas for ${skillForIdeas.name} that feel personal and doable this week. Reply with exactly 3 short lines, each starting with a number (1. 2. 3.).`,
-          },
-        ],
+        skipAudio: true,
+        messages: [{ role: 'user', content: focusIdeasPrompt(skillForIdeas.name) }],
       });
-      const ideas = extractFocusIdeas(res.reply, res.suggestions, canDos);
+      const ideas = extractFocusIdeas(res.reply, res.suggestions, canDos, skillForIdeas.focusMilestone);
       setFocusIdeas(ideas);
       if (ideas.length === 0) {
         setFocusIdeasError("Ollie didn't share ideas just now — try again, or write your own.");
       }
     } catch (err) {
-      // Keep the sheet useful offline: varied ladder picks instead of a dead end.
-      const fallback = extractFocusIdeas('', [], canDos);
+      // Keep the sheet useful offline: varied ladder picks (never the current focus) instead of a dead end.
+      const fallback = extractFocusIdeas('', [], canDos, skillForIdeas.focusMilestone);
       setFocusIdeas(fallback);
       setFocusIdeasError(
         fallback.length > 0
@@ -313,22 +344,25 @@ export default function SkillDetailScreen() {
     }
   };
 
-  if (loadState === 'loading' && !overview) {
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/skills' as never);
+  };
+
+  /* First frame after a push: real hero (from the bootstrap shelf) + painted skeleton cards,
+     so the screen never looks blank while /api/skill/overview loads. */
+  if (!overview && loadState !== 'error') {
+    const shelfName = shelfSkill?.name ?? '';
     return (
-      <Screen>
-        <View style={styles.topPad}>
-          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button">
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              ‹ Back
-            </Txt>
-          </Pressable>
-        </View>
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={colors.indigo} />
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 12 }}>
-            Loading your skill…
-          </Txt>
-        </View>
+      <Screen bottomPad={48}>
+        <SkillDetailSkeleton
+          name={shelfName || 'Your skill'}
+          declaredLevel={shelfSkill?.declaredLevel}
+          themeKey={shelfSkill?.themeKey}
+          icon={shelfSkill?.icon ?? (shelfName ? skillVisualFor(shelfName).icon : 'custom')}
+          focus={shelfSkill?.focusMilestone ?? ''}
+          onBack={goBack}
+        />
       </Screen>
     );
   }
@@ -337,7 +371,7 @@ export default function SkillDetailScreen() {
     return (
       <Screen>
         <View style={styles.topPad}>
-          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button">
+          <Pressable onPress={goBack} hitSlop={8} accessibilityRole="button">
             <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
               ‹ Back
             </Txt>
@@ -370,8 +404,18 @@ export default function SkillDetailScreen() {
   const elo = overview.elo;
   const eloValue = eloRatingOrStart(elo?.rating);
 
+  const contentMotion = reducedMotion
+    ? undefined
+    : {
+        opacity: contentOpacity,
+        transform: [
+          { translateY: contentOpacity.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+        ],
+      };
+
   return (
     <Screen bottomPad={48}>
+      <Animated.View style={contentMotion}>
       {/* Hero */}
       <View style={styles.heroWrap}>
           <View style={styles.topPad}>
@@ -746,6 +790,7 @@ export default function SkillDetailScreen() {
             </Card>
           </>
         ) : null}
+      </Animated.View>
 
       {/* Plan edit sheet */}
       <Sheet
@@ -826,10 +871,10 @@ export default function SkillDetailScreen() {
           </View>
           <View style={styles.flex}>
             <Text style={styles.ideasBtnTitle}>
-              {focusIdeasBusy ? 'Ollie is thinking of ideas…' : 'Ask Ollie for ideas'}
+              {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
             </Text>
             <Text style={styles.ideasBtnSub} numberOfLines={1}>
-              Three varied ideas for {skill.name} — tap one to use it
+              Three fresh angles for {skill.name} — tap one to use it
             </Text>
           </View>
           {focusIdeasBusy ? (
@@ -838,6 +883,32 @@ export default function SkillDetailScreen() {
             <Text style={styles.ideasSpark}>✦</Text>
           )}
         </Pressable>
+        {focusIdeasBusy ? (
+          <View style={styles.ideasLoading} testID="skill-focus-ideas-loading">
+            <View style={styles.ideasLoadingHead}>
+              <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
+              <View style={styles.flex}>
+                <Text style={styles.ideasLoadingTitle}>Ollie is drafting three fresh ideas…</Text>
+                <Text style={styles.ideasLoadingSub}>New angles — not your current focus or ladder picks</Text>
+              </View>
+              <FluidBars
+                active
+                bars={8}
+                height={18}
+                barWidth={2.5}
+                gap={2}
+                color={colors.inkMuted}
+                activeColor={colors.vermilion}
+                seed={11}
+              />
+            </View>
+            <SkeletonPulse style={styles.ideasSkeletonWrap}>
+              <View style={[styles.ideaSkeleton, { width: '94%' }]} />
+              <View style={[styles.ideaSkeleton, { width: '86%' }]} />
+              <View style={[styles.ideaSkeleton, { width: '90%' }]} />
+            </SkeletonPulse>
+          </View>
+        ) : null}
         {focusIdeasError ? (
           <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
             {focusIdeasError}
@@ -911,6 +982,8 @@ export default function SkillDetailScreen() {
         {canDos.length === 0 ? (
           <Txt variant="body">No ladder statements available yet for this skill.</Txt>
         ) : null}
+        {/* Keep the last ladder quick pick clear of the pinned Save footer. */}
+        <View style={{ height: 28 }} />
       </Sheet>
 
       {/* Global ladder sheet */}
@@ -989,6 +1062,104 @@ export default function SkillDetailScreen() {
         ) : null}
       </Sheet>
     </Screen>
+  );
+}
+
+/**
+ * Instant pushed-screen placeholder: shows the real hero (name, level, glyph, theme, current
+ * focus) straight from the bootstrap shelf, with painted skeleton cards for the data still
+ * loading — no blank cream "Loading your skill…" screen.
+ */
+function SkillDetailSkeleton({
+  name,
+  declaredLevel,
+  themeKey,
+  icon,
+  focus,
+  onBack,
+}: {
+  name: string;
+  declaredLevel?: DeclaredLevel;
+  themeKey?: SkillThemeKey;
+  icon: SkillIconKey;
+  focus: string;
+  onBack: () => void;
+}) {
+  const v = skillTheme(themeKey);
+  return (
+    <View testID="skill-skeleton">
+      <View style={styles.heroWrap}>
+        <View style={styles.topPad}>
+          <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" style={styles.backPill}>
+            <Txt variant="label" color={colors.ink}>
+              ‹ Back
+            </Txt>
+          </Pressable>
+        </View>
+        <Card padded={false} style={styles.heroCard}>
+          <View style={[styles.heroBand, { backgroundColor: v.bg }]}>
+            <View style={styles.heroTile}>
+              <SkillGlyph icon={icon} size={36} />
+            </View>
+            <View style={styles.flex}>
+              <Txt variant="eyebrow" color={v.ink} style={{ opacity: 0.85 }}>
+                {declaredLevel ? LEVEL_LABELS[declaredLevel] : 'YOUR SKILL'}
+              </Txt>
+              <Txt variant="title" color={v.ink} style={{ marginTop: 2 }}>
+                {name}
+              </Txt>
+            </View>
+          </View>
+          <View style={styles.heroBody}>
+            <View style={styles.focusPanel}>
+              <View style={styles.rowBetween}>
+                <View style={styles.focusEyebrowRow}>
+                  <Text style={styles.focusStar}>✦</Text>
+                  <Txt variant="eyebrow" style={styles.focusEyebrow}>
+                    YOUR FOCUS
+                  </Txt>
+                </View>
+              </View>
+              {focus.trim() ? (
+                <Text style={styles.focusStatement}>{focus}</Text>
+              ) : (
+                <SkeletonPulse style={{ marginTop: 8, gap: 6 }}>
+                  <View style={[styles.skelBar, { width: '86%' }]} />
+                  <View style={[styles.skelBar, { width: '58%' }]} />
+                </SkeletonPulse>
+              )}
+            </View>
+            <SkeletonPulse style={{ marginTop: 12 }}>
+              <View style={[styles.skelBar, { height: 44, borderRadius: 14 }]} />
+            </SkeletonPulse>
+          </View>
+        </Card>
+      </View>
+
+      <SkeletonPulse style={{ marginTop: 16 }}>
+        <View style={styles.skelCard}>
+          <View style={[styles.skelBar, { width: '46%', height: 14 }]} />
+          <View style={[styles.skelBar, { width: '92%', marginTop: 10 }]} />
+          <View style={[styles.skelBar, { width: '66%', marginTop: 6 }]} />
+        </View>
+        <View style={styles.skelStatRow}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={styles.skelStat}>
+              <View style={[styles.skelBar, { width: 34, height: 20 }]} />
+              <View style={[styles.skelBar, { width: 46, height: 8, marginTop: 8 }]} />
+            </View>
+          ))}
+        </View>
+        <View style={styles.skelCard}>
+          <View style={[styles.skelBar, { width: '36%', height: 16 }]} />
+          <View style={[styles.skelBar, { width: '62%', marginTop: 10 }]} />
+          <View style={[styles.skelBar, { width: '84%', marginTop: 6 }]} />
+        </View>
+      </SkeletonPulse>
+      <Txt variant="tiny" color={colors.inkSoft} style={{ marginTop: 14, textAlign: 'center' }}>
+        Opening {name}…
+      </Txt>
+    </View>
   );
 }
 
@@ -1183,4 +1354,41 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(27,26,47,0.08)',
   },
   lbRank: { fontFamily: fonts.display, fontSize: 20, width: 32, color: colors.ink },
+
+  /* Push skeleton */
+  skelBar: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
+  skelCard: {
+    borderWidth: 2,
+    borderColor: 'rgba(27,26,47,0.18)',
+    borderRadius: 16,
+    backgroundColor: colors.cream,
+    padding: 14,
+    marginBottom: 12,
+  },
+  skelStatRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  skelStat: {
+    flex: 1,
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(27,26,47,0.18)',
+    borderRadius: 14,
+    backgroundColor: colors.cream,
+    paddingVertical: 12,
+  },
+
+  /* Ask Ollie for ideas loading state */
+  ideasLoading: {
+    marginTop: 8,
+    borderWidth: 2,
+    borderColor: 'rgba(27,26,47,0.22)',
+    borderRadius: 14,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  ideasLoadingHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  ideasLoadingTitle: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 17, color: colors.ink },
+  ideasLoadingSub: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
+  ideasSkeletonWrap: { marginTop: 10, gap: 6 },
+  ideaSkeleton: { height: 34, borderRadius: 11, backgroundColor: 'rgba(27,26,47,0.12)' },
 });

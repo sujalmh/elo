@@ -136,9 +136,7 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
               setText(next);
               if (mic.error) mic.clearError();
             }}
-            placeholder={
-              transcribing ? 'Saaras is writing down what you said…' : sending ? 'Ollie is thinking…' : 'Or type to Ollie…'
-            }
+            placeholder="Or type to Ollie…"
             placeholderTextColor={colors.inkMuted}
             editable={!busy}
             multiline
@@ -170,15 +168,15 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
         </View>
       )}
 
-      <Text style={styles.hint} numberOfLines={1}>
-        {recording
-          ? 'Tap ✓ to send your voice note — or ✕ to cancel.'
-          : transcribing
-            ? 'Saaras is transcribing your voice note…'
-            : sending
-              ? 'Ollie is thinking…'
-              : 'Tap the mic to talk, or type. Short and honest works best.'}
-      </Text>
+      {/* While transcribing/sending the thread carries the single animated status row, so the
+          composer stays quiet instead of repeating "Ollie is thinking…" under the input. */}
+      {!busy ? (
+        <Text style={styles.hint} numberOfLines={1}>
+          {recording
+            ? 'Tap ✓ to send your voice note — or ✕ to cancel.'
+            : 'Tap the mic to talk, or type. Short and honest works best.'}
+        </Text>
+      ) : null}
     </View>
   );
 }

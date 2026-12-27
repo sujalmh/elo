@@ -844,6 +844,8 @@ export function Sheet({
   children,
   footer,
   scrollRef,
+  fit = false,
+  onContentSizeChange,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -852,6 +854,10 @@ export function Sheet({
   footer?: React.ReactNode;
   /** Optional ref to the body ScrollView (e.g. to keep a chat thread scrolled to the newest turn). */
   scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  /** Short sheets (rename, confirms): hug their content instead of filling 86% of the screen. */
+  fit?: boolean;
+  /** Optional callback fired when the sheet body content changes size (chat auto-follow). */
+  onContentSizeChange?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -888,6 +894,7 @@ export function Sheet({
         <Animated.View
           style={[
             styles.sheetPanel,
+            fit ? styles.sheetPanelFit : styles.sheetPanelTall,
             { paddingBottom: Math.max(insets.bottom, 18) },
             reduced
               ? null
@@ -910,9 +917,11 @@ export function Sheet({
           </View>
           <ScrollView
             ref={scrollRef}
-            style={styles.sheetScroll}
+            style={[styles.sheetScroll, fit ? styles.sheetScrollFit : null]}
             contentContainerStyle={styles.sheetScrollContent}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onContentSizeChange={onContentSizeChange}
             showsVerticalScrollIndicator={false}
           >
             {children}
@@ -1124,11 +1133,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.scrim,
   },
   sheetPanel: {
-    /* Concrete height: with only maxHeight, a ScrollView child using flex: 1 collapses the
-       scrollable body to a thin strip on iOS as soon as a footer sits beside it. A definite
-       height lets the body fill the panel between the header and the pinned footer. */
-    height: '86%',
-    maxHeight: '86%',
     minHeight: 220,
     backgroundColor: colors.cream,
     borderTopLeftRadius: 26,
@@ -1140,8 +1144,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: 10,
   },
+  sheetPanelTall: {
+    /* Concrete height: with only maxHeight, a ScrollView child using flex: 1 collapses the
+       scrollable body to a thin strip on iOS as soon as a footer sits beside it. A definite
+       height lets the body fill the panel between the header and the pinned footer. */
+    height: '86%',
+    maxHeight: '86%',
+  },
+  /* Optional content-hugging sheet for short admin/confirm forms: no fixed height, the body
+     grows with its content (flexGrow 0 + flexShrink 1) and shrinks only past the cap. */
+  sheetPanelFit: {
+    minHeight: 0,
+    maxHeight: '82%',
+  },
   sheetScroll: { flex: 1 },
-  sheetScrollContent: { paddingBottom: 12 },
+  sheetScrollFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  sheetScrollContent: { paddingBottom: 26 },
   sheetFooter: { paddingTop: 10, flexShrink: 0 },
   sheetHandle: {
     alignSelf: 'center',

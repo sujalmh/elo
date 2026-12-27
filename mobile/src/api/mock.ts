@@ -284,7 +284,32 @@ function readingOverview(skillId: string): ReadingOverviewResponse {
     recentSessions: [],
     shareReading: readingPrivacy.shareReading,
     shareReadingPublic: readingPrivacy.shareReadingPublic,
-    recommendations: [],
+    recommendations: [
+      {
+        bookId: 'mock-rec-1',
+        title: 'Atomic Habits',
+        authors: ['James Clear'],
+        coverUrl: null,
+        pageCount: 320,
+        reason: 'You log short sessions most days — tiny habits keep that streak alive.',
+      },
+      {
+        bookId: 'mock-rec-2',
+        title: 'Deep Work',
+        authors: ['Cal Newport'],
+        coverUrl: null,
+        pageCount: 304,
+        reason: 'Your reading pace rises when you protect one focused block.',
+      },
+      {
+        bookId: 'mock-rec-3',
+        title: 'The Practicing Mind',
+        authors: ['Thomas M. Sterner'],
+        coverUrl: null,
+        pageCount: 168,
+        reason: 'Pairs well with your daily proof habit.',
+      },
+    ],
   };
 }
 
@@ -346,6 +371,26 @@ async function route(path: string, method: string, body: Record<string, unknown>
       invite: null,
     };
     return { crew, nextPath: '/onboarding' };
+  }
+  if (path === '/api/crews' && method === 'PATCH') {
+    if (!crew) return { crew: null };
+    const name = String(body.name ?? crew.name).trim() || crew.name;
+    crew = { ...crew, name };
+    return { crew };
+  }
+  if (path === '/api/crews/invite' && method === 'POST') {
+    if (!crew || !crew.invite) return { invite: null };
+    const code = `MOCK${Math.floor(10 + Math.random() * 89)}`;
+    const invite = { code, path: `/join/${code}`, url: `https://elo-lyart-ten.vercel.app/join/${code}`, shareText: `Join ${crew.name} on Elo with code ${code}` };
+    crew = { ...crew, invite };
+    return { invite };
+  }
+  if (path === '/api/crews/me' && method === 'DELETE') {
+    crew = null;
+    return { ok: true };
+  }
+  if (path === '/api/reminders/ics' && method === 'GET') {
+    return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Elo//Practice Reminder//EN\r\nEND:VCALENDAR\r\n';
   }
 
   if (path === '/api/onboarding/complete' && method === 'POST') {

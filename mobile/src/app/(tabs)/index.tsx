@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth, deriveSkills } from '@/state/auth';
@@ -19,7 +19,7 @@ import {
   Txt,
 } from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
-import { CheckIcon, LeafCheck, MicIcon, PlusIcon, VolumeIcon } from '@/components/icons';
+import { CheckIcon, CloseIcon, LeafCheck, MicIcon, PlusIcon, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OllieStamp, OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
@@ -31,6 +31,7 @@ import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { useOllieBrief } from '@/components/ollie/useOllieBrief';
 import { buildBriefFallback } from '@/lib/ollie';
+import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore';
 import { formatMinutes, formatRelativeTime, formatTimeLabel } from '@/lib/format';
 
 const PROOF_PROCESSING_STATUSES = ['draft', 'uploaded', 'transcribing', 'phase_a', 'scoring'] as const;
@@ -106,11 +107,24 @@ export default function TodayScreen() {
   const [selectError, setSelectError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+  const [dismissedDay, setDismissedDay] = useState<string | null>(null);
 
   const today = bootstrap?.today ?? null;
   const profile = bootstrap?.profile ?? null;
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
   const proofDate = today?.proofDate;
+
+  // Restore "reminder dismissed" for today's Proof Day (persisted across launches).
+  useEffect(() => {
+    if (!proofDate) return undefined;
+    let alive = true;
+    hasDismissedReminder(proofDate).then((dismissed) => {
+      if (alive && dismissed) setDismissedDay(proofDate);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [proofDate]);
 
   const selectedSkill =
     skills.find((s) => s.id === today?.skillId) ?? skills.find((s) => s.isSelected) ?? skills[0] ?? null;
@@ -407,6 +421,28 @@ export default function TodayScreen() {
   const activeEloValue = activeElo?.rating != null ? Math.round(activeElo.rating) : null;
   const activeEloRank = activeElo?.rank ?? null;
   const nextPractice = nextScheduledPractice(skills, selectedId, today.proofDate);
+  const showReminder = today.reminderDue && !isRest && dismissedDay !== today.proofDate;
+  const dismissReminder = () => {
+    const day = today.proofDate;
+    setDismissedDay(day);
+    void markReminderDismissed(day);
+  };
+
+  /* Streak protections/state from the server: U-turn (repair) + Comeback (streak reset). */
+  const seasonDays = streak.seasonDays ?? [];
+  const seasonStatusByDay = new Map<number, string>(seasonDays.map((d) => [d.day, d.status]));
+  const repairedDay = seasonDays.find((d) => d.status === 'uturn')?.day ?? null;
+  const streakBadges: { key: string; label: string; tone: 'leaf' | 'marigold' | 'neutral' }[] = [];
+  if (streak.comebackEarned) {
+    streakBadges.push({ key: 'comeback', label: 'Comeback earned', tone: 'leaf' });
+  }
+  if (streak.uTurnAvailable) {
+    streakBadges.push({ key: 'uturn-ready', label: 'U-turn ready', tone: 'marigold' });
+  } else if (repairedDay != null) {
+    streakBadges.push({ key: 'uturn-repaired', label: `Day ${repairedDay} repaired`, tone: 'leaf' });
+  } else if (streak.uTurnUsed) {
+    streakBadges.push({ key: 'uturn-used', label: 'U-turn used', tone: 'neutral' });
+  }
 
   return (
     <Screen
@@ -435,6 +471,27 @@ export default function TodayScreen() {
             </View>
           </Pressable>
         </View>
+
+        {/* In-app reminder: scheduled day at/after preferred time, not yet done (dismiss per day). */}
+        {showReminder ? (
+          <View style={styles.reminderBanner} testID="today-reminder-banner">
+            <Star4 size={15} color={colors.cream} />
+            <Text style={styles.reminderText} numberOfLines={2}>
+              <Text style={styles.reminderStrong}>Time to practise. </Text>
+              Today&apos;s {EVENT_TITLES[today.event]?.replace(/\.$/, '') ?? today.event} is waiting.
+            </Text>
+            <Pressable
+              testID="today-reminder-dismiss"
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss reminder"
+              onPress={dismissReminder}
+              hitSlop={8}
+              style={styles.reminderClose}
+            >
+              <CloseIcon size={15} color={colors.ink} />
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* Compact Ollie hero: painted owl + live tone pill + skill + event title, so the daily
             brief, stats and skills strip all fit above the fold on 360×800 Android phones. */}
@@ -598,12 +655,52 @@ export default function TodayScreen() {
               <Text style={styles.statLabel} numberOfLines={1}>SEASON {today.seasonNo}</Text>
               <Text style={styles.statValue} numberOfLines={1}>Day {today.seasonDay}/5</Text>
               <View style={styles.seasonDots}>
-                {[1, 2, 3, 4, 5].map((day) => (
-                  <View key={day} style={[styles.seasonDot, day <= today.seasonDay && styles.seasonDotOn]} />
-                ))}
+                {[1, 2, 3, 4, 5].map((day) => {
+                  const status = seasonStatusByDay.get(day);
+                  const done = status
+                    ? status === 'done' || status === 'bonus'
+                    : day < today.seasonDay;
+                  const todayDot = status ? status === 'today' : day === today.seasonDay;
+                  const uturn = status === 'uturn';
+                  return (
+                    <View
+                      key={day}
+                      style={[
+                        styles.seasonDot,
+                        done && styles.seasonDotDone,
+                        uturn && styles.seasonDotUturn,
+                        todayDot && styles.seasonDotToday,
+                      ]}
+                    />
+                  );
+                })}
               </View>
             </View>
           </View>
+          {streakBadges.length > 0 ? (
+            <View style={styles.streakStateRow} testID="today-streak-states">
+              {streakBadges.map((badge) => (
+                <View
+                  key={badge.key}
+                  style={[
+                    styles.streakStatePill,
+                    badge.tone === 'leaf' && styles.streakStateLeaf,
+                    badge.tone === 'marigold' && styles.streakStateMarigold,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.streakStateText,
+                      badge.tone === 'leaf' && styles.streakStateTextLeaf,
+                      badge.tone === 'neutral' && styles.streakStateTextNeutral,
+                    ]}
+                  >
+                    {badge.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </Reveal>
 
         {/* Your shelf strip — skills, weekly minutes vs target, Elo and latest proof state */}
@@ -1017,6 +1114,24 @@ const styles = StyleSheet.create({
   },
   streakBubbleText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14, color: colors.ink },
 
+  reminderBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 5,
+    backgroundColor: colors.marigold,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 12,
+    paddingLeft: 9,
+    paddingRight: 4,
+    paddingVertical: 4,
+    ...shadows.cardSmall,
+  },
+  reminderText: { flex: 1, fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15.5, color: colors.ink },
+  reminderStrong: { fontFamily: fonts.display, fontWeight: '700', fontSize: 13.5, color: colors.ink },
+  reminderClose: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   heroOwl: { width: 80, height: 78, alignItems: 'center', justifyContent: 'center' },
   archRings: {
@@ -1053,7 +1168,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: colors.cream,
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingVertical: 7,
     ...shadows.card,
   },
   briefHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -1083,14 +1198,14 @@ const styles = StyleSheet.create({
   },
   briefReplayOn: { backgroundColor: colors.marigold },
   briefReplayText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  briefText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17.5, color: colors.ink, marginTop: 5 },
+  briefText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17, color: colors.ink, marginTop: 5 },
   briefAlt: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 3 },
   briefCue: {
     fontFamily: fonts.displayItalic,
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 15.5,
     color: colors.indigo,
-    marginTop: 5,
+    marginTop: 4,
   },
   briefNoVoice: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.inkSoft, marginTop: 3 },
   briefLoading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
@@ -1104,7 +1219,7 @@ const styles = StyleSheet.create({
     borderWidth: 2.2,
     borderColor: colors.ink,
     borderRadius: 15,
-    paddingVertical: 6,
+    paddingVertical: 5,
     paddingHorizontal: 4,
     ...shadows.cardSmall,
   },
@@ -1140,7 +1255,29 @@ const styles = StyleSheet.create({
   statFill: { height: '100%', backgroundColor: colors.marigold, borderRadius: 2 },
   seasonDots: { flexDirection: 'row', gap: 2, marginTop: 4, alignItems: 'center' },
   seasonDot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(27,26,47,0.16)' },
-  seasonDotOn: { backgroundColor: colors.marigold },
+  seasonDotDone: { backgroundColor: colors.leaf },
+  seasonDotUturn: { backgroundColor: colors.leafDeep },
+  seasonDotToday: { backgroundColor: colors.marigold },
+  streakStateRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 5,
+  },
+  streakStatePill: {
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    backgroundColor: colors.paper,
+  },
+  streakStateLeaf: { backgroundColor: colors.leafSoft },
+  streakStateMarigold: { backgroundColor: colors.marigoldSoft },
+  streakStateText: { fontFamily: fonts.bold, fontSize: 10.5, lineHeight: 13.5, color: colors.ink },
+  streakStateTextLeaf: { color: colors.leafDeep },
+  streakStateTextNeutral: { color: colors.inkSoft },
 
   skillLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
   skillLineGlyph: {
@@ -1232,7 +1369,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 8,
     marginBottom: 5,
   },
   shelfTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },

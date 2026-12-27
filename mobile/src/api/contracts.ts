@@ -181,7 +181,10 @@ export const API = {
   crews: {
     create: '/api/crews',
     join: '/api/crews/join',
+    me: '/api/crews/me',
+    invite: '/api/crews/invite',
   },
+  remindersIcs: '/api/reminders/ics',
   crewOverview: '/api/crew/overview',
   skillOverview: '/api/skill/overview',
   leaderboard: '/api/leaderboard',
@@ -360,6 +363,21 @@ export interface JoinCrewRequest {
 export interface JoinCrewResponse {
   crew: CrewSummary;
   nextPath: string;
+}
+export interface RenameCrewRequest {
+  name: string;
+}
+export interface RenameCrewResponse {
+  crew: CrewSummary;
+}
+export interface RotateInviteRequest {
+  rotate: true;
+}
+export interface RotateInviteResponse {
+  invite: CrewInvite;
+}
+export interface LeaveCrewResponse {
+  ok: true;
 }
 
 /* ------------------------------------------------------------------ */

@@ -233,9 +233,8 @@ async function expireSession(): Promise<never> {
 /* Public request API                                                   */
 /* ------------------------------------------------------------------ */
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  if (MOCK_API) return mockRequest<T>(path, options);
-
+/** Authenticated fetch with proactive refresh + one 401 refresh/retry. */
+async function authorizedFetch(path: string, options: RequestOptions): Promise<Response> {
   const useAuth = options.auth !== false;
   let tokens = useAuth ? getTokens() : null;
   let refreshedProactively = false;
@@ -278,10 +277,17 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
   }
 
+  return response;
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (MOCK_API) return mockRequest<T>(path, options);
+
+  const response = await authorizedFetch(path, options);
   const parsed = response.status === 204 ? null : await readJson(response);
   if (!response.ok) {
     const err = parseErrorBody(parsed);
-    if (response.status === 401 && useAuth) {
+    if (response.status === 401 && options.auth !== false) {
       await expireSession();
     }
     throw new ApiError(
@@ -292,6 +298,54 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     );
   }
   return parsed as T;
+}
+
+export interface TextResponse {
+  text: string;
+  filename: string | null;
+  contentType: string | null;
+}
+
+/**
+ * Authenticated request for non-JSON responses (e.g. calendar `.ics`). Uses the same bearer +
+ * refresh flow; errors still decode the standard JSON error envelope.
+ */
+export async function apiTextRequest(
+  path: string,
+  options: RequestOptions = {},
+): Promise<TextResponse> {
+  if (MOCK_API) {
+    const text = await mockRequest<string>(path, options);
+    return { text, filename: 'elo-reminder.ics', contentType: 'text/calendar; charset=utf-8' };
+  }
+
+  const response = await authorizedFetch(path, options);
+  if (!response.ok) {
+    const parsed = await readJson(response);
+    const err = parseErrorBody(parsed);
+    if (response.status === 401 && options.auth !== false) {
+      await expireSession();
+    }
+    throw new ApiError(
+      response.status,
+      err?.code ?? 'http_error',
+      err?.message ?? friendlyStatusMessage(response.status),
+      { requestId: err?.requestId, retryable: err?.retryable },
+    );
+  }
+
+  const text = await response.text();
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(disposition);
+  let filename: string | null = null;
+  if (match?.[1]) {
+    try {
+      filename = decodeURIComponent(match[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      filename = match[1].trim().replace(/^"|"$/g, '');
+    }
+  }
+  return { text, filename, contentType: response.headers.get('content-type') };
 }
 
 /** Fetch helper for public/unauthenticated routes (login, signup, refresh). */

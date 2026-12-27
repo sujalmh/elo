@@ -21,6 +21,7 @@ import {
   type GlobalLeaderboardResponse,
   type JoinCrewRequest,
   type JoinCrewResponse,
+  type LeaveCrewResponse,
   type LogReadingSessionRequest,
   type MobileAuthResponse,
   type MobileLoginRequest,
@@ -39,6 +40,8 @@ import {
   type ReadingSessionResponse,
   type RecallQuestionsResponse,
   type ReceiptResponse,
+  type RenameCrewResponse,
+  type RotateInviteResponse,
   type ShareCardRequest,
   type ShareCardResponse,
   type SkillOverviewResponse,
@@ -51,7 +54,14 @@ import {
   type UpdateSkillFocusRequest,
   type UpdateSkillFocusResponse,
 } from './contracts';
-import { apiPublicRequest, apiRequest, filePart, type RequestOptions } from './client';
+import {
+  apiPublicRequest,
+  apiRequest,
+  apiTextRequest,
+  filePart,
+  type RequestOptions,
+  type TextResponse,
+} from './client';
 import { makeIdempotencyKey } from '@/lib/format';
 
 // (unused placeholder type guard removed below)
@@ -97,6 +107,26 @@ export function createCrew(name: string): Promise<CreateCrewResponse> {
 export function joinCrew(code: string): Promise<JoinCrewResponse> {
   const body: JoinCrewRequest = { code: code.trim().toUpperCase() };
   return apiRequest<JoinCrewResponse>(API.crews.join, { method: 'POST', body });
+}
+
+/** Admin only: rename the active Crew (PATCH /api/crews). */
+export function renameCrew(name: string): Promise<RenameCrewResponse> {
+  return apiRequest<RenameCrewResponse>(API.crews.create, { method: 'PATCH', body: { name: name.trim() } });
+}
+
+/** Admin only: rotate the active Crew's invite code (POST /api/crews/invite { rotate: true }). */
+export function rotateCrewInvite(): Promise<RotateInviteResponse> {
+  return apiRequest<RotateInviteResponse>(API.crews.invite, { method: 'POST', body: { rotate: true } });
+}
+
+/** Leave the active Crew (own data stays; server promotes an admin / clears the last member). */
+export function leaveCrew(): Promise<LeaveCrewResponse> {
+  return apiRequest<LeaveCrewResponse>(API.crews.me, { method: 'DELETE' });
+}
+
+/** Download the recurring practice reminder `.ics` for the active skill plan (404 when no plan). */
+export function getRemindersIcs(): Promise<TextResponse> {
+  return apiTextRequest(API.remindersIcs, { headers: { Accept: 'text/calendar, */*' } });
 }
 
 export function completeOnboarding(body: OnboardingCompleteRequest): Promise<OnboardingCompleteResponse> {

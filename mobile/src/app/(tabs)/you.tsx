@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
-import { errorMessage } from '@/api/client';
+import { errorMessage, isApiError } from '@/api/client';
 import {
   getContact,
   getReadingOverview,
+  leaveCrew,
   updateContact,
   updateProfile,
   updateReadingPrivacy,
 } from '@/api/endpoints';
+import { shareReminderIcs } from '@/lib/reminderIcs';
+import { formatTimeLabel } from '@/lib/format';
 import {
   OLLIE_LANG_LABELS,
   OLLIE_LANGS,
@@ -81,6 +85,16 @@ export default function YouScreen() {
   const readingLoaded = !readingSkillId || hasReadingFlags;
   const [readingBusy, setReadingBusy] = useState<'crew' | 'public' | null>(null);
   const [readingError, setReadingError] = useState<string | null>(null);
+
+  // Calendar reminder (.ics)
+  const [icsBusy, setIcsBusy] = useState(false);
+  const [icsError, setIcsError] = useState<string | null>(null);
+  const [icsNotice, setIcsNotice] = useState<string | null>(null);
+
+  // Leave Crew
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // Delete account
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -259,6 +273,43 @@ export default function YouScreen() {
       setReadingError(errorMessage(err));
     } finally {
       setReadingBusy(null);
+    }
+  };
+
+  const reminderPlan = skills.find((s) => s.isSelected)?.plan ?? skills[0]?.plan ?? bootstrap?.today?.plan ?? null;
+  const reminderTime = reminderPlan?.preferredTime ?? '19:30';
+
+  const addReminderToCalendar = async () => {
+    if (icsBusy) return;
+    setIcsError(null);
+    setIcsNotice(null);
+    setIcsBusy(true);
+    try {
+      await shareReminderIcs();
+      setIcsNotice('Reminder ready — choose your calendar app in the share sheet to add it.');
+    } catch (err) {
+      if (isApiError(err) && err.status === 404) {
+        setIcsError('Finish onboarding first so Elo has a practice plan to turn into a reminder.');
+      } else {
+        setIcsError(errorMessage(err));
+      }
+    } finally {
+      setIcsBusy(false);
+    }
+  };
+
+  const confirmLeaveCrew = async () => {
+    if (leaveBusy) return;
+    setLeaveError(null);
+    setLeaveBusy(true);
+    try {
+      await leaveCrew();
+      await refreshBootstrap();
+      setLeaveOpen(false);
+      router.replace('/gate');
+    } catch (err) {
+      setLeaveError(errorMessage(err));
+      setLeaveBusy(false);
     }
   };
 
@@ -480,6 +531,64 @@ export default function YouScreen() {
         )}
       </Card>
 
+      {/* Practice reminder (.ics) */}
+      <SectionHeader title="Practice reminder" caption="Add your practice days to your phone calendar" />
+      <Card tone="cream">
+        {icsError ? <ErrorBanner message={icsError} /> : null}
+        {icsNotice ? <NoticeBanner tone="success" message={icsNotice} /> : null}
+        <Pressable
+          testID="you-ics-download"
+          accessibilityRole="button"
+          accessibilityLabel="Add practice reminder to calendar (.ics)"
+          onPress={() => void addReminderToCalendar()}
+          disabled={icsBusy}
+          style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.8 }]}
+        >
+          <View style={styles.flex}>
+            <Txt variant="bodyMedium">Add practice reminder to calendar (.ics)</Txt>
+            <Txt variant="small" style={{ marginTop: 2 }}>
+              {icsBusy
+                ? 'Preparing reminder…'
+                : `Reminder at ${formatTimeLabel(reminderTime)} on your practice days. Downloads a recurring .ics file that opens in your calendar app.`}
+            </Txt>
+          </View>
+          {icsBusy ? (
+            <ActivityIndicator size="small" color={colors.indigo} />
+          ) : (
+            <ChevronRightIcon size={18} />
+          )}
+        </Pressable>
+      </Card>
+
+      {/* Your Crew */}
+      {bootstrap?.crew ? (
+        <>
+          <SectionHeader title="Your Crew" caption="Boards, feed and Crewmates" />
+          <Card tone="cream">
+            <Txt variant="subhead">{bootstrap.crew.name}</Txt>
+            <Txt variant="small" style={{ marginTop: 3 }}>
+              {bootstrap.crew.memberCount} of {bootstrap.crew.maxMembers} members ·{' '}
+              {bootstrap.crew.role === 'admin' ? "You're the admin" : "You're a member"}
+            </Txt>
+            <Txt variant="small" style={{ marginTop: 6 }}>
+              Leaving removes you from this Crew&apos;s feed and boards. Your own practice data stays
+              with you.
+            </Txt>
+            <Btn
+              testID="you-leave-crew"
+              label="Leave Crew"
+              variant="secondary"
+              size="md"
+              onPress={() => {
+                setLeaveError(null);
+                setLeaveOpen(true);
+              }}
+              style={{ marginTop: 10 }}
+            />
+          </Card>
+        </>
+      ) : null}
+
       {/* Account actions */}
       <SectionHeader title="Account" />
       <Card tone="cream">
@@ -550,6 +659,44 @@ export default function YouScreen() {
         <Txt variant="tiny" style={{ marginTop: 8, textAlign: 'center' }}>
           Tap Save profile after choosing a language.
         </Txt>
+      </Sheet>
+
+      {/* Leave Crew confirm sheet */}
+      <Sheet
+        visible={leaveOpen}
+        onClose={() => {
+          if (!leaveBusy) setLeaveOpen(false);
+        }}
+        title={bootstrap?.crew ? `Leave ${bootstrap.crew.name}?` : 'Leave your Crew?'}
+        footer={
+          <>
+            {leaveError ? <ErrorBanner message={leaveError} /> : null}
+            <Btn
+              testID="you-leave-crew-confirm"
+              label={leaveBusy ? 'Leaving Crew…' : 'Leave Crew'}
+              variant="danger"
+              onPress={() => void confirmLeaveCrew()}
+              loading={leaveBusy}
+            />
+          </>
+        }
+      >
+        <Txt variant="body">
+          You&apos;ll lose access to this Crew&apos;s feed and boards. Your own practice data stays
+          with you.
+        </Txt>
+        <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
+          If you&apos;re the admin, another member becomes admin. If you&apos;re the last member, the
+          Crew is closed.
+        </Txt>
+        <Btn
+          label="Stay"
+          variant="secondary"
+          size="md"
+          onPress={() => setLeaveOpen(false)}
+          disabled={leaveBusy}
+          style={{ marginTop: 14 }}
+        />
       </Sheet>
 
       {/* Delete account sheet */}

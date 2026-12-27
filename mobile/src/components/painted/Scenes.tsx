@@ -97,12 +97,15 @@ export function SeasonTrail({
   days,
   seasonTotal = 5,
   onDark = true,
+  streak,
   style,
 }: {
   seasonDay: number;
   days?: SeasonDayState[];
   seasonTotal?: number;
   onDark?: boolean;
+  /** Server streak protections: U-turn repair + Comeback after a reset streak. */
+  streak?: { uTurnAvailable?: boolean; uTurnUsed?: boolean; comebackEarned?: boolean };
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
@@ -238,7 +241,16 @@ export function SeasonTrail({
                 </Animated.View>
               );
             }
-            if (done) {
+            if (done || status === 'uturn' || status === 'bonus' || status === 'technical_pending') {
+              const uturn = status === 'uturn';
+              const bonus = status === 'bonus';
+              const pending = status === 'technical_pending';
+              const tokenBg = bonus
+                ? colors.marigold
+                : pending
+                  ? colors.cream
+                  : colors.leaf;
+              const markColor = bonus || pending ? colors.ink : colors.cream;
               return (
                 <Animated.View
                   key={day}
@@ -250,14 +262,23 @@ export function SeasonTrail({
                       width: size,
                       height: size,
                       borderRadius: size / 2,
-                      backgroundColor: colors.leaf,
+                      backgroundColor: tokenBg,
                       borderWidth: 2.2,
-                      borderColor: onDark ? colors.cream : colors.ink,
+                      borderColor: pending ? colors.ink : onDark ? colors.cream : colors.ink,
                     },
                     animStyle,
                   ]}
                 >
-                  <CheckIcon size={15} color={colors.cream} strokeWidth={3.4} />
+                  {pending ? (
+                    <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.ink }}>!</Text>
+                  ) : (
+                    <CheckIcon size={15} color={markColor} strokeWidth={3.4} />
+                  )}
+                  {uturn ? (
+                    <View style={styles.uturnBadge}>
+                      <Text style={styles.uturnBadgeText}>↺</Text>
+                    </View>
+                  ) : null}
                 </Animated.View>
               );
             }
@@ -352,6 +373,24 @@ export function SeasonTrail({
       >
         Day {Math.min(Math.max(seasonDay, 1), seasonTotal)} of {seasonTotal}
       </Text>
+      {streak && (streak.comebackEarned || streak.uTurnAvailable || streak.uTurnUsed) ? (
+        <View style={styles.streakBadgeRow}>
+          {streak.comebackEarned ? (
+            <View style={styles.streakBadge}>
+              <Text style={styles.streakBadgeText}>Comeback earned</Text>
+            </View>
+          ) : null}
+          {streak.uTurnAvailable ? (
+            <View style={[styles.streakBadge, styles.streakBadgeMarigold]}>
+              <Text style={styles.streakBadgeText}>U-turn ready</Text>
+            </View>
+          ) : streak.uTurnUsed ? (
+            <View style={styles.streakBadge}>
+              <Text style={styles.streakBadgeText}>U-turn used</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -367,6 +406,37 @@ export function FieldLabel({ children, color = 'rgba(251,241,222,0.88)' }: { chi
 
 const styles = StyleSheet.create({
   trailToken: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  uturnBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uturnBadgeText: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 12, color: colors.ink },
+  streakBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 5,
+  },
+  streakBadge: {
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    backgroundColor: colors.leafSoft,
+  },
+  streakBadgeMarigold: { backgroundColor: colors.marigoldSoft },
+  streakBadgeText: { fontFamily: fonts.bold, fontSize: 10.5, lineHeight: 13.5, color: colors.ink },
   fd1: { position: 'absolute', top: 26, left: 30 },
   fd2: { position: 'absolute', top: 76, right: 34 },
   fd3: { position: 'absolute', top: 168, left: 22 },

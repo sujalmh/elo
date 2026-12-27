@@ -1,7 +1,7 @@
 # Elo — Mistakes & Known Issues Log
 
 Maintained by the boss thread (acting for the user). Note first, fix next.
-Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo P0 merged) + this voice-call results commit.
+Snapshot: 2026-12-28 ~02:30 IST. Main at time of writing: `f0c2413` (mobile batch 11: two-axis pill->sheet container morph; on top of batch 10 `cf8a1ef` tab fade-through + copy polish, batch 9 design polish `e32921c`/`e51ce58` sheet drag fix, skill-morph crash fix `dbffff5`, TTS replay TTL `bd041b1`, pastel redesign batch 8 `8412c3c`).
 
 ## A. OPEN — verify / fix now
 
@@ -35,6 +35,17 @@ Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo
      in section G. No skip decision needed; fix only high-severity mobile bugs before submission.
    - Recruit real testers for fresh signup → Crew → onboarding → proof → receipt → Proof Card; collect
      raw feedback/quotes; fix only high-severity findings.
+
+5. **[P0] Production Vercel still uses the OLD Sarvam API key (quota exhausted).**
+   - Since 27 Dec 15:47 UTC prod `/api/ollie/chat` and `/api/ollie/brief` return text fallbacks with
+     `audioUrl: null` (Sarvam 402 `insufficient_quota_error` in `api_usage`). The user's new key works
+     only in local `.env.local` (local dev API on :3117 verified with real LLM + Bulbul audio + actions).
+   - Needs the user to set `SARVAM_API_KEY` in Vercel Production env and redeploy (no Vercel CLI auth on
+     Windows/Mac). Final production smoke + Mobbin/Discord demo rely on this.
+
+6. **[P1] Demo seed broken for Riya.** `riya.demo@elo.app` auth user was deleted from Supabase; Hostel Crew
+   members are Aisha/Rohan/Tanvi/Dhruva. README demo login `riya.demo@elo.app / EloDemo!2026` fails until
+   the user approves running `bun scripts/seed-demo.ts --apply` (resets the 4 demo accounts + Hostel Crew).
 
 ## B. Already fixed / done (record + regression guard)
 
@@ -167,3 +178,20 @@ Round 2 passed all fixed flows (Cold Recall pre-step, photo persistence, Sheet l
 7. **[NOTE] Simulator harness limits (not app bugs)** — `fill` on non-empty fields can fail on this simulator (HID text-clear), so the Reading current-page text edit wasn't typed (status edit verified); switch refs need coordinate taps. The Sheet fix only appears after a hard relaunch (`open host.exp.Exponent exp://… --relaunch`); plain `open exp://…` / metro reload kept the previous bundle.
 
 Round-2 evidence screenshots (Mac `/tmp/elo-mobile-qa/`): `round2-01` … `round2-46` (signup, gate, onboarding, Today, log+photo, recall pre-step, typed keyboard, receipt scored Baseline 6.7, share card + public `/share` 200, B join/vouch-not-offered/cheer, Skills sheets, Reading add/log, Crew, delete account). Accounts A/B + old QA user deleted; orphan Crew "Mobile QA R2 Crew" remains (no crew-delete API).
+
+## H. Mobile QA — Rounds 3–11 + batch 8–11 redesign (27–28 Dec 2026, Mac iOS Simulator, Expo Go 58.0.9)
+
+Suites ran on local dev API `:3117` with the user's new Sarvam key (same Supabase DB). Throwaway QA accounts/crews Round3–Round9 deleted via Delete account; demo `aisha.demo@elo.app` used read-only for the demo Crew video. Orphan crews created by account deletion remain (`Round7 Crew`, `Round8 Crew`, `Round9 Crew` etc. — no crew-delete API).
+
+- **Rounds 3–7 functional**: all PASS (Google handoff, signup/onboarding/Today with Ollie greeting karaoke, reminder banner, `.ics`, Leave Crew, Reading recommendations, Crew manage, focus freedom, Ollie chat/mic, regression log -> proof -> receipt -> delete).
+- **TTS replay bug (`bd041b1`)**: `signTtsAudio`/`synthesizeAndStore` signed Bulbul MP3 URLs with a 300s TTL, so Today brief "Replay" / chat "Hear again" silently did nothing after 5 minutes (the auto-play-once flag was already set, so Today never replayed). Replayable TTS URLs now sign for 24h (`TTS_REPLAY_URL_TTL_SECONDS`); proof-take / recall prompts keep short TTLs / re-sign on demand. Verified Today brief Replay karaoke PASS.
+- **Batch 8 (`8412c3c`)**: pastel palette tokens (paper `#FAF6F0`, white surfaces, lavender/peach/butter/mint/sky/rose, soft ink, hairline borders), 4pt spacing + 20px gutters + radii 24/20/14/999; Today redesign (single lavender hero, one Ollie assistant pill, brief, stats, shelf peek, rest card, inline empty state); shared-element morphs (skill card <-> detail hero ghost, hero pill -> Talk to Ollie sheet, Dock springing active pill, tab transitions); karaoke (`KaraokeText`, 100ms `expo-audio` progress clock, char-weighted word timings, butter active word) in chat bubbles, Today brief, onboarding; painted Crew skeleton trail art; tiered borders.
+- **Skill morph RedBox hotfix (`dbffff5`)**: cold-open detail threw "Attempting to run JS driven animation on animated node that has been moved to native earlier" because the ghost hero view mixed a native-driven transform with JS-driven borderRadius. All ghost hero props are now JS-driven (morph + morphRadius), content reveal/settle/reverseFade stay native on separate views. Guard test `tests/ui/mobileSpringConfig.test.ts`.
+- **Batch 9 (`e32921c`)**: Today rest-day hierarchy (no dark CTA in hero; white rest card carries next practice + secondary "Log bonus practice" + note), focus line deduped against brief (script-agnostic normalizer), 3-column stats strip (Streak / This week / Elo; season dots removed), Skills shelf subtitle wraps (2 lines, focus check badge instead of "✦ Focus ·"), Crew wordmark + admin pill on paper above mint hero + softened/shortened Season League trail banner + flat transparent section stack on paper (no outer white card), skill detail mint short-on-time card + 3 stat tiles + caption until first proof, >=44pt hit areas on inline links, You avatar aligned with heading.
+- **Sheet drag-to-dismiss fix (`e51ce58`)**: Sheet header drag View relied on `onMoveShouldSetResponder` after start returned false -> iOS never granted the pan (zero movement on timed pans). Now claims responder on touch start + `onResponderTerminationRequest: () => false`; X button moved to a sibling outside the drag area. Verified: pan dy 60 follows + springs back; pan dy 560 follows + dismisses; X + scrim close.
+- **Batch 10 (`cf8a1ef`)**: tab scenes fade-through-paper (outgoing opacity 0 by 42% progress, incoming 0->1 from 58%, cream scene bg) + inner TabFocusFade wrappers removed from the 4 tab screens (no double-printed text; Crew skeleton->content swaps crisply with Reveal stagger); Crew streak shows "All in" when submitted >= required (was "3 of 2 in"); skill detail Back during skeleton pops immediately; ghost hero text fades with morph (no stretched text); sheet pill->sheet spring softened (18/110); Dock 30px paper fade apron so content fades into paper behind the raised Log FAB instead of hard-clipping; two-minute copy prefix "Spend 2 minutes: " (was "Spend 2 minutes on " + capital focus) in server + mobile optimistic rebase + tests; Crew feed own-card empty footer omitted.
+- **Batch 11 (`f0c2413`)**: Sheet morph is a true two-axis container morph from the hero pill rect (scaleX pillW/windowW, scaleY pillH/panelH, panelCenterY = windowHeight - panelH/2, panel solid almost immediately, inner content fades in during last ~half; fit-sheet wrapper stays height-auto; drag/X/scrim untouched).
+- **Final videos on `f0c2413`** (`/tmp/elo-mobile-qa/videos2/`, raw MP4 on Mac; 720p proxies in `C:\Users\sujal\AppData\Local\Temp\elo-videos2\`): `video-01-today`, `video-02-ollie-chat` (karaoke), `video-03-ollie-mic` (silent-mic graceful fallback), `video-04-crew`, `video-04b-crew-demo` (aisha read-only, streak "Today / All in"), `video-05-focus` (hero collapse, real ideas, immediate 2-min copy "Spend 2 minutes: ..."), `video-06-transitions` (morph open/back over loaded detail, tab fade-through + Dock pill, Crew skeleton).
+- **Muse Ember 1.1 final video review on `f0c2413`** (`opencode-go/muse-ember-1.1#high` via standalone CLI + opencode-media-input plugin + HTTP transport): v01 PASS, v02 PASS, v03 PASS, v04b PASS, v05 PASS; v04 NEEDS-FIX = solely the Expo Go blue dev-gear overlay clipping the top-right admin label (not app UI; absent in APK); v06 NEEDS-FIX = dev-gear artifacts + subjective strictness on the card<->detail ghost crossfade/tab fade ghosting in the 30fps proxy (QA 30fps frame checks show ghost hero grow/shrink + fade-through paper with no two screens readable). Remaining Muses MINORs: sheet morph very fast (still read over ~11 frames), low-contrast tiny grey labels, demo Crew ranking/score colour consistency, 2-min "closing transition briefly flashes scrolled detail" (video-05).
+- **Android APK rebuilt from `f0c2413`**: GitHub release `mobile-v0.1.0-preview` updated (old `elo-mobile-9e95b4e.apk` removed; new `elo-mobile-f0c2413.apk`, 30,179,896 bytes, sha256 `59ffa4287a39f1162ed1926b9dd46d57691fa7de15c446440a6475c41e6e9bf1`); release URL unchanged: https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview.
+- **Remaining blockers before submission**: (1) production Vercel still has the OLD Sarvam key (402) -> Ollie chat/brief voice + real LLM fallback to text-only until the user updates `SARVAM_API_KEY` in Vercel Production + redeploys; (2) demo Riya account missing -> user approval to run `bun scripts/seed-demo.ts --apply`; (3) 90s demo video + README link TODO + Discord submission (user).

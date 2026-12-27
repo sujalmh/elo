@@ -1041,8 +1041,10 @@ export function Sheet({
     const anim = Animated.spring(enter, {
       toValue: 1,
       useNativeDriver: true,
+      /* Morphing from the pill: slightly softer tension (18/110) so the grow reads over ~0.45s
+         instead of snapping in a couple of frames. Non-morph sheets keep 13/100. */
       friction: morphOrigin && panelH > 0 ? 18 : 13,
-      tension: morphOrigin && panelH > 0 ? 180 : 100,
+      tension: morphOrigin && panelH > 0 ? 110 : 100,
     });
     anim.start();
     return () => anim.stop();
@@ -1152,7 +1154,7 @@ export function Sheet({
             reduced
               ? null
               : {
-                  opacity: enter.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 1, 1] }),
+                  opacity: enter.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1] }),
                   transform,
                 },
           ]}

@@ -36,7 +36,7 @@ import {
   Txt,
 } from '@/components/ui';
 import { CheckIcon, ChevronRightIcon, OwlMark } from '@/components/icons';
-import { SkeletonPulse, TabFocusFade } from '@/components/painted/Motion';
+import { SkeletonPulse } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 
 const E164_RE = /^\+[1-9]\d{7,14}$/;
@@ -400,7 +400,6 @@ export default function YouScreen() {
 
   return (
     <Screen keyboard bottomPad={48}>
-      <TabFocusFade>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         {memberSince ? (
@@ -792,7 +791,6 @@ export default function YouScreen() {
           style={{ marginTop: 10 }}
         />
       </Sheet>
-      </TabFocusFade>
     </Screen>
   );
 }

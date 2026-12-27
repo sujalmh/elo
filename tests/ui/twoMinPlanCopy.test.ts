@@ -6,7 +6,7 @@ import {
 
 const BASE = {
   minutes: 2,
-  action: 'Spend 2 minutes on Hold the guitar correctly, then say one thing you noticed out loud.',
+  action: 'Spend 2 minutes: Hold the guitar correctly, then say one thing you noticed out loud.',
   focusMilestone: 'Hold the guitar correctly',
 };
 
@@ -24,7 +24,7 @@ describe('rebaseTwoMinPlan', () => {
     const newFocus = 'I can play open strings with a steady downstroke. Practice it slowly every day.';
     const next = rebaseTwoMinPlan(BASE, 'Hold the guitar correctly', newFocus);
     expect(next.action).toBe(
-      'Spend 2 minutes on I can play open strings with a steady downstroke. Practice it slowly every day, then say one thing you noticed out loud.',
+      'Spend 2 minutes: I can play open strings with a steady downstroke. Practice it slowly every day, then say one thing you noticed out loud.',
     );
     expect(next.action).not.toContain('..');
     expect(next.action).not.toContain('Hold the guitar correctly');
@@ -36,25 +36,25 @@ describe('rebaseTwoMinPlan', () => {
     const struggle = rebaseTwoMinPlan(
       {
         ...BASE,
-        action: 'Spend 2 minutes on Hold the guitar correctly. Then try one small fix: You paused before the bridge.',
+        action: 'Spend 2 minutes: Hold the guitar correctly. Then try one small fix: You paused before the bridge.',
       },
       'Hold the guitar correctly.',
       'Name the parts of the guitar.',
     );
     expect(struggle.action).toBe(
-      'Spend 2 minutes on Name the parts of the guitar. Then try one small fix: You paused before the bridge.',
+      'Spend 2 minutes: Name the parts of the guitar. Then try one small fix: You paused before the bridge.',
     );
 
     const quote = rebaseTwoMinPlan(
       {
         ...BASE,
-        action: 'Spend 2 minutes on Hold the guitar correctly, then say one line like “Slow and steady” out loud.',
+        action: 'Spend 2 minutes: Hold the guitar correctly, then say one line like “Slow and steady” out loud.',
       },
       'Hold the guitar correctly',
       'Play open strings slowly!',
     );
     expect(quote.action).toBe(
-      'Spend 2 minutes on Play open strings slowly, then say one line like “Slow and steady” out loud.',
+      'Spend 2 minutes: Play open strings slowly, then say one line like “Slow and steady” out loud.',
     );
   });
 
@@ -62,13 +62,13 @@ describe('rebaseTwoMinPlan', () => {
     const legacy = rebaseTwoMinPlan(
       {
         ...BASE,
-        action: 'Spend 2 minutes on Hold the guitar correctly., then say one thing you noticed out loud.',
+        action: 'Spend 2 minutes: Hold the guitar correctly., then say one thing you noticed out loud.',
       },
       'Hold the guitar correctly.',
       'Hold the guitar right and name its parts.',
     );
     expect(legacy.action).toBe(
-      'Spend 2 minutes on Hold the guitar right and name its parts, then say one thing you noticed out loud.',
+      'Spend 2 minutes: Hold the guitar right and name its parts, then say one thing you noticed out loud.',
     );
     expect(legacy.action).not.toMatch(/[.!?…][.,]/);
   });
@@ -77,13 +77,13 @@ describe('rebaseTwoMinPlan', () => {
     const mismatch = rebaseTwoMinPlan(
       {
         ...BASE,
-        action: 'Spend 2 minutes on something stale, then say one thing you noticed out loud.',
+        action: 'Spend 2 minutes: something stale, then say one thing you noticed out loud.',
       },
       'Hold the guitar correctly',
       'Tune the guitar by ear.',
     );
     expect(mismatch.action).toBe(
-      'Spend 2 minutes on Tune the guitar by ear, then say one thing you noticed out loud.',
+      'Spend 2 minutes: Tune the guitar by ear, then say one thing you noticed out loud.',
     );
   });
 
@@ -94,7 +94,7 @@ describe('rebaseTwoMinPlan', () => {
       'Play one full song.',
     );
     expect(odd.action).toBe(
-      'Spend 2 minutes on Play one full song, then say one thing you noticed out loud.',
+      'Spend 2 minutes: Play one full song, then say one thing you noticed out loud.',
     );
     expect(odd.focusMilestone).toBe('Play one full song.');
   });

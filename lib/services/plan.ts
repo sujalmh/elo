@@ -41,13 +41,13 @@ export function buildTwoMinPlan(
 
   let action: string;
   if (struggle) {
-    action = `Spend 2 minutes on ${focusInAction}. Then try one small fix: ${struggle}`;
+    action = `Spend 2 minutes: ${focusInAction}. Then try one small fix: ${struggle}`;
   } else if (ollie) {
-    action = `Spend 2 minutes on ${focusInAction}. ${ollie}`;
+    action = `Spend 2 minutes: ${focusInAction}. ${ollie}`;
   } else if (quote) {
-    action = `Spend 2 minutes on ${focusInAction}, then say one line like “${quote}” out loud.`;
+    action = `Spend 2 minutes: ${focusInAction}, then say one line like “${quote}” out loud.`;
   } else {
-    action = `Spend 2 minutes on ${focusInAction}, then say one thing you noticed out loud.`;
+    action = `Spend 2 minutes: ${focusInAction}, then say one thing you noticed out loud.`;
   }
 
   return { minutes: 2, action: action.slice(0, 320), focusMilestone };

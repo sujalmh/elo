@@ -295,7 +295,7 @@ export function TodayScreen({
     ? { minutes: today.twoMinPlan.minutes, action: today.twoMinPlan.action }
     : {
         minutes: 2,
-        action: `Spend 2 minutes on ${selectedFocus}. Then tell Ollie what you did.`,
+        action: `Spend 2 minutes: ${selectedFocus}. Then tell Ollie what you did.`,
       };
 
   const otherProofNote =

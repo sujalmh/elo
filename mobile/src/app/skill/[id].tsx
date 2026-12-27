@@ -209,6 +209,12 @@ export default function SkillDetailScreen() {
   }, []);
 
   const handleBack = useCallback(() => {
+    /* While the detail is still loading (skeleton, overview null) skip the ghost reverse —
+       the 140ms stack fade handles the pop. Keep the morph for loaded detail only. */
+    if (!overview || loadState === 'loading') {
+      leaveDetail();
+      return;
+    }
     if (!useMorph || !origin || !ghostTarget || !morphSettledRef.current || backBusyRef.current) {
       leaveDetail();
       return;
@@ -249,7 +255,7 @@ export default function SkillDetailScreen() {
       clearTimeout(safety);
       finish();
     });
-  }, [useMorph, origin, ghostTarget, morph, morphRadius, reverseFade, leaveDetail]);
+  }, [overview, loadState, useMorph, origin, ghostTarget, morph, morphRadius, reverseFade, leaveDetail]);
 
   // Android hardware back plays the same reverse morph.
   useEffect(() => {
@@ -612,7 +618,19 @@ export default function SkillDetailScreen() {
           },
         ]}
       >
-        <View style={styles.morphGhostInner}>
+        {/* Text fades in as the panel grows (and out early on Back) so the non-uniform
+            scaleX/scaleY stretch isn't readable. JS driver only — same node graph as the ghost. */}
+        <Animated.View
+          style={[
+            styles.morphGhostInner,
+            {
+              opacity: morph.interpolate({
+                inputRange: [0, 0.35, 1],
+                outputRange: [0, 1, 1],
+              }),
+            },
+          ]}
+        >
           <View style={styles.morphGhostTile}>
             <SkillGlyph icon={heroIcon} size={30} />
           </View>
@@ -624,7 +642,7 @@ export default function SkillDetailScreen() {
               {heroName}
             </Txt>
           </View>
-        </View>
+        </Animated.View>
       </Animated.View>
     );
   })();

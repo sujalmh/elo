@@ -21,6 +21,8 @@ const BAR_HEIGHT = 64;
 const INDICATOR_W = 46;
 const INDICATOR_H = 30;
 const INDICATOR_TOP = 8;
+/* Top-to-bottom paper fade above the dock (colors.cream #FAF6F0 at increasing alpha). */
+const APRON_ALPHAS = [0.15, 0.4, 0.65, 0.85, 1] as const;
 
 /**
  * Calm pastel bottom dock: white bar, soft shadow and a springing active-tab indicator pill
@@ -79,6 +81,13 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom }]}>
+      {/* Soft paper apron above the dock so scrolling content fades into the paper instead of
+          hard-clipping behind the raised Log FAB. Non-interactive; bar/FAB draw above it. */}
+      <View pointerEvents="none" style={styles.apron}>
+        {APRON_ALPHAS.map((alpha) => (
+          <View key={alpha} style={[styles.apronStrip, { backgroundColor: `rgba(250,246,240,${alpha})` }]} />
+        ))}
+      </View>
       <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         {barW > 0 ? (
           <Animated.View
@@ -152,6 +161,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.hairline,
     ...shadows.dock,
   },
+  apron: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -30,
+    height: 30,
+  },
+  apronStrip: { flex: 1 },
   bar: {
     height: BAR_HEIGHT,
     flexDirection: 'row',

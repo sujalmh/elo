@@ -32,7 +32,7 @@ import { ActivityCard } from '@/components/ActivityCard';
 import { CheckIcon } from '@/components/icons';
 import { Trophy } from '@/components/painted/Glyphs';
 import { Flame, Star4 } from '@/components/painted/Motifs';
-import { PopIn, Reveal, SkeletonPulse, TabFocusFade } from '@/components/painted/Motion';
+import { PopIn, Reveal, SkeletonPulse } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { eventLabel, formatRelativeTime } from '@/lib/format';
 
@@ -65,7 +65,6 @@ function CrewLoadingSkeleton({
       : 'Opening your Crew…';
   return (
     <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.cream}>
-      <TabFocusFade>
         <View style={styles.topRow}>
           <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
           <View style={styles.topRight}>
@@ -135,7 +134,6 @@ function CrewLoadingSkeleton({
             </View>
           </SkeletonPulse>
         </View>
-      </TabFocusFade>
     </Screen>
   );
 }
@@ -431,7 +429,6 @@ export default function CrewScreen() {
 
   return (
     <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.cream}>
-      <TabFocusFade>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
         <View style={styles.topRight}>
@@ -563,7 +560,9 @@ export default function CrewScreen() {
                 <Text style={styles.streakTodayLabel}>Today</Text>
                 <Text style={styles.streakTodayValue}>
                   {crewStreak.todayRequired > 0
-                    ? `${crewStreak.todaySubmitted} of ${crewStreak.todayRequired} in`
+                    ? crewStreak.todaySubmitted >= crewStreak.todayRequired
+                      ? 'All in'
+                      : `${crewStreak.todaySubmitted} of ${crewStreak.todayRequired} in`
                     : crewStreak.todayState === 'met'
                       ? 'Done'
                       : 'Safe'}
@@ -960,6 +959,13 @@ export default function CrewScreen() {
                     .join(' · ')}
                 </Text>
               ) : null}
+              {item.vouchedByDisplayName ||
+              item.myWitnessAction ||
+              item.canVouch ||
+              item.canFlag ||
+              item.canCheer ||
+              item.cheerCount > 0 ||
+              item.cheeredByMe ? (
               <View style={styles.feedFoot}>
                 {item.vouchedByDisplayName ? (
                   <Txt variant="tiny" style={styles.flex}>
@@ -1016,6 +1022,7 @@ export default function CrewScreen() {
                   </Text>
                 ) : null}
               </View>
+              ) : null}
             </Card>
             </Reveal>
           ))
@@ -1025,7 +1032,6 @@ export default function CrewScreen() {
           Signed in as {bootstrap?.profile.displayName ?? 'you'} · Crew kept private to members.
         </Text>
       </View>
-      </TabFocusFade>
 
       {/* Rename Crew sheet (admin) */}
       <Sheet

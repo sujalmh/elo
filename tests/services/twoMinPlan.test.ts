@@ -8,7 +8,7 @@ describe('buildTwoMinPlan punctuation', () => {
     const focus = 'I can hold the guitar correctly and name its parts.';
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: focus }, PLAN);
     expect(out.action).toBe(
-      'Spend 2 minutes on I can hold the guitar correctly and name its parts, then say one thing you noticed out loud.',
+      'Spend 2 minutes: I can hold the guitar correctly and name its parts, then say one thing you noticed out loud.',
     );
     expect(out.focusMilestone).toBe(focus);
     expect(out.action).not.toContain('.,');
@@ -22,7 +22,7 @@ describe('buildTwoMinPlan punctuation', () => {
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: focus }, PLAN);
     expect(out.focusMilestone).toBe(focus);
     expect(out.action).toBe(
-      `Spend 2 minutes on ${trimmed}, then say one thing you noticed out loud.`,
+      `Spend 2 minutes: ${trimmed}, then say one thing you noticed out loud.`,
     );
     expect(out.action).not.toMatch(/[.!?…](\.,|\.\.)/);
   });
@@ -33,7 +33,7 @@ describe('buildTwoMinPlan punctuation', () => {
       feedback: { perCheck: { struggle: 'You paused before naming the bridge.' } },
     });
     expect(out.action).toBe(
-      'Spend 2 minutes on Name the parts of the guitar. Then try one small fix: You paused before naming the bridge.',
+      'Spend 2 minutes: Name the parts of the guitar. Then try one small fix: You paused before naming the bridge.',
     );
     expect(out.focusMilestone).toBe(focus);
   });
@@ -42,7 +42,7 @@ describe('buildTwoMinPlan punctuation', () => {
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: '   ' }, PLAN);
     expect(out.focusMilestone).toBe("Guitar: one small step from today's ladder");
     expect(out.action).toBe(
-      "Spend 2 minutes on Guitar: one small step from today's ladder, then say one thing you noticed out loud.",
+      "Spend 2 minutes: Guitar: one small step from today's ladder, then say one thing you noticed out loud.",
     );
   });
 });

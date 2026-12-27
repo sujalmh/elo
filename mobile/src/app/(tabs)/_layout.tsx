@@ -6,37 +6,40 @@ import { Dock } from '@/components/Dock';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { useReducedMotion } from '@/components/painted/Motion';
 import { ErrorState, Screen } from '@/components/ui';
+import { colors } from '@/theme/tokens';
 import { useAuth } from '@/state/auth';
 
 /**
- * Tab scene transition: crossfade + lift (NO horizontal slide). The outgoing scene fades and
- * dips slightly while the incoming scene rises 8px into place; the Dock's active pill springs
- * between tabs in parallel. Short and calm so it stays instant and never feels sluggish.
+ * Tab scene transition: fade-through-paper + lift (NO horizontal slide, NO double-printed text).
+ * The outgoing scene reaches opacity 0 by ~42% progress; the incoming scene stays at opacity 0
+ * until ~58% then fades in to focus. The warm paper scene background fills the brief dip so it
+ * never flashes dark. The Dock's active pill springs between tabs in parallel.
  */
 const TAB_FADE_SPEC: NonNullable<BottomTabNavigationOptions['transitionSpec']> = {
   animation: 'timing',
   config: { duration: 300, easing: Easing.out(Easing.cubic) },
 };
 
-const tabCrossfadeInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({
+const tabFadeThroughInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({
   current,
 }) => ({
   sceneStyle: {
+    backgroundColor: colors.cream,
     opacity: current.progress.interpolate({
-      inputRange: [-1, 0, 1],
-      outputRange: [0.25, 1, 0.25],
+      inputRange: [-1, -0.42, 0, 0.42, 1],
+      outputRange: [0, 0, 1, 0, 0],
     }),
     transform: [
       {
         translateY: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [8, 0, 8],
+          outputRange: [8, 0, -4],
         }),
       },
       {
         scale: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [0.985, 1, 0.985],
+          outputRange: [0.985, 1, 0.99],
         }),
       },
     ],
@@ -79,7 +82,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         animation: reducedMotion ? 'none' : 'fade',
-        ...(reducedMotion ? {} : { transitionSpec: TAB_FADE_SPEC, sceneStyleInterpolator: tabCrossfadeInterpolator }),
+        ...(reducedMotion ? {} : { transitionSpec: TAB_FADE_SPEC, sceneStyleInterpolator: tabFadeThroughInterpolator }),
       }}
       backBehavior="history"
     >

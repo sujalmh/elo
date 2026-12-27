@@ -25,7 +25,7 @@ export function rebaseTwoMinPlan<T extends TwoMinPlanLike>(
   oldFocus: string | null | undefined,
   newFocus: string,
 ): T {
-  const prefix = 'Spend 2 minutes on ';
+  const prefix = 'Spend 2 minutes: ';
   const newClean = focusForSentence(newFocus);
   const newSafe = newClean || String(newFocus ?? '').trim();
   const oldClean = focusForSentence(oldFocus);

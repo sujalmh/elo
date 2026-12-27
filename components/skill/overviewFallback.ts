@@ -138,6 +138,8 @@ export function alignOverviewToSummary(
   const base = overview ?? ({} as SkillOverviewResponse);
   const baseSkill = base.skill;
   const basePlan = base.plan ?? summary.plan;
+  const focusForAction =
+    (summary.focusMilestone || '').replace(/[\s.!?…।]+$/u, '') || 'one small step you can show';
 
   if (baseSkill && baseSkill.id === summary.id) {
     return {
@@ -148,7 +150,7 @@ export function alignOverviewToSummary(
       notebook: Array.isArray(base.notebook) ? base.notebook : [],
       twoMinPlan: base.twoMinPlan ?? {
         minutes: 2,
-        action: `Spend two minutes on ${summary.name}: ${summary.focusMilestone || 'one small step you can show'}.`,
+        action: `Spend two minutes on ${summary.name}: ${focusForAction}.`,
         focusMilestone: summary.focusMilestone,
       },
     };
@@ -171,7 +173,7 @@ export function alignOverviewToSummary(
     notebook: [],
     twoMinPlan: {
       minutes: 2,
-      action: `Spend two minutes on ${summary.name}: ${summary.focusMilestone || 'one small step you can show'}.`,
+      action: `Spend two minutes on ${summary.name}: ${focusForAction}.`,
       focusMilestone: summary.focusMilestone,
     },
   };

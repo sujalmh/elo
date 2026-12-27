@@ -81,6 +81,25 @@ function authorOverlap(candidateAuthors: readonly string[], seedAuthors: readonl
   return count;
 }
 
+/** The first listed author of a book; the only author we call "same author" for. */
+function primaryAuthorKey(authors: readonly string[] | null | undefined): string | null {
+  for (const author of authors ?? []) {
+    const key = normalizeRecommendationKey(author);
+    if (key) return key;
+  }
+  return null;
+}
+
+/**
+ * True only when the candidate's primary author matches the seed's primary author. Sharing a
+ * co-author or anthology contributor (e.g. a four-author collection set) is NOT "same author".
+ */
+function primaryAuthorMatch(candidateAuthors: readonly string[], seedAuthors: readonly string[]): boolean {
+  const candidate = primaryAuthorKey(candidateAuthors);
+  const seed = primaryAuthorKey(seedAuthors);
+  return Boolean(candidate && seed && candidate === seed);
+}
+
 function subjectOverlap(candidateSubjects: readonly string[], seedSubjects: readonly string[]): number {
   const wanted = new Set(seedSubjects.map(normalizeRecommendationKey).filter(Boolean));
   if (wanted.size === 0) return 0;
@@ -133,7 +152,14 @@ function bestSeedFor(candidate: RecommendationCandidate, seeds: readonly Recomme
   let best: RecommendationSeed | null = null;
   let bestScore = -1;
   for (const seed of pool) {
-    const score = 3 * authorOverlap(candidate.authors, seed.authors) + subjectOverlap(candidate.subjects, seed.subjects);
+    /* Primary-author matches outrank co-author overlaps, so a shared contributor on a
+       multi-author collection never becomes the reason when a subject match is available. */
+    const authorScore = primaryAuthorMatch(candidate.authors, seed.authors)
+      ? 3
+      : authorOverlap(candidate.authors, seed.authors) > 0
+        ? 1
+        : 0;
+    const score = authorScore + subjectOverlap(candidate.subjects, seed.subjects);
     if (
       score > bestScore ||
       (score === bestScore && best !== null && seedPriority(seed.kind) > seedPriority(best.kind))
@@ -166,7 +192,7 @@ export function fallbackRecommendationReason(
           : seed.kind === 'finished'
             ? `Because you finished "${title}"`
             : `Because "${title}" is on your shelf`;
-      const sameAuthor = authorOverlap(candidate.authors, seed.authors) > 0;
+      const sameAuthor = primaryAuthorMatch(candidate.authors, seed.authors);
       const sameSubject = subjectOverlap(candidate.subjects, seed.subjects) > 0;
       const suffix = sameAuthor ? ' — same author.' : sameSubject ? ' — similar theme.' : ' — a good next read.';
       reason = `${lead}${suffix}`;
@@ -254,7 +280,17 @@ export function selectRecommendations(input: {
   const chosen: ReadingRecommendation[] = [];
 
   const push = (candidate: RecommendationCandidate, rawReason: unknown) => {
-    const reason = sanitizeRecommendationReason(rawReason, fallbackRecommendationReason(candidate, input.seeds));
+    const fallback = fallbackRecommendationReason(candidate, input.seeds);
+    let reason = sanitizeRecommendationReason(rawReason, fallback);
+    /* The model sometimes calls a multi-author collection "same author" because one
+       contributor overlaps. Only keep a same-author claim when primary authors really match. */
+    const claimsSameAuthor = /\bsame[-\s]author\b/i.test(reason);
+    const verifiedSameAuthor = input.seeds.some((seed) =>
+      primaryAuthorMatch(candidate.authors, seed.authors),
+    );
+    if (claimsSameAuthor && !verifiedSameAuthor) {
+      reason = fallback;
+    }
     chosen.push({
       bookId: candidate.bookId,
       title: candidate.title,

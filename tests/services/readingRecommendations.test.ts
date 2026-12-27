@@ -179,6 +179,105 @@ describe('selectRecommendations (AI picks + server-side dropping + fallback)', (
   });
 });
 
+describe('same-author reason accuracy (primary author only)', () => {
+  const finishedSeed: RecommendationSeed = {
+    key: 'own:habits',
+    title: 'Atomic Habits',
+    authors: ['James Clear'],
+    subjects: ['Habits'],
+    kind: 'finished',
+    crewmateName: null,
+  };
+  const collection = candidate({
+    bookId: 'openlibrary:/works/OLCOLLECTION',
+    title: 'Habit Collection',
+    authors: ['Editor One', 'James Clear', 'Editor Two', 'Editor Three'],
+    subjects: ['Habits', 'Collections'],
+    seedKeys: ['own:habits'],
+  });
+
+  it('does not call a multi-author collection "same author" when only a co-author matches', () => {
+    const reason = fallbackRecommendationReason(collection, [finishedSeed]);
+    expect(reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+    expect(reason).not.toMatch(/same author/i);
+  });
+
+  it('falls back to a generic reason when neither primary author nor subject matches', () => {
+    const anthology = candidate({
+      bookId: 'openlibrary:/works/OLANTHOLOGY',
+      title: 'Mixed Anthology',
+      authors: ['Editor X', 'James Clear', 'Editor Y'],
+      subjects: [],
+    });
+    const reason = fallbackRecommendationReason(anthology, [finishedSeed]);
+    expect(reason).toBe('Because you finished "Atomic Habits" — a good next read.');
+    expect(reason).not.toMatch(/same author/i);
+  });
+
+  it('keeps same-author when the primary authors genuinely match', () => {
+    const coauthored = candidate({
+      bookId: 'openlibrary:/works/OLCOAUTH',
+      title: 'Atomic Notes',
+      authors: ['James Clear', 'Someone Else'],
+      subjects: [],
+    });
+    expect(fallbackRecommendationReason(coauthored, [finishedSeed])).toBe(
+      'Because you finished "Atomic Habits" — same author.',
+    );
+
+    const multiSeed: RecommendationSeed = {
+      key: 'own:multi',
+      title: 'Multi Author Book',
+      authors: ['James Clear', 'Co Author'],
+      subjects: [],
+      kind: 'finished',
+      crewmateName: null,
+    };
+    const primaryMatch = candidate({
+      bookId: 'openlibrary:/works/OLPRIMARY',
+      title: 'Next Book',
+      authors: ['James Clear'],
+      subjects: [],
+    });
+    expect(fallbackRecommendationReason(primaryMatch, [multiSeed])).toBe(
+      'Because you finished "Multi Author Book" — same author.',
+    );
+
+    const coAuthorOnly = candidate({
+      bookId: 'openlibrary:/works/OLCOAUTHORONLY',
+      title: 'Co-authored Next',
+      authors: ['Co Author'],
+      subjects: [],
+    });
+    expect(fallbackRecommendationReason(coAuthorOnly, [multiSeed])).not.toMatch(/same author/i);
+  });
+
+  it('replaces an AI same-author claim for co-author-only overlap with the grounded fallback', () => {
+    const pool = [
+      collection,
+      candidate({
+        bookId: 'openlibrary:/works/OLTHEME2',
+        title: 'Habit Themes',
+        authors: ['Someone Else'],
+        subjects: ['Habits'],
+      }),
+    ];
+    const result = selectRecommendations({
+      pool,
+      seeds: [finishedSeed],
+      aiPicks: [
+        {
+          bookId: collection.bookId,
+          reason: 'Because you finished "Atomic Habits" — same author.',
+        },
+      ],
+      count: 1,
+    });
+    expect(result[0].reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+    expect(result[0].reason).not.toMatch(/same author/i);
+  });
+});
+
 describe('recommendationQueries + AI pick validation', () => {
   it('builds at most 4 deduped subject/author queries, prioritising finished/Crew seeds and falling back to title', () => {
     const seeds: RecommendationSeed[] = [

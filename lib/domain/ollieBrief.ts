@@ -566,6 +566,10 @@ function renderLocale(locale: BriefLocale, input: OllieBriefInput): string {
   /* Keep the whole can-do statement when it fits (drop/shorten the event prompt first); only
      clip the focus itself when even an otherwise-minimal brief would overflow 220 chars. */
   const focusSource = String(input.focus ?? '').replace(/\s+/g, ' ').trim();
+  /* Every locale template adds its own sentence punctuation after {focus}. Trim the focus's
+     trailing . ! ? … । for the sentence copy only so we never produce "parts.." or "day..";
+     input.focus itself stays verbatim for callers/UI. */
+  const focusCopySource = focusSource.replace(/[\s.!?…।]+$/u, '') || focusSource;
   const score =
     typeof input.proofScore === 'number' && Number.isFinite(input.proofScore)
       ? String(Math.round(input.proofScore * 10) / 10)
@@ -590,7 +594,7 @@ function renderLocale(locale: BriefLocale, input: OllieBriefInput): string {
       ? fill(locale.dayEvent, { ...baseVars, prompt })
       : fill(locale.dayEventShort, baseVars);
     const skillName = clipBriefText(skill, options.skillMax ?? 28);
-    const focus = focusSource ? clipBriefText(focusSource, options.focusMax ?? 120) : '';
+    const focus = focusCopySource ? clipBriefText(focusCopySource, options.focusMax ?? 120) : '';
     const skillPart = skillName
       ? options.withFocus && focus
         ? fill(locale.skillFocus, { skill: skillName, focus })

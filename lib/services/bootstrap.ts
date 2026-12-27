@@ -333,7 +333,7 @@ function buildTwoMinPlan(skill: Skill, plan: HabitPlan): TwoMinPlan {
   const focusMilestone =
     skill.focusMilestone.trim() || skill.ladder?.levels?.[0]?.canDo?.[0] || `one small step in ${skill.name}`;
   const minutes = Math.max(2, Math.min(8, plan.minutesTarget));
-  const focus = focusMilestone.replace(/[\s.!?]+$/, '');
+  const focus = focusMilestone.replace(/[\s.!?…।]+$/u, '') || focusMilestone;
   return {
     minutes,
     action: `Spend ${minutes} min on this: ${focus}. Then tell Ollie what you did.`,

@@ -175,6 +175,29 @@ describe('English daily brief', () => {
     expect(longCopy.text).not.toContain('….');
   });
 
+  it('never doubles sentence punctuation when the focus already ends with punctuation', () => {
+    const custom = 'I can play open strings with a steady downstroke. Practice it slowly every day.';
+    const original = input({ focus: custom, streak: 0, state: 'ready' });
+    const copy = buildOllieBriefCopy(original);
+    expect(copy.text).toContain('Today: Guitar — I can play open strings with a steady downstroke. Practice it slowly every day.');
+    expect(copy.text).not.toContain('day..');
+    expect(original.focus).toBe(custom);
+
+    for (const raw of ['Name every string!', 'Hold the barre chord?', 'Play it slowly…', 'स्ट्रुम धीरे-धीरे करें।']) {
+      const clean = raw.replace(/[\s.!?…।]+$/u, '');
+      const joined = buildOllieBriefCopy(input({ focus: raw, streak: 0, state: 'ready' }));
+      expect(joined.text).toContain(`Today: Guitar — ${clean}.`);
+      expect(joined.text).not.toContain(`${clean}..`);
+    }
+
+    /* Native-language briefs use their own sentence end (danda for Indic locales). */
+    const hindi = buildOllieBriefCopy(
+      input({ language: 'hi-IN', focus: 'रोज़ 10 मिनट अभ्यास कीजिए।', streak: 0, state: 'ready' }),
+    );
+    expect(hindi.textNative).toBeTruthy();
+    expect(hindi.textNative).not.toContain('कीजिए।।');
+  });
+
   it('omits the focus clause when there is no focus milestone', () => {
     const copy = buildOllieBriefCopy(input({ focus: null }));
     expect(copy.text).toContain('Today: Guitar.');

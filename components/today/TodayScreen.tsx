@@ -27,6 +27,7 @@ import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { LogPracticeSheet, type LogPracticeMode } from '@/components/checkin/LogPracticeSheet';
 import { TodayActivities } from '@/components/activity/TodayActivities';
+import { OllieDailyBrief } from './OllieDailyBrief';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
   formatPreferredTime,
@@ -678,6 +679,13 @@ export function TodayScreen({
             </button>
           </aside>
         ) : null}
+
+        <OllieDailyBrief
+          displayName={profile.displayName}
+          today={today}
+          skillName={selected.name}
+          preview={preview}
+        />
 
         <main className={styles.main}>
           {/* ----- ONE skills strip: rich per-skill tiles (name, week progress, run, proof, Elo) ----- */}

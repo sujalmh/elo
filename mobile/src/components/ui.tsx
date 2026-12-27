@@ -1099,13 +1099,18 @@ export function Sheet({
   let transform: Animated.WithAnimatedValue<ViewStyle>['transform'] | undefined;
   if (!reduced) {
     if (hasMorph && morphOrigin) {
+      /* Two-axis shared-element morph: the sheet panel starts at the exact source pill rect
+         (both width and height), then springs into the full bottom sheet. The panel is bottom-
+         aligned at the window edge, so its centre is windowHeight - panelH / 2. All animated
+         props here are native-driven (enter + dragY); no JS-driven style is added to this view. */
       const panelCenterX = windowWidth / 2;
-      const panelCenterY = windowHeight - panelH / 2 - Math.max(insets.bottom, 18) / 2;
+      const panelCenterY = windowHeight - panelH / 2;
       const originCenterX = morphOrigin.x + morphOrigin.width / 2;
       const originCenterY = morphOrigin.y + morphOrigin.height / 2;
       const dx = originCenterX - panelCenterX;
       const dy = originCenterY - panelCenterY;
-      const s0 = Math.max(0.14, Math.min(0.55, morphOrigin.width / windowWidth));
+      const sx0 = Math.max(0.14, Math.min(0.95, morphOrigin.width / windowWidth));
+      const sy0 = Math.max(0.05, Math.min(0.95, morphOrigin.height / panelH));
       transform = [
         { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
         {
@@ -1114,7 +1119,8 @@ export function Sheet({
             dragY,
           ),
         },
-        { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [s0, 1] }) },
+        { scaleX: enter.interpolate({ inputRange: [0, 1], outputRange: [sx0, 1] }) },
+        { scaleY: enter.interpolate({ inputRange: [0, 1], outputRange: [sy0, 1] }) },
       ];
     } else {
       transform = [
@@ -1128,6 +1134,12 @@ export function Sheet({
       ];
     }
   }
+  /* While morphing from the pill, keep the flattened/scaled content hidden until the panel is
+     most of the way open; non-morph sheets and Reduce Motion show content immediately. */
+  const panelContentOpacity =
+    hasMorph && !reduced
+      ? enter.interpolate({ inputRange: [0, 0.42, 1], outputRange: [0, 0, 1] })
+      : 1;
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
@@ -1154,47 +1166,55 @@ export function Sheet({
             reduced
               ? null
               : {
-                  opacity: enter.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1] }),
+                  /* Solid almost immediately so the Today page never shows through the growing panel. */
+                  opacity: enter.interpolate({ inputRange: [0, 0.06, 1], outputRange: [0, 1, 1] }),
                   transform,
                 },
           ]}
         >
-          <View style={styles.sheetHeadRow}>
-            <View {...dragHandlers} style={styles.sheetDragArea}>
-              <View style={styles.sheetHandle} />
-              <View style={styles.sheetHead}>
-                <Txt variant="heading" style={styles.flex}>
-                  {title}
-                </Txt>
-              </View>
-            </View>
-            <View style={styles.sheetCloseSlot}>
-              <IconButton onPress={requestClose} accessibilityLabel="Close">
-                <CloseIcon size={20} />
-              </IconButton>
-            </View>
-          </View>
-          <ScrollView
-            ref={scrollRef}
-            style={fit ? [styles.sheetScrollFit, { height: fitBodyHeight }] : styles.sheetScroll}
-            contentContainerStyle={styles.sheetScrollContent}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="interactive"
-            onContentSizeChange={(width, height) => {
-              if (fit) measureFitHeight(height);
-              onContentSizeChange?.();
-            }}
-            showsVerticalScrollIndicator={false}
+          <Animated.View
+            style={[
+              fit ? null : styles.sheetContentFill,
+              { opacity: panelContentOpacity },
+            ]}
           >
-            {fit ? (
-              <View onLayout={(event) => measureFitHeight(event.nativeEvent.layout.height + 26)}>
-                {children}
+            <View style={styles.sheetHeadRow}>
+              <View {...dragHandlers} style={styles.sheetDragArea}>
+                <View style={styles.sheetHandle} />
+                <View style={styles.sheetHead}>
+                  <Txt variant="heading" style={styles.flex}>
+                    {title}
+                  </Txt>
+                </View>
               </View>
-            ) : (
-              children
-            )}
-          </ScrollView>
-          {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
+              <View style={styles.sheetCloseSlot}>
+                <IconButton onPress={requestClose} accessibilityLabel="Close">
+                  <CloseIcon size={20} />
+                </IconButton>
+              </View>
+            </View>
+            <ScrollView
+              ref={scrollRef}
+              style={fit ? [styles.sheetScrollFit, { height: fitBodyHeight }] : styles.sheetScroll}
+              contentContainerStyle={styles.sheetScrollContent}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              onContentSizeChange={(width, height) => {
+                if (fit) measureFitHeight(height);
+                onContentSizeChange?.();
+              }}
+              showsVerticalScrollIndicator={false}
+            >
+              {fit ? (
+                <View onLayout={(event) => measureFitHeight(event.nativeEvent.layout.height + 26)}>
+                  {children}
+                </View>
+              ) : (
+                children
+              )}
+            </ScrollView>
+            {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
+          </Animated.View>
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -1417,6 +1437,9 @@ const styles = StyleSheet.create({
     minHeight: 0,
     maxHeight: '82%',
   },
+  /* Tall sheets need the content wrapper to fill the fixed panel height so the ScrollView's
+     flex:1 still resolves; fit sheets omit this (height-auto) so they keep hugging content. */
+  sheetContentFill: { flex: 1 },
   sheetScroll: { flex: 1 },
   sheetScrollFit: { flexGrow: 0, flexShrink: 1 },
   sheetScrollContent: { paddingBottom: 26 },

@@ -914,10 +914,17 @@ export async function storeTtsAudio(admin: SupabaseClient, path: string, bytes: 
   }
 }
 
+/**
+ * Replayable TTS URLs (Today's brief "Replay", chat "Hear again") are held in client state for the
+ * whole Proof Day, so a 5-minute signature silently broke playback later on. Sign for 24 hours;
+ * one-off flows that re-sign on demand (proof take, recall prompt) can still pass a shorter TTL.
+ */
+export const TTS_REPLAY_URL_TTL_SECONDS = 24 * 60 * 60;
+
 export async function signTtsAudio(
   admin: SupabaseClient,
   path: string,
-  expiresInSeconds = 300,
+  expiresInSeconds = TTS_REPLAY_URL_TTL_SECONDS,
 ): Promise<string | null> {
   try {
     const { data, error } = await admin.storage.from(TTS_BUCKET).createSignedUrl(path, expiresInSeconds);
@@ -944,7 +951,7 @@ export async function removeTtsAudio(admin: SupabaseClient, paths: readonly stri
 }
 
 /**
- * Synthesize a line, store it at `path` in `tts-audio`, and sign a short-lived URL.
+ * Synthesize a line, store it at `path` in `tts-audio`, and sign a replayable URL.
  * Any failure returns null path/url (text-only fallback); guard/402 errors still propagate.
  */
 export async function synthesizeAndStore(params: TtsSpeakParams): Promise<TtsSpeakOutcome> {
@@ -953,6 +960,10 @@ export async function synthesizeAndStore(params: TtsSpeakParams): Promise<TtsSpe
   if (!tts.ok || !tts.audio) return { audioPath: null, audioUrl: null, ...base };
   const stored = await storeTtsAudio(params.ctx.admin, params.path, tts.audio);
   if (!stored) return { audioPath: null, audioUrl: null, ...base };
-  const audioUrl = await signTtsAudio(params.ctx.admin, params.path, params.expiresInSeconds ?? 300);
+  const audioUrl = await signTtsAudio(
+    params.ctx.admin,
+    params.path,
+    params.expiresInSeconds ?? TTS_REPLAY_URL_TTL_SECONDS,
+  );
   return { audioPath: params.path, audioUrl, ...base };
 }

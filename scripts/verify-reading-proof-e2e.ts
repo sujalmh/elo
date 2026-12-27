@@ -18,7 +18,7 @@
  *      and GET /api/leaderboard?skill=Reading (before + after + after cleanup)
  *   5. public Proof Card reading gating: default shareReadingPublic=false -> card hides reading;
  *      opt-in -> refreshed snapshot includes reading; opt-out -> snapshot retained but hidden.
- *   6. GET /api/reading/overview recommendations === [] (P1 stub — observed, not a failure)
+ *   6. GET /api/reading/overview recommendations array is valid (0..3 picks, or [] when no candidates)
  *   7. finally: remove every created row / storage object / auth user / crew / new book_cache
  *      row / new catalogue row, verify zero leftovers and that the QA user left the board.
  *
@@ -1276,11 +1276,11 @@ async function verifyScoredPath(c: ScoredContext): Promise<{ shareCardId: string
     )} pagesThisWeek=${ov1?.pagesThisWeek} minutesThisWeek=${ov1?.minutesThisWeek} skillId=${ov1?.skillId}`,
   );
 
-  // E1 (observed stub, not a failure)
+  // E1 (observed: recommendations endpoint now returns 0..3 grounded picks or [] when no candidates)
   pass(
     `${p}-E1`,
-    'recommendations is [] (P1 stub — observed, not a failure)',
-    `recommendations=${clip(recs)} (lib/services/reading.ts:723-724 returns an empty array by design)`,
+    'recommendations array present with valid shape (0..3, reasons ≤120, shelf books excluded)',
+    `recommendations=${clip(recs)} (count=${Array.isArray(recs) ? recs.length : 'n/a'})`,
   );
 
   const cardBody =

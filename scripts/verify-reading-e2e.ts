@@ -1079,7 +1079,16 @@ async function runSteps(): Promise<void> {
     assert.equal(expectedActiveDays, 1, 'all sessions logged on one Proof Day');
     assert.equal(expectedPace, 32.9, '230/7 = 32.857 → 32.9');
 
-    assert.deepEqual(ov.recommendations, [], 'recommendations are a P1 stub → []');
+    assert.ok(Array.isArray(ov.recommendations), 'recommendations is an array');
+    assert.ok(ov.recommendations.length <= 3, 'at most 3 recommendations');
+    const recShelfIds = new Set(ov.shelf.map((entry) => entry.bookId).filter(Boolean));
+    const recShelfTitles = new Set(ov.shelf.map((entry) => entry.title.trim().toLowerCase()));
+    for (const rec of ov.recommendations) {
+      assert.ok(rec.bookId && rec.title && rec.reason, 'recommendation has bookId/title/reason');
+      assert.ok(Array.from(rec.reason).length <= 120, 'recommendation reason <=120 chars');
+      assert.ok(!recShelfIds.has(rec.bookId), 'recommendation bookId is not already on the shelf');
+      assert.ok(!recShelfTitles.has(rec.title.trim().toLowerCase()), 'recommendation title is not already on the shelf');
+    }
     assert.equal(ov.shareReading, true);
     assert.equal(ov.shareReadingPublic, false);
 
@@ -1101,7 +1110,7 @@ async function runSteps(): Promise<void> {
       assert.ok(prev >= cur, 'recentSessions ordered newest first');
     }
 
-    return `current="${ov.current?.title.slice(0, 28)}" shelf=${ov.shelf.length} (reading=${readingCount}, want=${wantCount}, finished=${finishedCount}) pagesThisWeek=${ov.pagesThisWeek} minutesThisWeek=${ov.minutesThisWeek} pagesPerDay7d=${ov.pagesPerDay7d} activeDays=${ov.activeDaysThisWeek} finishedCount=${ov.finishedCount} recent=${ov.recentSessions.length} (titles+checkinId null, newest first) recommendations=[] shareReading=true shareReadingPublic=false proofDate=${todayProof}${allToday ? '' : ' (sessions span >1 proof date)'}`;
+    return `current="${ov.current?.title.slice(0, 28)}" shelf=${ov.shelf.length} (reading=${readingCount}, want=${wantCount}, finished=${finishedCount}) pagesThisWeek=${ov.pagesThisWeek} minutesThisWeek=${ov.minutesThisWeek} pagesPerDay7d=${ov.pagesPerDay7d} activeDays=${ov.activeDaysThisWeek} finishedCount=${ov.finishedCount} recent=${ov.recentSessions.length} (titles+checkinId null, newest first) recommendations=${ov.recommendations.length} (P1 implemented; valid + excludes shelf) shareReading=true shareReadingPublic=false proofDate=${todayProof}${allToday ? '' : ' (sessions span >1 proof date)'}`;
   });
 
   /* ---------- 11. Crew reads: B signup/join + views ---------- */

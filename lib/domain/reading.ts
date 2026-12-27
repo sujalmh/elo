@@ -94,11 +94,20 @@ function positiveInt(value: unknown, max: number): number | null {
  * Normalize the `docs` of an Open Library search response (`/search.json`) into result cards.
  * Drops entries without a work key/title; dedupes by work key; caps at `limit`.
  */
-export function mapOpenLibraryDocs(json: unknown, limit: number = READING_SEARCH_LIMIT): BookSearchResult[] {
+export interface OpenLibraryDocResult extends BookSearchResult {
+  /** Normalized Open Library subjects (used by Reading recommendations; not part of BookSearchResult). */
+  subjects: string[];
+}
+
+/** Like mapOpenLibraryDocs, but also keeps up to 8 normalized Open Library subjects per doc. */
+export function mapOpenLibraryDocsWithSubjects(
+  json: unknown,
+  limit: number = READING_SEARCH_LIMIT,
+): OpenLibraryDocResult[] {
   const docs = (json as { docs?: unknown } | null)?.docs;
   if (!Array.isArray(docs)) return [];
   const seen = new Set<string>();
-  const results: BookSearchResult[] = [];
+  const results: OpenLibraryDocResult[] = [];
   for (const raw of docs) {
     if (!raw || typeof raw !== 'object') continue;
     const doc = raw as Record<string, unknown>;
@@ -116,10 +125,16 @@ export function mapOpenLibraryDocs(json: unknown, limit: number = READING_SEARCH
       pageCount: positiveInt(doc.number_of_pages_median, 20000),
       isbn13: pickIsbn13(doc.isbn),
       firstPublishYear: positiveInt(doc.first_publish_year, 3000),
+      subjects: asStringArray(doc.subject, 8, 80),
     });
     if (results.length >= limit) break;
   }
   return results;
+}
+
+/** Normalize the `docs` of an Open Library search response (`/search.json`) into result cards. */
+export function mapOpenLibraryDocs(json: unknown, limit: number = READING_SEARCH_LIMIT): BookSearchResult[] {
+  return mapOpenLibraryDocsWithSubjects(json, limit).map(({ subjects: _subjects, ...result }) => result);
 }
 
 /** Reading progress percentage 0–100 (rounded), or null when total pages are unknown. */

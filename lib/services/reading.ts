@@ -17,7 +17,6 @@ import type {
   ReadingOverviewResponse,
   ReadingPrivacyRequest,
   ReadingPrivacyResponse,
-  ReadingRecommendation,
   ReadingSession,
   ReadingSessionResponse,
   ReadingStatus,
@@ -42,6 +41,7 @@ import { parseInput } from '@/lib/http';
 import { requireActiveCrew } from '@/lib/authz';
 import { proofDateFor } from '@/lib/scoring/calendar';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getReadingRecommendations } from '@/lib/services/readingRecommendations';
 
 const OPEN_LIBRARY_SEARCH_URL = 'https://openlibrary.org/search.json';
 const OPEN_LIBRARY_TIMEOUT_MS = 3000;
@@ -720,8 +720,15 @@ export async function getReadingOverview(
       .map((row) => mapReadingSession(row, titleByEntryId.get(row.entry_id) ?? 'Book'));
   }
 
-  // Recommendations are optional (P1); core shelf / progress / sessions / Crew reads ship first.
-  const recommendations: ReadingRecommendation[] = [];
+  // Recommendations: deterministic candidates from finished/shelf + Crew books, ranked top 3 by
+  // Ollie with grounded reasons (never fails the overview; [] when there is no seed/candidate).
+  const recommendations = await getReadingRecommendations({
+    userId,
+    skillId: skill.id,
+    entries: entryRows,
+    admin,
+    now,
+  });
 
   return {
     skillId: skill.id,

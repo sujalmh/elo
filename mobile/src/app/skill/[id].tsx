@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
@@ -487,7 +487,10 @@ export default function SkillDetailScreen() {
 
               <View style={styles.focusRow}>
                 {isSelected ? (
-                  <Badge label="Selected for Today" tone="marigold" />
+                  <View style={styles.selectedRow}>
+                    <CheckIcon size={15} color={colors.leafDeep} />
+                    <Text style={styles.selectedText}>Today&apos;s focus</Text>
+                  </View>
                 ) : (
                   <Btn
                     label={focusBusy ? 'Focusing…' : "Make this Today's focus"}
@@ -499,13 +502,11 @@ export default function SkillDetailScreen() {
                   />
                 )}
               </View>
-              {/* Ollie is the coach for this skill: talk to him about the log, plan or focus. */}
-              <Btn
+              {/* Ollie is the coach for this skill: a quiet inline action, not a second boxed button. */}
+              <Pressable
                 testID="skill-ask-ollie"
-                label="Ask Ollie about this skill"
-                variant="secondary"
-                size="md"
-                icon={<MicIcon size={20} color={colors.ink} />}
+                accessibilityRole="button"
+                accessibilityLabel={`Ask Ollie about ${skill.name}`}
                 onPress={() =>
                   openOllie({
                     surface: 'progress',
@@ -514,8 +515,12 @@ export default function SkillDetailScreen() {
                     intro: `Ask Ollie about ${skill.name}`,
                   })
                 }
-                style={{ marginTop: 10 }}
-              />
+                style={({ pressed }) => [styles.askOllieRow, pressed && { opacity: 0.7 }]}
+                hitSlop={8}
+              >
+                <MicIcon size={18} color={colors.indigo} />
+                <Text style={styles.askOllieText}>Ask Ollie about this skill</Text>
+              </Pressable>
               {actionError ? (
                 <View style={{ marginTop: 10 }}>
                   <ErrorBanner message={actionError} />
@@ -550,13 +555,8 @@ export default function SkillDetailScreen() {
           </Pressable>
         </Card>
 
-        {/* Stats strip */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.statsStrip}
-          style={{ marginHorizontal: -space.xl }}
-        >
+        {/* Stats grid — 3 × 2 inside the gutters so no tile is half-clipped at the edge */}
+        <View style={styles.statsGrid} testID="skill-stats-grid">
           <StatPill label="Proof quality" value={stats.proofQuality != null ? stats.proofQuality.toFixed(1) : '—'} />
           <StatPill
             label="Consistency"
@@ -569,7 +569,7 @@ export default function SkillDetailScreen() {
           <StatPill label="Streak" value={`${stats.currentStreak}d`} />
           <StatPill label="Total time" value={formatMinutes(stats.totalMinutes)} />
           <StatPill label="Full proofs" value={`${stats.proofsFull}`} />
-        </ScrollView>
+        </View>
 
         {/* Plan */}
         <SectionHeader
@@ -642,7 +642,7 @@ export default function SkillDetailScreen() {
                     <Txt variant={current ? 'bodyMedium' : 'small'} style={styles.flex}>
                       {statement}
                     </Txt>
-                    {current ? <Badge label="Focus" tone="marigold" /> : null}
+                    {current ? <Text style={styles.focusTagText}>FOCUS</Text> : null}
                   </View>
                 );
               })}
@@ -1157,14 +1157,16 @@ function SkillDetailSkeleton({
           <View style={[styles.skelBar, { width: '92%', marginTop: 10 }]} />
           <View style={[styles.skelBar, { width: '66%', marginTop: 6 }]} />
         </View>
-        <View style={styles.skelStatRow}>
-          {[0, 1, 2].map((i) => (
-            <View key={i} style={styles.skelStat}>
-              <View style={[styles.skelBar, { width: 34, height: 20 }]} />
-              <View style={[styles.skelBar, { width: 46, height: 8, marginTop: 8 }]} />
-            </View>
-          ))}
-        </View>
+        {[0, 1].map((row) => (
+          <View key={row} style={styles.skelStatRow}>
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={styles.skelStat}>
+                <View style={[styles.skelBar, { width: 34, height: 18 }]} />
+                <View style={[styles.skelBar, { width: 46, height: 8, marginTop: 7 }]} />
+              </View>
+            ))}
+          </View>
+        ))}
         <View style={styles.skelCard}>
           <View style={[styles.skelBar, { width: '36%', height: 16 }]} />
           <View style={[styles.skelBar, { width: '62%', marginTop: 10 }]} />
@@ -1194,32 +1196,31 @@ function StatPill({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   topPad: { paddingTop: 8, paddingBottom: 8 },
+  /* Back is a quiet inline control, not a bordered pill. */
   backPill: {
     alignSelf: 'flex-start',
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: colors.cream,
+    paddingHorizontal: 2,
+    marginLeft: -2,
   },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   heroWrap: { marginHorizontal: -space.xl, paddingHorizontal: space.xl },
-  heroCard: { overflow: 'hidden' },
+  /* Hero card keeps the strongest tier: 2px outline + shadow. */
+  heroCard: { overflow: 'hidden', borderWidth: 2, ...shadows.card },
   heroBand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    borderBottomWidth: 2,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1.5,
     borderBottomColor: colors.ink,
   },
   heroTile: {
-    width: 54,
-    height: 54,
-    borderRadius: 15,
-    borderWidth: 2,
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     backgroundColor: 'rgba(251,241,222,0.9)',
     alignItems: 'center',
@@ -1228,39 +1229,51 @@ const styles = StyleSheet.create({
   heroEmoji: { fontSize: 26, lineHeight: 31 },
   heroBody: { padding: 14 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  focusPanel: {
-    backgroundColor: colors.paper,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    ...shadows.cardSmall,
-  },
+  /* YOUR FOCUS is a labeled block inside the hero card — no nested box/outline. */
+  focusPanel: { paddingHorizontal: 0, paddingVertical: 0 },
   focusEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   focusStar: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 14, color: colors.vermilionDeep },
-  focusEyebrow: { letterSpacing: 1.1 },
+  focusEyebrow: { letterSpacing: 0.8 },
   focusStatement: {
     fontFamily: fonts.display,
     fontWeight: '700',
-    fontSize: 19,
+    fontSize: 20,
     lineHeight: 25,
     color: colors.ink,
     marginTop: 5,
   },
-  focusRow: { flexDirection: 'row', marginTop: 12, alignItems: 'center' },
-  statsStrip: { paddingHorizontal: space.xl, gap: 10, paddingBottom: 4 },
-  statPill: {
-    width: 112,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 14,
-    backgroundColor: colors.cream,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    ...shadows.cardSmall,
+  focusRow: { flexDirection: 'row', marginTop: 10, alignItems: 'center' },
+  selectedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  selectedText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.leafDeep },
+  askOllieRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 9,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(27,26,47,0.14)',
   },
-  statValue: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26, color: colors.ink },
+  askOllieText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.indigo },
+  /* 3 × 2 grid inside the screen gutters (no clipped edge tiles). */
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 16,
+  },
+  statPill: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.18)',
+    borderRadius: 12,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   eloRating: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.ink, marginTop: 1 },
   ladderCard: { marginBottom: 10, padding: 14 },
@@ -1273,11 +1286,10 @@ const styles = StyleSheet.create({
   },
   canDoRowCurrent: {
     backgroundColor: colors.marigoldSoft,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderRadius: 8,
     paddingHorizontal: 8,
   },
+  focusTagText: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 0.6, color: colors.vermilionDeep },
   bullet: {
     width: 7,
     height: 7,
@@ -1295,7 +1307,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 2.2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 16,
     backgroundColor: colors.marigoldSoft,
@@ -1322,8 +1334,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.3)',
     borderRadius: 12,
     backgroundColor: colors.cream,
     paddingHorizontal: 10,
@@ -1349,7 +1361,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 12,
     backgroundColor: colors.cream,

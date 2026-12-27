@@ -232,12 +232,15 @@ export function Card({
   tone = 'cream',
   flat = false,
   padded = true,
+  hero = false,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   tone?: 'cream' | 'white' | 'paper' | 'indigo' | 'marigoldSoft' | 'leafSoft' | 'skySoft' | 'vermilionSoft';
   flat?: boolean;
   padded?: boolean;
+  /** Hero tier: 2px ink outline + card shadow. Standard cards sit at 1.5px + small shadow. */
+  hero?: boolean;
 }) {
   const bg: Record<string, string> = {
     cream: colors.cream,
@@ -255,7 +258,8 @@ export function Card({
         styles.card,
         padded && styles.cardPadded,
         { backgroundColor: bg[tone] },
-        flat ? shadows.cardSmall : shadows.card,
+        hero && styles.cardHero,
+        !flat && (hero ? shadows.card : shadows.cardSmall),
         style,
       ]}
     >
@@ -407,6 +411,12 @@ export function Btn({
   const h = size === 'lg' ? 56 : size === 'md' ? 46 : 38;
   const fs = size === 'lg' ? 18 : size === 'md' ? 15.5 : 14;
   const isDisabled = disabled || loading;
+  /* Border tier: solid primary CTAs keep the 2px outline + offset shadow; secondary actions
+     step down to a 1.5px edge and small shadow; ghost has neither. */
+  const isSolidPrimary =
+    variant === 'primary' || variant === 'indigo' || variant === 'leaf' || variant === 'danger';
+  const borderWidth = variant === 'ghost' ? 0 : isSolidPrimary ? 2 : 1.5;
+  const shadowStyle = variant === 'ghost' ? null : isSolidPrimary ? shadows.primary : shadows.cardSmall;
   return (
     <AnimatedPressable
       testID={testID}
@@ -423,12 +433,12 @@ export function Btn({
           height: h,
           backgroundColor: v.bg,
           borderColor: v.border,
-          borderWidth: variant === 'ghost' ? 0 : 2.5,
+          borderWidth,
           paddingHorizontal: size === 'sm' ? 14 : 20,
           alignSelf: full ? 'stretch' : 'flex-start',
           transform: [{ scale }],
         },
-        variant !== 'ghost' && shadows.primary,
+        shadowStyle,
         isDisabled && { opacity: 0.48 },
         style,
       ]}
@@ -477,6 +487,8 @@ export function Chip({
         small && styles.chipSmall,
         {
           backgroundColor: selected ? selectedBg : colors.cream,
+          borderColor: selected ? colors.ink : 'rgba(27,26,47,0.26)',
+          borderWidth: selected ? 1.5 : 1,
           opacity: disabled ? 0.45 : 1,
         },
         pressed && styles.btnPressed,
@@ -553,7 +565,7 @@ export function Field({
         style={[
           styles.input,
           multiline && styles.inputMultiline,
-          focused && { borderColor: colors.indigo, backgroundColor: colors.white },
+          focused && { borderColor: colors.indigo, borderWidth: 2, backgroundColor: colors.white },
           error ? { borderColor: colors.vermilion } : null,
           inputStyle,
         ]}
@@ -629,9 +641,9 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
 
 export function NoticeBanner({ message, tone = 'info' }: { message: string; tone?: 'info' | 'success' | 'warn' }) {
   const map = {
-    info: { bg: colors.skySoft, fg: colors.ink, border: colors.ink },
-    success: { bg: colors.leafSoft, fg: colors.ink, border: colors.ink },
-    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: colors.ink },
+    info: { bg: colors.skySoft, fg: colors.ink, border: 'rgba(47,111,159,0.35)' },
+    success: { bg: colors.leafSoft, fg: colors.ink, border: 'rgba(30,122,82,0.35)' },
+    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: 'rgba(246,167,35,0.55)' },
   } as const;
   const t = map[tone];
   return (
@@ -1020,20 +1032,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.cream,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    ...shadows.cardSmall,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.28)',
   },
   backBtnPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #1b1a2f' },
   backSpacer: { width: 40 },
   topBarCopy: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   topBarTitle: { textAlign: 'center' },
   topBarRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
+  /* Tiered system: standard cards 1.5px ink + small offset shadow; hero cards 2px + full shadow. */
   card: {
     borderRadius: radii.lg,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
   },
+  cardHero: { borderWidth: 2 },
   cardPadded: { padding: space.lg },
   ribbonWrap: {
     alignSelf: 'flex-start',
@@ -1060,13 +1073,13 @@ const styles = StyleSheet.create({
   sealText: { fontFamily: fonts.bold },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 8,
-    borderWidth: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
     borderColor: colors.ink,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
   },
-  badgeText: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.2 },
+  badgeText: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 0.2 },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1083,8 +1096,8 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: 42,
     borderRadius: 14,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.26)',
     paddingHorizontal: 14,
     paddingVertical: 8,
     backgroundColor: colors.cream,
@@ -1095,7 +1108,7 @@ const styles = StyleSheet.create({
   fieldLabel: { marginBottom: 6 },
   input: {
     minHeight: 50,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: radii.md,
     backgroundColor: colors.cream,
@@ -1118,7 +1131,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.vermilionSoft,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: colors.vermilion,
     borderRadius: radii.md,
     paddingHorizontal: 12,
@@ -1126,7 +1139,8 @@ const styles = StyleSheet.create({
     marginBottom: space.md,
   },
   notice: {
-    borderWidth: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.16)',
     borderRadius: radii.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1137,26 +1151,26 @@ const styles = StyleSheet.create({
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2.2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     ...shadows.cardSmall,
   },
   avatarText: { fontFamily: fonts.display, fontWeight: '700' },
   progressTrack: {
     width: '100%',
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.22)',
     backgroundColor: colors.paper,
     overflow: 'hidden',
   },
-  divider: { height: 2, backgroundColor: colors.ink, opacity: 0.12, marginVertical: space.md },
+  divider: { height: 1, backgroundColor: colors.ink, opacity: 0.12, marginVertical: space.md },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 12,
-    marginTop: space.xl,
-    marginBottom: space.md,
+    marginTop: 18,
+    marginBottom: 10,
   },
   medallion: {
     alignItems: 'center',

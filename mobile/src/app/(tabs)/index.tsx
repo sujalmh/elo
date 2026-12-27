@@ -527,17 +527,14 @@ export default function TodayScreen() {
               />
             </Reveal>
             <View style={styles.skillLine}>
-              <View style={styles.skillLineGlyph}>
-                <SkillGlyph icon={selectedSkill?.icon ?? today.skillIcon} size={15} />
-              </View>
+              <SkillGlyph icon={selectedSkill?.icon ?? today.skillIcon} size={14} />
               <Text style={styles.skillLineText} numberOfLines={1}>
                 {selectedSkill?.name ?? 'Today'}
               </Text>
-              <View style={styles.issueTag}>
-                <Text style={styles.issueTagText} numberOfLines={1}>
-                  Issue {String(today.issueNo).padStart(2, '0')} · Day {today.seasonDay}
-                </Text>
-              </View>
+              <View style={styles.skillLineDot} />
+              <Text style={styles.skillIssueText} numberOfLines={1}>
+                Issue {String(today.issueNo).padStart(2, '0')} · Day {today.seasonDay}
+              </Text>
             </View>
             <Text
               style={styles.eventTitle}
@@ -554,11 +551,9 @@ export default function TodayScreen() {
         <Reveal delay={110} y={10}>
           <View style={styles.briefCard} testID="today-ollie-brief">
             <View style={styles.briefHead}>
-              <View style={styles.briefOwl}>
-                <OllieStamp size={26} />
-              </View>
+              <OllieStamp size={26} />
               <View style={styles.flex}>
-                <Text style={styles.briefKicker}>OLLIE SAYS…</Text>
+                <Text style={styles.briefKicker}>OLLIE&apos;S BRIEF</Text>
                 <Text style={styles.briefSub} numberOfLines={1}>
                   {brief.speaking
                     ? 'Ollie is speaking…'
@@ -609,10 +604,12 @@ export default function TodayScreen() {
               </Text>
             ) : null}
             {focusText ? (
-              <Text style={styles.briefFocus} numberOfLines={2} testID="today-focus-line">
-                <Text style={styles.briefFocusLabel}>YOUR FOCUS · </Text>
-                {focusText}
-              </Text>
+              <View style={styles.briefFocusBlock}>
+                <Text style={styles.briefFocus} numberOfLines={2} testID="today-focus-line">
+                  <Text style={styles.briefFocusLabel}>YOUR FOCUS · </Text>
+                  {focusText}
+                </Text>
+              </View>
             ) : null}
             {brief.loading ? (
               <View style={styles.briefLoading}>
@@ -684,18 +681,19 @@ export default function TodayScreen() {
           {streakBadges.length > 0 ? (
             <View style={styles.streakStateRow} testID="today-streak-states">
               {streakBadges.map((badge) => (
-                <View
-                  key={badge.key}
-                  style={[
-                    styles.streakStatePill,
-                    badge.tone === 'leaf' && styles.streakStateLeaf,
-                    badge.tone === 'marigold' && styles.streakStateMarigold,
-                  ]}
-                >
+                <View key={badge.key} style={styles.streakStateItem}>
+                  <View
+                    style={[
+                      styles.streakStateDot,
+                      badge.tone === 'leaf' && styles.streakStateDotLeaf,
+                      badge.tone === 'marigold' && styles.streakStateDotMarigold,
+                    ]}
+                  />
                   <Text
                     style={[
                       styles.streakStateText,
                       badge.tone === 'leaf' && styles.streakStateTextLeaf,
+                      badge.tone === 'marigold' && styles.streakStateTextMarigold,
                       badge.tone === 'neutral' && styles.streakStateTextNeutral,
                     ]}
                   >
@@ -752,7 +750,8 @@ export default function TodayScreen() {
                 style={[
                   styles.skillTile,
                   { backgroundColor: isSelected ? v.bg : v.soft },
-                  isSelected ? shadows.card : shadows.cardSmall,
+                  isSelected && styles.skillTileSelected,
+                  isSelected && shadows.cardSmall,
                 ]}
               >
                 <View style={styles.skillTileTop}>
@@ -828,14 +827,6 @@ export default function TodayScreen() {
           {isRest ? (
             <>
               <Reveal delay={220} y={10}>
-                <Btn
-                  testID="today-talk-ollie"
-                  label="Talk to Ollie"
-                  onPress={() => openOllie({ surface: 'coach' })}
-                  icon={<MicIcon size={22} color={colors.ink} />}
-                />
-              </Reveal>
-              <Reveal delay={260} y={10}>
                 <View style={styles.slip} testID="today-rest-card">
                   <View style={styles.slipHead}>
                     <LeafCheck size={20} />
@@ -882,16 +873,7 @@ export default function TodayScreen() {
                 </Reveal>
               ) : null}
 
-              <Reveal delay={260} y={10}>
-                <Btn
-                  testID="today-talk-ollie"
-                  label="Talk to Ollie"
-                  variant="secondary"
-                  onPress={() => openOllie({ surface: 'coach' })}
-                  icon={<MicIcon size={22} color={colors.ink} />}
-                  style={cta.primary ? { marginTop: 10 } : undefined}
-                />
-              </Reveal>
+              {/* Talk to Ollie lives in the hero (Ollie assistant pill + owl) — no duplicate bottom button. */}
 
               {showTwoMin ? (
                 <Pressable
@@ -1119,25 +1101,25 @@ const styles = StyleSheet.create({
   },
   streakBubbleText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14, color: colors.ink },
 
+  /* Attention strip — full-width notice, not a pill. */
   reminderBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    marginTop: 5,
+    gap: 8,
+    marginTop: 6,
     backgroundColor: colors.marigold,
-    borderWidth: 2.2,
-    borderColor: colors.ink,
-    borderRadius: 12,
-    paddingLeft: 9,
+    borderLeftWidth: 5,
+    borderLeftColor: colors.vermilion,
+    borderRadius: 10,
+    paddingLeft: 10,
     paddingRight: 4,
-    paddingVertical: 4,
-    ...shadows.cardSmall,
+    paddingVertical: 7,
   },
-  reminderText: { flex: 1, fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15.5, color: colors.ink },
+  reminderText: { flex: 1, fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.ink },
   reminderStrong: { fontFamily: fonts.display, fontWeight: '700', fontSize: 13.5, color: colors.ink },
   reminderClose: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
 
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
   heroOwl: { width: 80, height: 78, alignItems: 'center', justifyContent: 'center' },
   archRings: {
     position: 'absolute',
@@ -1168,82 +1150,74 @@ const styles = StyleSheet.create({
   toneText: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 11, color: colors.cream, letterSpacing: 0.2 },
   briefCard: {
     marginTop: 8,
-    borderWidth: 2.2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
-    borderRadius: 15,
+    borderRadius: 16,
     backgroundColor: colors.cream,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    ...shadows.card,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    ...shadows.cardSmall,
   },
-  briefHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  briefOwl: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.butter,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  briefKicker: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 1.1, color: colors.vermilionDeep },
-  briefSub: { fontFamily: fonts.semibold, fontSize: 10.5, color: colors.inkSoft, marginTop: 1 },
+  briefHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  briefKicker: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 0.9, color: colors.vermilionDeep },
+  briefSub: { fontFamily: fonts.semibold, fontSize: 10.5, lineHeight: 14, color: colors.inkSoft, marginTop: 1 },
+  /* Replay is a light inline control — no pill container. */
   briefReplay: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    backgroundColor: colors.marigoldSoft,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    gap: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    marginRight: -2,
   },
-  briefReplayOn: { backgroundColor: colors.marigold },
-  briefReplayText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  briefText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 16.5, color: colors.ink, marginTop: 4 },
-  briefAlt: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 14.5, color: colors.inkSoft, marginTop: 2 },
+  briefReplayOn: { opacity: 0.72 },
+  briefReplayText: { fontFamily: fonts.bold, fontSize: 12, color: colors.indigo },
+  briefText: { fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 17.5, color: colors.ink, marginTop: 6 },
+  briefAlt: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 15.5, color: colors.inkSoft, marginTop: 3 },
   briefCue: {
     fontFamily: fonts.displayItalic,
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 12.5,
+    lineHeight: 16,
     color: colors.indigo,
-    marginTop: 3,
+    marginTop: 4,
+  },
+  briefFocusBlock: {
+    marginTop: 6,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(27,26,47,0.13)',
   },
   briefFocus: {
     fontFamily: fonts.semibold,
-    fontSize: 11.5,
-    lineHeight: 15,
+    fontSize: 12.5,
+    lineHeight: 16,
     color: colors.ink,
-    marginTop: 3,
   },
   briefFocusLabel: {
     fontFamily: fonts.bold,
     fontSize: 9.5,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     color: colors.vermilionDeep,
   },
-  briefNoVoice: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.inkSoft, marginTop: 3 },
-  briefLoading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
+  briefNoVoice: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.inkSoft, marginTop: 6 },
+  briefLoading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   briefLoadingText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.inkSoft },
 
   statsCard: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    marginTop: 6,
+    marginTop: 10,
     backgroundColor: colors.cream,
-    borderWidth: 2.2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 15,
-    paddingVertical: 4,
+    paddingVertical: 5,
     paddingHorizontal: 4,
     ...shadows.cardSmall,
   },
   statCell: { flex: 1, minWidth: 0, paddingHorizontal: 6, justifyContent: 'center' },
   statCellWide: { flex: 1.25 },
-  statDivider: { width: 1.5, backgroundColor: 'rgba(27,26,47,0.14)', marginVertical: 3 },
+  statDivider: { width: 1, backgroundColor: 'rgba(27,26,47,0.13)', marginVertical: 4 },
   statLabel: {
     fontFamily: fonts.bold,
     fontSize: 9,
@@ -1276,56 +1250,40 @@ const styles = StyleSheet.create({
   seasonDotDone: { backgroundColor: colors.leaf },
   seasonDotUturn: { backgroundColor: colors.leafDeep },
   seasonDotToday: { backgroundColor: colors.marigold },
+  /* Subtle inline status text (no pill boxes) on the indigo hero field. */
   streakStateRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
+    gap: 12,
+    marginTop: 7,
+    marginLeft: 2,
   },
-  streakStatePill: {
-    borderWidth: 1.8,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    backgroundColor: colors.paper,
-  },
-  streakStateLeaf: { backgroundColor: colors.leafSoft },
-  streakStateMarigold: { backgroundColor: colors.marigoldSoft },
-  streakStateText: { fontFamily: fonts.bold, fontSize: 10.5, lineHeight: 13.5, color: colors.ink },
-  streakStateTextLeaf: { color: colors.leafDeep },
-  streakStateTextNeutral: { color: colors.inkSoft },
+  streakStateItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  streakStateDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(251,241,222,0.55)' },
+  streakStateDotLeaf: { backgroundColor: colors.leafSoft },
+  streakStateDotMarigold: { backgroundColor: colors.marigoldLight },
+  streakStateText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, color: 'rgba(251,241,222,0.8)' },
+  streakStateTextLeaf: { color: colors.leafSoft },
+  streakStateTextMarigold: { color: colors.marigoldLight },
+  streakStateTextNeutral: { color: 'rgba(251,241,222,0.64)' },
 
-  skillLine: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  skillLineGlyph: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    borderWidth: 1.6,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  skillLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  skillLineDot: { width: 3, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(251,241,222,0.55)', marginHorizontal: 1 },
   skillLineText: {
     flexShrink: 1,
     fontFamily: fonts.bold,
     fontSize: 13.5,
     lineHeight: 18,
-    letterSpacing: 0.2,
-    color: colors.marigoldLight,
+    letterSpacing: 0.1,
+    color: colors.cream,
   },
-  issueTag: {
-    marginLeft: 'auto',
-    backgroundColor: colors.marigold,
-    borderWidth: 1.8,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+  skillIssueText: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: 'rgba(251,241,222,0.74)',
   },
-  issueTagText: { fontFamily: fonts.bold, fontSize: 10, lineHeight: 13, color: colors.ink, letterSpacing: 0.2 },
   eventTitle: {
     fontFamily: fonts.display,
     fontWeight: '700',
@@ -1333,7 +1291,7 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     letterSpacing: -0.5,
     color: colors.cream,
-    marginTop: 2,
+    marginTop: 3,
   },
 
   ctaZone: { marginTop: 12 },
@@ -1387,8 +1345,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 6,
-    marginBottom: 4,
+    marginTop: 10,
+    marginBottom: 6,
   },
   shelfTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
   shelfTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 17, lineHeight: 20, color: colors.cream },
@@ -1403,10 +1361,11 @@ const styles = StyleSheet.create({
   skillTile: {
     width: 142,
     borderRadius: 15,
-    borderWidth: 2.2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     padding: 9,
   },
+  skillTileSelected: { borderWidth: 2 },
   skillTileTop: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 24 },
   glyphPlate: {
     width: 24,
@@ -1460,9 +1419,9 @@ const styles = StyleSheet.create({
     width: 84,
     minHeight: 91,
     borderRadius: 15,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(251,241,222,0.55)',
+    borderColor: 'rgba(251,241,222,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,

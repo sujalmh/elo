@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -17,7 +17,7 @@ import type {
   ReadingRecommendation,
   ReadingStatus,
 } from '@/api/contracts';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 import {
   Badge,
   Btn,
@@ -435,19 +435,14 @@ export default function ReadingScreen() {
         </View>
       ) : null}
 
-      {/* 7-day pace */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.statsStrip}
-        style={{ marginHorizontal: -20, marginTop: 14 }}
-      >
+      {/* 7-day pace — 3 × 2 grid inside gutters (no clipped horizontal tiles) */}
+      <View style={styles.statsGrid}>
         <StatPill label="Pages / day (7d)" value={overview.pagesPerDay7d.toFixed(1)} />
         <StatPill label="Pages this week" value={String(overview.pagesThisWeek)} />
         <StatPill label="Minutes this week" value={String(overview.minutesThisWeek)} />
         <StatPill label="Active days" value={`${overview.activeDaysThisWeek}/7`} />
         <StatPill label="Finished books" value={String(overview.finishedCount)} />
-      </ScrollView>
+      </View>
 
       {/* Current book */}
       <SectionHeader
@@ -913,32 +908,26 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 },
-  backPill: {
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: colors.cream,
-  },
-  statsStrip: { paddingHorizontal: 20, gap: 10, paddingBottom: 4 },
+  backPill: { paddingVertical: 6, paddingHorizontal: 2, marginLeft: -2 },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   statPill: {
-    width: 124,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 14,
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 0,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.18)',
+    borderRadius: 12,
     backgroundColor: colors.cream,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    ...shadows.cardSmall,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
   },
-  statValue: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26, color: colors.ink },
+  statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
   cover: {
     width: 66,
     height: 96,
     borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.32)',
     backgroundColor: colors.paper,
   },
   coverSm: { width: 40, height: 58 },

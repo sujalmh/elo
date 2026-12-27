@@ -73,8 +73,8 @@ export function OllieAssistantPill({
     inputRange: [0, 1],
     outputRange: pulsing ? [0.96, 1.12] : [0.93, 1.1],
   });
-  const orbSize = 24;
-  const owlSize = 14;
+  const orbSize = 26;
+  const owlSize = 15;
 
   return (
     <Animated.View style={[styles.wrap, { transform: [{ scale }] }]}>
@@ -95,7 +95,7 @@ export function OllieAssistantPill({
         onPress={onPress}
         onPressIn={() => pressTo(0.95)}
         onPressOut={() => pressTo(1)}
-        hitSlop={8}
+        hitSlop={10}
         style={styles.pill}
       >
         <View style={styles.orbWrap}>
@@ -155,31 +155,31 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 32,
+    gap: 5,
+    minHeight: 36,
     maxWidth: '100%',
-    paddingLeft: 3,
-    paddingRight: 4,
-    borderWidth: 2.2,
+    paddingLeft: 4,
+    paddingRight: 7,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.cream,
     ...shadows.cardSmall,
   },
-  orbWrap: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  orbRings: { position: 'absolute', left: -9, top: -9, width: 42, height: 42 },
+  orbWrap: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  orbRings: { position: 'absolute', left: -8, top: -8, width: 42, height: 42 },
   orb: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 1.8,
+    borderWidth: 1.5,
     borderColor: colors.ink,
   },
   orbOwl: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 8 },
   toneText: {
     flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: 11.5,
     color: colors.ink,
     letterSpacing: 0.1,
   },

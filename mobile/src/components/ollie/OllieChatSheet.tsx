@@ -354,7 +354,7 @@ export function OllieChatSheet() {
 const styles = StyleSheet.create({
   presenceWrap: { alignItems: 'center', paddingTop: 2, paddingBottom: 10 },
   intro: {
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: radii.lg,
     backgroundColor: colors.marigoldSoft,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   aBubble: {
     flexShrink: 1,
     maxWidth: '84%',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: radii.lg,
     borderTopLeftRadius: 6,
@@ -399,8 +399,8 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 8,
     width: 126,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: 'rgba(27,26,47,0.28)',
     borderRadius: radii.pill,
     backgroundColor: colors.paper,
     paddingHorizontal: 10,
@@ -422,13 +422,12 @@ const styles = StyleSheet.create({
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 8 },
   suggestChip: {
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: radii.pill,
     backgroundColor: colors.cream,
     paddingHorizontal: 13,
     paddingVertical: 8,
-    ...shadows.cardSmall,
   },
   suggestText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
 });

@@ -19,7 +19,8 @@ import {
   Txt,
   TopBar,
 } from '@/components/ui';
-import { CameraIcon, CheckIcon, LeafCheck, skillEmoji } from '@/components/icons';
+import { CameraIcon, CheckIcon, LeafCheck } from '@/components/icons';
+import { SkillGlyph } from '@/components/painted/Glyphs';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { formatMinutes } from '@/lib/format';
 
@@ -146,7 +147,7 @@ export default function LogPracticeScreen() {
 
   const visual = skillTheme(chosen.themeKey);
   const visualLook = skillVisualFor(chosen.name);
-  const emoji = skillEmoji(chosen.icon ?? visualLook.icon);
+  const glyphIcon = chosen.icon ?? visualLook.icon;
 
   const chooseSkill = (id: string) => {
     if (busy || id === chosen.id) return;
@@ -306,7 +307,7 @@ export default function LogPracticeScreen() {
         >
           <View style={[styles.skillBanner, { backgroundColor: visual.soft }]}>
             <View style={[styles.skillTile, { backgroundColor: visual.bg }]}>
-              <Txt style={styles.skillEmoji}>{emoji}</Txt>
+              <SkillGlyph icon={glyphIcon} size={30} />
             </View>
             <View style={styles.flex}>
               <Txt variant="subhead">{chosen.name}</Txt>
@@ -342,7 +343,7 @@ export default function LogPracticeScreen() {
                       active ? { backgroundColor: v.bg } : { backgroundColor: colors.cream },
                     ]}
                   >
-                    <Txt style={{ fontSize: 15 }}>{skillEmoji(s.icon)}</Txt>
+                    <SkillGlyph icon={s.icon} size={20} />
                     <Txt
                       variant="label"
                       color={active ? v.ink : colors.ink}

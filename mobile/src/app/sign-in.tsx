@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { colors } from '@/theme/tokens';
-import { Btn, Card, ErrorBanner, Field, Screen, Txt } from '@/components/ui';
-import { OwlMark } from '@/components/icons';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
+import { OwlArch } from '@/components/painted/Ollie';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { PopIn, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
 
 export default function SignInScreen() {
   const { signIn } = useAuth();
@@ -44,50 +47,59 @@ export default function SignInScreen() {
 
   if (confirmEmail) {
     return (
-      <Screen contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-        <View style={styles.brand}>
-          <OwlMark size={92} />
-          <Txt variant="hero" style={styles.wordmark}>
-            Elo
-          </Txt>
+      <Screen background={colors.indigo} lightStatusBar decor={<FieldDecor tone="indigo" />} contentStyle={{ flexGrow: 1, paddingTop: 12 }}>
+        <View style={styles.topRow}>
+          <Wordmark size={36} color={colors.cream} />
         </View>
-        <Card tone="cream">
-          <Txt variant="heading">Confirm your email</Txt>
-          <Txt variant="body" style={{ marginTop: 8 }}>
+        <PopIn style={{ alignItems: 'center', marginTop: 6 }}>
+          <OwlArch width={190} />
+        </PopIn>
+        <View style={[styles.formCard, { marginTop: 18 }]}>
+          <Text style={styles.cardTitle}>Confirm your email</Text>
+          <Text style={styles.cardBody}>
             We sent a confirmation link to {confirmEmail}. Open it, then come back and sign in.
-          </Txt>
+          </Text>
           <Btn
             label="Back to sign in"
             onPress={() => {
               setConfirmEmail(null);
               setPassword('');
             }}
-            style={{ marginTop: 18 }}
+            style={{ marginTop: 16 }}
           />
-        </Card>
+        </View>
       </Screen>
     );
   }
 
   return (
-    <Screen keyboard bottomPad={48}>
-      <View style={styles.flex}>
-        <View style={styles.brand}>
-          <OwlMark size={88} />
-          <Txt variant="hero" style={styles.wordmark}>
-            Elo
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft} style={styles.tagline}>
-            Your daily proof, rated.
-          </Txt>
-        </View>
+    <Screen
+      keyboard
+      bottomPad={36}
+      background={colors.indigo}
+      lightStatusBar
+      decor={<FieldDecor tone="indigo" />}
+      contentStyle={{ paddingHorizontal: 20 }}
+    >
+      <View style={styles.topRow}>
+        <Wordmark size={36} color={colors.cream} />
+        <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')} hitSlop={10}>
+          <Text style={styles.topLink}>Create account</Text>
+        </Pressable>
+      </View>
 
-        <Card tone="cream" style={styles.card}>
-          <Txt variant="title">Welcome back</Txt>
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4, marginBottom: 16 }}>
-            Sign in to pick up today&apos;s proof.
-          </Txt>
+      <View style={styles.hero}>
+        <PopIn delay={30} from={0.84}>
+          <OwlArch width={188} />
+        </PopIn>
+        <Reveal delay={130} y={10}>
+          <Text style={styles.headline}>Welcome back.</Text>
+          <Text style={styles.sub}>Sign in to pick up today&apos;s proof.</Text>
+        </Reveal>
+      </View>
 
+      <Reveal delay={220} y={18}>
+        <View style={styles.formCard}>
           {error ? <ErrorBanner message={error} /> : null}
 
           <Field
@@ -106,6 +118,7 @@ export default function SignInScreen() {
             textContentType="emailAddress"
             returnKeyType="next"
             editable={!busy}
+            inputStyle={styles.input}
           />
           <Field
             testID="signin-password"
@@ -123,6 +136,7 @@ export default function SignInScreen() {
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
             editable={!busy}
+            inputStyle={styles.input}
           />
 
           <Btn
@@ -130,34 +144,65 @@ export default function SignInScreen() {
             label={busy ? 'Signing in…' : 'Sign in'}
             onPress={() => void submit()}
             loading={busy}
-            style={{ marginTop: 6 }}
+            style={{ marginTop: 4 }}
           />
-        </Card>
+        </View>
+      </Reveal>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/sign-up')}
-          style={styles.switchRow}
-          hitSlop={8}
-        >
-          <Txt variant="body" color={colors.inkSoft}>
-            New to Elo?{' '}
-          </Txt>
-          <Txt variant="bodyMedium" color={colors.indigo} style={styles.link}>
-            Create an account
-          </Txt>
-        </Pressable>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/sign-up')}
+        style={styles.switchRow}
+        hitSlop={8}
+      >
+        <Text style={styles.switchText}>
+          New to Elo? <Text style={styles.switchLink}>Create an account</Text>
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  brand: { alignItems: 'center', paddingTop: 22, paddingBottom: 18 },
-  wordmark: { fontSize: 44, lineHeight: 46, marginTop: 6 },
-  tagline: { marginTop: 2 },
-  card: { padding: 20 },
-  switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 22, flexWrap: 'wrap' },
-  link: { textDecorationLine: 'underline' },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  topLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+  },
+  hero: { alignItems: 'center', marginTop: 4 },
+  headline: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 36,
+    lineHeight: 40,
+    letterSpacing: -0.6,
+    color: colors.cream,
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  sub: {
+    fontFamily: fonts.medium,
+    fontSize: 15.5,
+    lineHeight: 21,
+    color: 'rgba(251,241,222,0.88)',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  formCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 18,
+    marginTop: 18,
+    ...shadows.card,
+  },
+  cardTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, lineHeight: 29, color: colors.ink },
+  cardBody: { fontFamily: fonts.body, fontSize: 15.5, lineHeight: 22, color: colors.inkSoft, marginTop: 8 },
+  input: { backgroundColor: '#FFF9EE' },
+  switchRow: { alignSelf: 'center', marginTop: 18, paddingHorizontal: 8, paddingVertical: 4 },
+  switchText: { fontFamily: fonts.medium, fontSize: 14.5, color: 'rgba(251,241,222,0.86)' },
+  switchLink: { fontFamily: fonts.bold, color: colors.cream, textDecorationLine: 'underline' },
 });

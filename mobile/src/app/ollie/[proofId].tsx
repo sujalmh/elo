@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   RecordingPresets,
@@ -18,20 +19,13 @@ import {
   ANSWER_MIN_WORDS,
   type ProofQuestionResponse,
 } from '@/api/contracts';
-import { colors, fonts, radii, shadows } from '@/theme/tokens';
-import {
-  Btn,
-  Card,
-  Chip,
-  ErrorBanner,
-  ErrorState,
-  Field,
-  ProgressBar,
-  Screen,
-  Txt,
-  TopBar,
-} from '@/components/ui';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Btn, Card, ErrorBanner, ErrorState, Field, Screen, Txt, TopBar } from '@/components/ui';
 import { MicIcon, OwlMark, VolumeIcon } from '@/components/icons';
+import { OwlArch } from '@/components/painted/Ollie';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { Star4 } from '@/components/painted/Motifs';
+import { PopIn, PulseRings, Reveal } from '@/components/painted/Motion';
 import { countWords } from '@/lib/format';
 
 const MIN_MS = ANSWER_MIN_SECONDS * 1000;
@@ -369,10 +363,37 @@ export default function OllieAsksScreen() {
   const elapsedSec = Math.floor(elapsedMs / 1000);
   const remainingToMin = Math.max(0, ANSWER_MIN_SECONDS - elapsedSec);
 
+  const BUTTER_FIELD = '#F6CE5A';
+  const totalText = formatClock(MAX_MS);
+  const ringSize = 136;
+  const ringR = 60;
+  const circ = 2 * Math.PI * ringR;
+  const statusLine = requesting
+    ? 'Opening the microphone…'
+    : recording
+      ? canStop
+        ? 'You can stop now, or keep going up to 20 seconds.'
+        : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
+      : stopping
+        ? 'Saving your answer…'
+        : phase === 'failed'
+          ? 'Try recording again, or type your answer instead.'
+          : 'Tap the microphone when you are ready to answer.';
+  const tokenLabel = requesting
+    ? 'Opening microphone…'
+    : recording
+      ? canStop
+        ? 'Tap to stop'
+        : 'Keep going…'
+      : 'Start answer';
+
   return (
     <Screen
       keyboard
-      bottomPad={mode === 'typed' ? 28 : 48}
+      bottomPad={mode === 'typed' ? 28 : 42}
+      background={BUTTER_FIELD}
+      decor={<FieldDecor tone="butter" />}
+      contentStyle={styles.screenContent}
       footer={
         mode === 'typed' ? (
           <Btn
@@ -384,60 +405,65 @@ export default function OllieAsksScreen() {
         ) : undefined
       }
     >
-      <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
+      <TopBar
+        title="Ollie asks"
+        onBack={() => router.dismissTo('/' as never)}
+        right={<Star4 size={20} color={colors.cream} />}
+      />
 
-      <View style={styles.owlHead}>
-        <OwlMark size={64} />
-        <View style={styles.flex}>
-          <Txt variant="eyebrow">One follow-up</Txt>
-          <Txt variant="subhead" style={{ marginTop: 2 }}>
-            {data.skillName ? `${data.skillName} · ` : ''}Ollie has a question
-          </Txt>
-        </View>
+      {/* Listener Ollie leaning in from his arch */}
+      <View style={styles.heroWrap}>
+        <PopIn delay={20} from={0.86}>
+          <OwlArch width={214} variant="listener" />
+        </PopIn>
       </View>
 
-      <Card tone="cream" style={{ marginTop: 12 }}>
-        <Txt variant="heading" style={{ fontSize: 22, lineHeight: 29 }}>
-          {question.text}
-        </Txt>
-        {showNative ? (
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 8 }}>
-            {question.textNative}
-          </Txt>
-        ) : null}
-        <QuestionAudio url={question.audioUrl} />
-      </Card>
+      {/* Parchment scroll: the one question + playback */}
+      <Reveal delay={130} y={18}>
+        <View style={styles.scrollCard}>
+          <Text style={styles.scrollKicker}>
+            {data.skillName ? `${data.skillName} · one follow-up` : 'One follow-up'}
+          </Text>
+          <Text style={styles.questionText}>{question.text}</Text>
+          {showNative ? <Text style={styles.questionNative}>{question.textNative}</Text> : null}
+          <QuestionAudio url={question.audioUrl} />
+        </View>
+      </Reveal>
 
-      <Txt variant="label" style={{ marginTop: 18, marginBottom: 8 }}>
-        Your answer
-      </Txt>
-      <View style={styles.modeRow}>
-        <Chip
-          label="Speak answer"
-          selected={mode === 'voice'}
+      {/* Plain-text mode tabs with an ink underline */}
+      <View style={styles.modeTabs}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: mode === 'voice' }}
           onPress={() => {
             if (submitting) return;
             setMode('voice');
             setSubmitError(null);
           }}
-          tone="marigold"
-          style={{ flex: 1, justifyContent: 'center' }}
-        />
-        <Chip
-          label="Type answer"
-          selected={mode === 'typed'}
+          hitSlop={8}
+          style={styles.modeTab}
+        >
+          <Text style={[styles.modeTabText, mode === 'voice' && styles.modeTabTextActive]}>Speak answer</Text>
+          <View style={[styles.modeTabLine, mode !== 'voice' && { opacity: 0 }]} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: mode === 'typed' }}
           onPress={() => {
             if (submitting) return;
             setMode('typed');
             setSubmitError(null);
           }}
-          tone="marigold"
-          style={{ flex: 1, justifyContent: 'center' }}
-        />
+          hitSlop={8}
+          style={styles.modeTab}
+        >
+          <Text style={[styles.modeTabText, mode === 'typed' && styles.modeTabTextActive]}>Type answer</Text>
+          <View style={[styles.modeTabLine, mode !== 'typed' && { opacity: 0 }]} />
+        </Pressable>
       </View>
 
       {mode === 'typed' ? (
-        <Card tone="cream" style={{ marginTop: 4 }}>
+        <Card tone="cream" style={{ marginTop: 2 }}>
           <Field
             testID="ollie-typed-input"
             value={typedText}
@@ -449,7 +475,7 @@ export default function OllieAsksScreen() {
             multiline
             maxLength={1500}
             editable={!submitting}
-            inputStyle={{ minHeight: 116 }}
+            inputStyle={{ minHeight: 116, backgroundColor: '#FFF9EE' }}
             hint={`${typedWords}/${ANSWER_MIN_WORDS} words minimum`}
           />
           {submitError ? <ErrorBanner message={submitError} /> : null}
@@ -460,10 +486,10 @@ export default function OllieAsksScreen() {
           ) : null}
         </Card>
       ) : (
-        <View>
+        <View style={styles.voiceZone}>
           {phase === 'permission-denied' ? (
-            <Card tone="vermilionSoft" style={{ marginTop: 4 }}>
-              <Txt variant="subhead">Microphone is blocked</Txt>
+            <Card tone="cream" style={{ marginTop: 2 }}>
+              <Text style={styles.cardHeading}>Microphone is blocked</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
                 Allow microphone access for Expo Go in Settings, or type your answer instead.
               </Txt>
@@ -484,15 +510,14 @@ export default function OllieAsksScreen() {
                 </Txt>
               </Pressable>
             </Card>
-          ) : null}
-
-          {phase === 'take' && take ? (
-            <Card tone="marigoldSoft" style={{ marginTop: 4 }}>
-              <Txt variant="eyebrow">Answer recorded</Txt>
-              <Txt variant="title" style={{ marginTop: 2 }}>
+          ) : phase === 'take' && take ? (
+            <Card tone="cream" style={{ marginTop: 2, padding: 18 }}>
+              <Text style={styles.takeKicker}>Answer recorded</Text>
+              <Text style={styles.takeClock}>
                 {formatClock(take.durationMs)}
-              </Txt>
-              <Txt variant="small" style={{ marginTop: 2 }}>
+                <Text style={styles.takeClockTotal}> / {totalText}</Text>
+              </Text>
+              <Txt variant="small" style={{ marginTop: 4 }}>
                 {ANSWER_MIN_SECONDS}–{ANSWER_MAX_SECONDS} seconds is the sweet spot. Listen once, then send it.
               </Txt>
               <View style={{ marginTop: 12 }}>
@@ -546,35 +571,37 @@ export default function OllieAsksScreen() {
               )}
             </Card>
           ) : (
-            <Card tone="cream" style={{ marginTop: 4 }}>
-              <Txt variant="small" color={colors.inkSoft} style={{ marginBottom: 8 }}>
-                {ANSWER_MIN_SECONDS}–{ANSWER_MAX_SECONDS} seconds. Answer in your own words — a specific example helps.
-              </Txt>
-              <ProgressBar
-                value={progress}
-                height={12}
-                color={elapsedSec >= ANSWER_MIN_SECONDS ? colors.leaf : colors.marigold}
-              />
-              <Txt style={styles.answerClock}>{formatClock(elapsedMs)}</Txt>
-              <Txt variant="small" color={colors.inkSoft} style={{ textAlign: 'center', minHeight: 20 }}>
-                {requesting
-                  ? 'Opening the microphone…'
-                  : recording
-                    ? canStop
-                      ? 'You can stop now, or keep going up to 20 seconds.'
-                      : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
-                    : stopping
-                      ? 'Saving your answer…'
-                      : phase === 'failed'
-                        ? 'Try recording again, or type your answer instead.'
-                        : 'Tap the microphone when you are ready to answer.'}
-              </Txt>
+            <>
+              <Text style={styles.clock}>
+                {formatClock(elapsedMs)}
+                <Text style={styles.clockTotal}> / {totalText}</Text>
+              </Text>
+              <Text style={styles.statusLine}>{statusLine}</Text>
+
               {recError ? (
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 10, alignSelf: 'stretch' }}>
                   <ErrorBanner message={recError} />
                 </View>
               ) : null}
-              <View style={styles.recordWrap}>
+
+              {/* Big indigo mic token with a 20-second ink progress ring */}
+              <View style={styles.tokenWrap}>
+                <PulseRings active={recording} size={ringSize} color={colors.indigo} />
+                <Svg width={ringSize} height={ringSize} viewBox={`0 0 ${ringSize} ${ringSize}`} style={StyleSheet.absoluteFill}>
+                  <Circle cx={ringSize / 2} cy={ringSize / 2} r={ringR} fill="none" stroke="rgba(27,26,47,0.18)" strokeWidth={7} />
+                  <Circle
+                    cx={ringSize / 2}
+                    cy={ringSize / 2}
+                    r={ringR}
+                    fill="none"
+                    stroke={colors.indigo}
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                    strokeDasharray={`${circ} ${circ}`}
+                    strokeDashoffset={circ * (1 - progress)}
+                    transform={`rotate(-90 ${ringSize / 2} ${ringSize / 2})`}
+                  />
+                </Svg>
                 <Pressable
                   testID={recording ? 'ollie-answer-stop' : 'ollie-answer-start'}
                   accessibilityRole="button"
@@ -585,10 +612,10 @@ export default function OllieAsksScreen() {
                     else void startRecording();
                   }}
                   style={({ pressed }) => [
-                    styles.recordBtn,
+                    styles.token,
                     recording && { backgroundColor: colors.vermilionDeep },
-                    (requesting || stopping || (recording && !canStop)) && { opacity: 0.5 },
-                    pressed && styles.recordBtnPressed,
+                    (requesting || stopping || (recording && !canStop)) && { opacity: 0.72 },
+                    pressed && { transform: [{ scale: 0.95 }] },
                   ]}
                 >
                   {requesting || stopping ? (
@@ -596,20 +623,13 @@ export default function OllieAsksScreen() {
                   ) : recording ? (
                     <View style={styles.stopSquare} />
                   ) : (
-                    <MicIcon size={34} color={colors.cream} />
+                    <MicIcon size={38} color={colors.cream} />
                   )}
                 </Pressable>
-                <Txt variant="label" style={{ marginTop: 10 }}>
-                  {requesting
-                    ? 'Opening microphone…'
-                    : recording
-                      ? canStop
-                        ? 'Tap to stop'
-                        : 'Keep going…'
-                      : 'Start answer'}
-                </Txt>
               </View>
-            </Card>
+              <Text style={styles.tokenLabel}>{tokenLabel}</Text>
+              <Text style={styles.helper}>10–20 seconds. Answer in your own words.</Text>
+            </>
           )}
         </View>
       )}
@@ -621,45 +641,115 @@ export default function OllieAsksScreen() {
         style={styles.skipBtn}
         hitSlop={8}
       >
-        <Txt variant="label" color={colors.inkSoft} style={{ textDecorationLine: 'underline' }}>
-          Skip this question
-        </Txt>
+        <Text style={styles.skipLink}>Skip this question</Text>
       </Pressable>
-      <Txt variant="tiny" style={{ textAlign: 'center', marginTop: 6 }}>
+      <Text style={styles.skipNote}>
         Skipping still scores your proof — Ollie just won&apos;t use a follow-up answer.
-      </Txt>
+      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  screenContent: { paddingHorizontal: 20 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  owlHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
-  modeRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  answerClock: {
-    fontFamily: fonts.display,
-    fontSize: 40,
-    lineHeight: 46,
-    textAlign: 'center',
-    color: colors.ink,
-    marginTop: 8,
-    marginBottom: 2,
+
+  heroWrap: { alignItems: 'center', marginTop: 0 },
+  scrollCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.6,
+    borderColor: colors.ink,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
+    marginTop: -16,
+    ...shadows.card,
   },
-  recordWrap: { alignItems: 'center', marginTop: 12 },
-  recordBtn: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.vermilion,
+  scrollKicker: {
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: colors.vermilionDeep,
+    marginBottom: 4,
+  },
+  questionText: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 23,
+    lineHeight: 29,
+    color: colors.ink,
+  },
+  questionNative: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.inkSoft,
+    marginTop: 6,
+  },
+
+  modeTabs: { flexDirection: 'row', justifyContent: 'center', gap: 26, marginTop: 16, marginBottom: 12 },
+  modeTab: { alignItems: 'center', paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
+  modeTabText: { fontFamily: fonts.semibold, fontSize: 15.5, color: 'rgba(27,26,47,0.62)' },
+  modeTabTextActive: { fontFamily: fonts.bold, color: colors.ink },
+  modeTabLine: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, borderRadius: 2, backgroundColor: colors.ink },
+
+  voiceZone: { alignItems: 'center' },
+  clock: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 42,
+    lineHeight: 46,
+    letterSpacing: -0.8,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  clockTotal: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, color: 'rgba(27,26,47,0.6)', letterSpacing: 0 },
+  statusLine: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 19,
+    color: 'rgba(27,26,47,0.78)',
+    textAlign: 'center',
+    marginTop: 2,
+    maxWidth: 300,
+  },
+  tokenWrap: { width: 136, height: 136, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+  token: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: colors.indigo,
     borderWidth: 3.5,
     borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '3px 4px 0px #1b1a2f',
+    ...shadows.primary,
   },
-  recordBtnPressed: { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: '1px 2px 0px #1b1a2f' },
-  stopSquare: { width: 24, height: 24, borderRadius: 5, backgroundColor: colors.cream },
+  stopSquare: { width: 26, height: 26, borderRadius: 6, backgroundColor: colors.cream },
+  tokenLabel: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 18,
+    lineHeight: 23,
+    color: colors.ink,
+    marginTop: 8,
+  },
+  helper: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(27,26,47,0.7)', marginTop: 2 },
+
+  cardHeading: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 25, color: colors.ink },
+  linkBtn: { alignSelf: 'center', marginTop: 12, paddingVertical: 6, paddingHorizontal: 10 },
+  takeKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    color: colors.vermilionDeep,
+  },
+  takeClock: { fontFamily: fonts.display, fontWeight: '700', fontSize: 42, lineHeight: 46, color: colors.ink, marginTop: 2 },
+  takeClockTotal: { fontFamily: fonts.display, fontSize: 20, color: colors.inkSoft },
+  takeActions: { flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' },
   playBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -667,13 +757,27 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 2,
     borderColor: colors.ink,
-    borderRadius: radii.pill,
-    backgroundColor: colors.cream,
+    borderRadius: 14,
+    backgroundColor: colors.marigoldSoft,
     paddingHorizontal: 14,
     paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  takeActions: { flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' },
-  linkBtn: { alignSelf: 'center', marginTop: 12, paddingVertical: 6, paddingHorizontal: 10 },
-  skipBtn: { alignSelf: 'center', marginTop: 22, paddingVertical: 6, paddingHorizontal: 10 },
+
+  skipBtn: { alignSelf: 'center', marginTop: 20, paddingVertical: 6, paddingHorizontal: 10 },
+  skipLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: 'rgba(27,26,47,0.78)',
+    textDecorationLine: 'underline',
+  },
+  skipNote: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: 'rgba(27,26,47,0.68)',
+    textAlign: 'center',
+    marginTop: 2,
+    paddingHorizontal: 10,
+  },
 });

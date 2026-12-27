@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,10 +19,15 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { colors, fonts, radii, shadows, space, type as typeStyles } from '@/theme/tokens';
 import { BackIcon, CloseIcon } from './icons';
+import { useReducedMotion } from './painted/Motion';
 import type { AvatarColor, CheckKey, ProofGrid } from '@/api/contracts';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /* ------------------------------------------------------------------ */
 /* Text                                                                 */
@@ -54,9 +60,25 @@ export interface ScreenProps {
   bottomPad?: number;
   contentStyle?: StyleProp<ViewStyle>;
   keyboard?: boolean;
+  /** Full-bleed field colour behind the content (defaults to cream). */
+  background?: string;
+  /** Use light status-bar icons on indigo / vermilion / leaf fields. */
+  lightStatusBar?: boolean;
+  /** Decorative layer rendered behind the scroll content (e.g. FieldDecor, soft shapes). */
+  decor?: React.ReactNode;
 }
 
-export function Screen({ children, scroll = true, footer, bottomPad = 28, contentStyle, keyboard = false }: ScreenProps) {
+export function Screen({
+  children,
+  scroll = true,
+  footer,
+  bottomPad = 28,
+  contentStyle,
+  keyboard = false,
+  background,
+  lightStatusBar = false,
+  decor,
+}: ScreenProps) {
   const insets = useSafeAreaInsets();
   const inner = scroll ? (
     <ScrollView
@@ -81,7 +103,13 @@ export function Screen({ children, scroll = true, footer, bottomPad = 28, conten
     </>
   );
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView edges={['top']} style={[styles.screen, background ? { backgroundColor: background } : null]}>
+      <StatusBar style={lightStatusBar ? 'light' : 'dark'} />
+      {decor ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {decor}
+        </View>
+      ) : null}
       {keyboard ? (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {body}
@@ -99,13 +127,17 @@ export function TopBar({
   right,
   onBack,
   hideBack = false,
+  tone = 'auto',
 }: {
   title?: string;
   eyebrow?: string;
   right?: React.ReactNode;
   onBack?: () => void;
   hideBack?: boolean;
+  /** 'light' = cream text + cream back circle on a coloured field. */
+  tone?: 'auto' | 'light';
 }) {
+  const light = tone === 'light';
   const handleBack = () => {
     if (onBack) {
       onBack();
@@ -124,24 +156,24 @@ export function TopBar({
           style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
           hitSlop={10}
         >
-          <BackIcon size={22} />
+          <BackIcon size={22} color={colors.ink} />
         </Pressable>
       ) : (
         <View style={styles.backSpacer} />
       )}
       <View style={styles.topBarCopy}>
         {eyebrow ? (
-          <Txt variant="eyebrow" numberOfLines={1}>
+          <Txt variant="eyebrow" numberOfLines={1} color={light ? colors.marigoldLight : undefined}>
             {eyebrow}
           </Txt>
         ) : null}
         {title ? (
-          <Txt variant="subhead" numberOfLines={1} style={styles.topBarTitle}>
+          <Txt variant="subhead" numberOfLines={1} color={light ? colors.cream : undefined} style={styles.topBarTitle}>
             {title}
           </Txt>
         ) : null}
       </View>
-      <View style={styles.topBarRight}>{right}</View>
+      <View style={[styles.topBarRight, !right && light ? { width: 40 } : null]}>{right}</View>
     </View>
   );
 }
@@ -192,22 +224,40 @@ export function Ribbon({
   children,
   tone = 'marigold',
   style,
+  textStyle,
 }: {
   children: React.ReactNode;
   tone?: 'marigold' | 'indigo' | 'vermilion' | 'leaf' | 'cream';
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
     marigold: { bg: colors.marigold, fg: colors.ink },
     indigo: { bg: colors.indigo, fg: colors.cream },
-    vermilion: { bg: colors.vermilion, fg: colors.cream },
+    vermilion: { bg: colors.vermilionDeep, fg: colors.cream },
     leaf: { bg: colors.leaf, fg: colors.cream },
     cream: { bg: colors.cream, fg: colors.ink },
   };
   const t = map[tone] ?? map.marigold;
   return (
-    <View style={[styles.ribbon, { backgroundColor: t.bg }, style]}>
-      <Text style={[styles.ribbonText, { color: t.fg }]} numberOfLines={1}>
+    <View style={[styles.ribbonWrap, style]}>
+      <Svg
+        style={StyleSheet.absoluteFill}
+        width="100%"
+        height="100%"
+        viewBox="0 0 100 28"
+        preserveAspectRatio="none"
+      >
+        <Path
+          d="M1.2 1.4 H98.8 L88.4 14 L98.8 26.6 H1.2 Z"
+          fill={t.bg}
+          stroke={colors.ink}
+          strokeWidth={2.2}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </Svg>
+      <Text style={[styles.ribbonText, { color: t.fg }, textStyle]} numberOfLines={1}>
         {children}
       </Text>
     </View>
@@ -295,38 +345,46 @@ export function Btn({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
+  const reduced = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(1));
+  const pressTo = (value: number) => {
+    if (reduced) return;
+    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 5 }).start();
+  };
   const variantMap: Record<BtnVariant, { bg: string; fg: string; border: string }> = {
     primary: { bg: colors.marigold, fg: colors.ink, border: colors.ink },
     secondary: { bg: colors.cream, fg: colors.ink, border: colors.ink },
     indigo: { bg: colors.indigo, fg: colors.cream, border: colors.ink },
-    danger: { bg: colors.vermilion, fg: colors.cream, border: colors.ink },
+    danger: { bg: colors.vermilionDeep, fg: colors.cream, border: colors.ink },
     ghost: { bg: 'transparent', fg: colors.ink, border: 'transparent' },
     leaf: { bg: colors.leaf, fg: colors.cream, border: colors.ink },
   };
   const v = variantMap[variant];
-  const h = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
-  const fs = size === 'lg' ? 17 : size === 'md' ? 15.5 : 14;
+  const h = size === 'lg' ? 56 : size === 'md' ? 46 : 38;
+  const fs = size === 'lg' ? 18 : size === 'md' ? 15.5 : 14;
   const isDisabled = disabled || loading;
   return (
-    <Pressable
+    <AnimatedPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      onPressIn={() => pressTo(0.96)}
+      onPressOut={() => pressTo(1)}
+      style={[
         styles.btn,
         {
           height: h,
           backgroundColor: v.bg,
           borderColor: v.border,
-          borderWidth: variant === 'ghost' ? 0 : 2,
-          paddingHorizontal: size === 'sm' ? 14 : 18,
+          borderWidth: variant === 'ghost' ? 0 : 2.5,
+          paddingHorizontal: size === 'sm' ? 14 : 20,
           alignSelf: full ? 'stretch' : 'flex-start',
+          transform: [{ scale }],
         },
         variant !== 'ghost' && shadows.primary,
-        pressed && !isDisabled && styles.btnPressed,
         isDisabled && { opacity: 0.48 },
         style,
       ]}
@@ -339,7 +397,7 @@ export function Btn({
       <Text style={[styles.btnText, { color: v.fg, fontSize: fs }]} numberOfLines={1}>
         {label}
       </Text>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -858,15 +916,21 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
   },
   cardPadded: { padding: space.lg },
-  ribbon: {
+  ribbonWrap: {
     alignSelf: 'flex-start',
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    justifyContent: 'center',
+    minHeight: 30,
   },
-  ribbonText: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.4 },
+  ribbonText: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 14,
+    lineHeight: 17,
+    letterSpacing: 0.2,
+    paddingLeft: 11,
+    paddingRight: 21,
+    paddingVertical: 6,
+  },
   seal: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -877,10 +941,10 @@ const styles = StyleSheet.create({
   sealText: { fontFamily: fonts.bold },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: radii.pill,
+    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 3,
   },
   badgeText: { fontFamily: fonts.bold, fontSize: 11, letterSpacing: 0.2 },
@@ -888,18 +952,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 9,
     borderRadius: radii.lg,
     borderColor: colors.ink,
   },
   btnPressed: { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: '1px 1px 0px #1b1a2f' },
-  btnText: { fontFamily: fonts.bold, letterSpacing: 0.1 },
+  btnText: { fontFamily: fonts.display, fontWeight: '700', letterSpacing: 0.15 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     minHeight: 42,
-    borderRadius: radii.pill,
+    borderRadius: 14,
     borderWidth: 2,
     borderColor: colors.ink,
     paddingHorizontal: 14,
@@ -954,10 +1018,11 @@ const styles = StyleSheet.create({
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
+    borderWidth: 2.2,
     borderColor: colors.ink,
+    ...shadows.cardSmall,
   },
-  avatarText: { fontFamily: fonts.bold },
+  avatarText: { fontFamily: fonts.display, fontWeight: '700' },
   progressTrack: {
     width: '100%',
     borderWidth: 2,
@@ -1031,8 +1096,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.ink,
-    opacity: 0.35,
+    backgroundColor: colors.marigold,
     marginBottom: 8,
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },

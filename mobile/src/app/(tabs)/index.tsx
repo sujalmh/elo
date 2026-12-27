@@ -1,12 +1,12 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useAuth, deriveSkills } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { getContact, listActivities, retryProof, selectSkill } from '@/api/endpoints';
-import { EVENT_CHAT_PROMPT, type ActivitySummary } from '@/api/contracts';
+import { EVENT_CHAT_PROMPT, type ActivitySummary, type EventType } from '@/api/contracts';
 import { skillTheme } from '@/theme/skillTheme';
-import { colors, shadows, space, type as typeStyles } from '@/theme/tokens';
+import { colors, fonts, shadows } from '@/theme/tokens';
 import {
   Avatar,
   Badge,
@@ -16,31 +16,26 @@ import {
   ErrorBanner,
   NoticeBanner,
   Screen,
-  SectionHeader,
   Txt,
 } from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
-import { CheckIcon, LeafCheck, skillEmoji } from '@/components/icons';
+import { CheckIcon, LeafCheck, MicIcon, PlusIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
-import {
-  eventLabel,
-  formatMinutes,
-  formatRelativeTime,
-  formatScheduleSummary,
-} from '@/lib/format';
+import { OwlArch } from '@/components/painted/Ollie';
+import { FieldDecor, SeasonTrail } from '@/components/painted/Scenes';
+import { Flame, Star4 } from '@/components/painted/Motifs';
+import { SkillGlyph } from '@/components/painted/Glyphs';
+import { PopIn, PressBounce, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
+import { formatMinutes, formatRelativeTime } from '@/lib/format';
 
-function greetingIst(): string {
-  try {
-    const hour = Number(
-      new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date()),
-    );
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  } catch {
-    return 'Hello';
-  }
-}
+const EVENT_TITLES: Record<EventType, string> = {
+  teach_it: 'Practice Update.',
+  tricky_bit: 'Tricky Bit.',
+  from_memory: 'From Memory.',
+  remix: 'Try It Another Way.',
+  before_after: 'Then and Now.',
+};
 
 interface CtaPlan {
   primary: { label: string; onPress: () => void } | null;
@@ -148,7 +143,6 @@ export default function TodayScreen() {
   }
 
   const visual = skillTheme(selectedSkill?.themeKey ?? today.skillThemeKey);
-  const selectedFocus = selectedSkill?.focusMilestone || today.focusMilestone || 'Pick a focus from your ladder.';
   const ifThen = selectedSkill?.plan.ifThenText?.trim() || today.plan.ifThenText?.trim() || '';
   const displayName = profile.displayName.trim() || 'Friend';
   const firstName = displayName.split(/\s+/)[0] ?? displayName;
@@ -294,85 +288,198 @@ export default function TodayScreen() {
   const streak = today.streak;
   const recent = today.recentSessions ?? [];
   const showTwoMin = today.cta === 'start' && today.isScheduled;
-  const showCard = cta.panel !== null || cta.primary !== null || cta.note !== null;
+  const primaryHasMic = cta.primary ? /^(log|record|continue|answer)/i.test(cta.primary.label) : false;
 
   return (
-    <Screen bottomPad={32}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.flex}>
-          <Txt variant="eyebrow">
-            Issue {today.issueNo} · Season {today.seasonNo}
-          </Txt>
-          <Txt variant="hero" style={{ marginTop: 2 }}>
-            Today
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft}>
-            {greetingIst()}, {firstName}
-          </Txt>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open your profile"
-          onPress={() => router.navigate('/you')}
-          hitSlop={8}
-        >
-          <Avatar name={displayName} color={profile.avatarColor} size={42} />
-        </Pressable>
-      </View>
-
-      {/* Season pips + streak */}
-      <View style={styles.seasonRow}>
-        <View style={styles.pips}>
-          {[1, 2, 3, 4, 5].map((day) => {
-            const state = streak.seasonDays.find((d) => d.day === day);
-            const status = state?.status ?? (day < today.seasonDay ? 'done' : day === today.seasonDay ? 'today' : 'upcoming');
-            const done = status === 'done';
-            const isToday = status === 'today';
-            const missed = status === 'missed';
-            const bg = done ? colors.leaf : isToday ? colors.marigold : missed ? colors.vermilion : colors.cream;
-            const fg = done || missed ? colors.cream : isToday ? colors.ink : colors.inkMuted;
-            return (
-              <View key={day} style={[styles.pip, { backgroundColor: bg, borderColor: isToday ? colors.ink : 'rgba(27,26,47,0.35)' }]}>
-                {done ? (
-                  <CheckIcon size={12} color={colors.cream} strokeWidth={3.4} />
-                ) : (
-                  <Txt variant="tiny" color={fg} style={{ fontFamily: 'InstrumentSans_700Bold', fontSize: 11 }}>
-                    {day}
-                  </Txt>
-                )}
-              </View>
-            );
-          })}
-        </View>
-        <Txt variant="label" color={colors.inkSoft}>
-          {streak.current > 0 ? `${streak.current}-day streak` : 'Fresh streak'}
-        </Txt>
-      </View>
-
-      {bootstrap.creditsExhausted ? (
-        <View style={{ marginTop: 12 }}>
-          <NoticeBanner
-            tone="warn"
-            message="Ollie's voice credits are exhausted right now. Practice logs still work; scoring may be delayed."
-          />
-        </View>
-      ) : null}
-
-      {/* Skills strip */}
-      <SectionHeader
-        title="Your shelf"
-        caption={selectedSkill ? `${selectedSkill.name} · ${formatScheduleSummary(selectedSkill.plan)}` : undefined}
-        right={
-          <Pressable accessibilityRole="button" onPress={() => router.navigate('/skills')} hitSlop={8}>
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              All skills
-            </Txt>
+    <Screen
+      bottomPad={0}
+      background={colors.indigo}
+      lightStatusBar
+      decor={<FieldDecor tone="indigo" />}
+      contentStyle={styles.screenContent}
+    >
+      <View style={styles.heroZone}>
+        {/* Wordmark + Riya's medallion with streak flame */}
+        <View style={styles.topRow}>
+          <Wordmark size={34} color={colors.cream} dot={colors.marigold} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open your profile"
+            onPress={() => router.navigate('/you')}
+            hitSlop={10}
+            style={styles.avatarBtn}
+          >
+            <Avatar name={displayName} color={profile.avatarColor} size={44} />
+            <View style={styles.streakBubble}>
+              <Flame size={13} color={colors.vermilion} inner={colors.marigoldLight} />
+              <Text style={styles.streakBubbleText}>{streak.current}</Text>
+            </View>
           </Pressable>
-        }
-      />
-      {selectError ? <ErrorBanner message={selectError} /> : null}
-      {skills.length > 0 ? (
+        </View>
+
+        {bootstrap.creditsExhausted ? (
+          <View style={{ marginTop: 10 }}>
+            <NoticeBanner
+              tone="warn"
+              message="Ollie's voice credits are exhausted right now. Practice logs still work; scoring may be delayed."
+            />
+          </View>
+        ) : null}
+
+        {/* Hero: painted Owl arch, ribbon + issue tag */}
+        <View style={styles.archWrap}>
+          <PopIn delay={40} from={0.86}>
+            <OwlArch width={264} />
+          </PopIn>
+          <View style={styles.ribbonWrap}>
+            <Reveal delay={260} y={8}>
+              <View style={styles.ribbonRow}>
+                <View>
+                  <View style={styles.issueTag}>
+                    <Text style={styles.issueTagText}>Issue {String(today.issueNo).padStart(2, '0')}</Text>
+                  </View>
+                  {/*
+                    Ribbon sits over the arch's lower-left, like the board's "Riya's Day 2".
+                  */}
+                </View>
+                <View style={{ marginLeft: -6 }}>
+                  <View style={styles.dayRibbon}>
+                    <Text style={styles.dayRibbonText} numberOfLines={1}>
+                      {firstName}&apos;s Day {today.seasonDay}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </Reveal>
+          </View>
+        </View>
+
+        {/* Big painted title + one-line invitation */}
+        <Reveal delay={120} y={14}>
+          <View style={styles.skillLine}>
+            <View style={styles.skillLineGlyph}>
+              <SkillGlyph icon={selectedSkill?.icon ?? today.skillIcon} size={20} />
+            </View>
+            <Text style={styles.skillLineText} numberOfLines={1}>
+              {selectedSkill?.name ?? 'Today'}
+            </Text>
+          </View>
+          <Text style={styles.eventTitle}>{EVENT_TITLES[today.event] ?? today.event}</Text>
+          <Text style={styles.eventPrompt}>{EVENT_CHAT_PROMPT[today.event]}</Text>
+          {ifThen ? (
+            <Text style={styles.ifThenLine} numberOfLines={2}>
+              “{ifThen}”
+            </Text>
+          ) : null}
+        </Reveal>
+
+        {/* Season Trail */}
+        <Reveal delay={200} y={10}>
+          <SeasonTrail seasonDay={today.seasonDay} days={streak.seasonDays} onDark style={{ marginTop: 18 }} />
+        </Reveal>
+
+        {/* CTA zone */}
+        <View style={styles.ctaZone}>
+          {selectError ? <ErrorBanner message={selectError} /> : null}
+
+          {cta.primary ? (
+            <Reveal delay={260} y={12}>
+              <Btn
+                testID={cta.primary.label.toLowerCase().startsWith('log') ? 'today-log-cta' : 'today-primary-cta'}
+                label={cta.primary.label}
+                onPress={cta.primary.onPress}
+                icon={primaryHasMic ? <MicIcon size={22} color={colors.ink} /> : undefined}
+              />
+            </Reveal>
+          ) : null}
+
+          {showTwoMin ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openLog('rescue=1')}
+              style={styles.centerLink}
+              hitSlop={10}
+            >
+              <Text style={styles.lightLink}>
+                Short on time? Try the {today.twoMinPlan.minutes}-minute version
+              </Text>
+            </Pressable>
+          ) : null}
+
+          {cta.secondary ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={cta.secondary.onPress}
+              style={styles.centerLink}
+              hitSlop={10}
+            >
+              <Text style={styles.lightLink}>{cta.secondary.label}</Text>
+            </Pressable>
+          ) : null}
+
+          {otherProofNote ? (
+            <View style={{ marginTop: 12 }}>
+              <NoticeBanner message={otherProofNote} />
+            </View>
+          ) : null}
+
+          {cta.panel === 'rest' ? (
+            <View style={styles.slip}>
+              <View style={styles.slipHead}>
+                <LeafCheck size={20} />
+                <Text style={styles.slipTitle}>Enjoy your rest day</Text>
+              </View>
+              <Text style={styles.slipBody}>No practice needed today. Your streak is safe.</Text>
+            </View>
+          ) : null}
+
+          {cta.panel === 'sealed' ? (
+            <View style={styles.slip}>
+              <View style={styles.slipHead}>
+                <Star4 size={18} />
+                <Text style={styles.slipTitle}>Waiting for a Crewmate</Text>
+              </View>
+              <Text style={styles.slipBody}>Ollie will score it once a Crewmate vouches.</Text>
+            </View>
+          ) : null}
+
+          {cta.panel === 'technical' ? (
+            <View style={styles.slip}>
+              <Text style={styles.slipTitle}>Ollie couldn&apos;t score this yet</Text>
+              <Text style={styles.slipBody}>It&apos;s a hiccup on our side. Your proof is saved.</Text>
+              {today.proof?.id ? (
+                <>
+                  <Btn
+                    label={retrying ? 'Trying again…' : 'Try again'}
+                    variant="indigo"
+                    size="md"
+                    loading={retrying}
+                    onPress={() => void handleRetry(today.proof!.id)}
+                    style={{ marginTop: 12 }}
+                  />
+                  {retryError ? <Text style={styles.slipError}>{retryError}</Text> : null}
+                </>
+              ) : null}
+            </View>
+          ) : null}
+
+          {cta.note ? <Text style={styles.ctaNote}>{cta.note}</Text> : null}
+        </View>
+
+        {/* Shelf strip */}
+        <View style={styles.shelfHead}>
+          <View style={styles.shelfTitleRow}>
+            <Star4 size={15} />
+            <Text style={styles.shelfTitle}>Your shelf</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate('/skills')}
+            hitSlop={10}
+          >
+            <Text style={styles.shelfLink}>All skills</Text>
+          </Pressable>
+        </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -385,225 +492,87 @@ export default function TodayScreen() {
             const inkColor = isSelected ? v.ink : colors.ink;
             const pendingThis = selectingId === skill.id;
             const todayLabel = skill.todayHasProof
-              ? '✓ Proof in'
+              ? 'Proof in'
               : skill.todayCheckinId
-                ? '· Logged'
+                ? 'Logged'
                 : skill.scheduledToday
                   ? 'Today'
                   : 'Rest day';
+            const pct = skill.weeklyTargetMinutes > 0 ? Math.min(1, skill.minutesThisWeek / skill.weeklyTargetMinutes) : 0;
             return (
-              <Pressable
+              <PressBounce
                 key={skill.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${skill.name}, ${skill.minutesThisWeek} of ${skill.weeklyTargetMinutes} minutes this week`}
                 onPress={() => void chooseSkill(skill.id)}
                 disabled={selectingId !== null}
-                style={({ pressed }) => [
+                scaleTo={0.95}
+                style={[
                   styles.skillTile,
-                  {
-                    backgroundColor: isSelected ? v.bg : v.soft,
-                    borderColor: colors.ink,
-                  },
+                  { backgroundColor: isSelected ? v.bg : v.soft },
                   isSelected ? shadows.card : shadows.cardSmall,
-                  pressed && !isSelected && { opacity: 0.85 },
                 ]}
               >
                 <View style={styles.skillTileTop}>
-                  <Txt style={styles.skillTileEmoji}>{skillEmoji(skill.icon)}</Txt>
+                  <View style={[styles.glyphPlate, { backgroundColor: isSelected ? colors.cream : colors.cream }]}>
+                    <SkillGlyph icon={skill.icon} size={25} />
+                  </View>
                   {pendingThis ? (
                     <ActivityIndicator size="small" color={inkColor} />
                   ) : isSelected ? (
-                    <View style={[styles.selectedMark, { backgroundColor: v.accent }]}>
+                    <View style={styles.selectedMark}>
                       <CheckIcon size={12} color={colors.ink} strokeWidth={3.2} />
                     </View>
-                  ) : (
-                    <Txt variant="tiny" color={v.bg} style={{ fontFamily: 'InstrumentSans_700Bold' }}>
-                      {todayLabel}
-                    </Txt>
-                  )}
+                  ) : skill.todayHasProof ? (
+                    <LeafCheck size={18} />
+                  ) : null}
                 </View>
-                <Txt variant="subhead" color={inkColor} numberOfLines={1} style={{ marginTop: 6 }}>
+                <Text style={[styles.skillName, { color: inkColor }]} numberOfLines={1}>
                   {skill.name}
-                </Txt>
-                <Txt variant="tiny" color={inkColor} style={{ opacity: 0.85, marginTop: 3 }}>
-                  {skill.minutesThisWeek}/{skill.weeklyTargetMinutes} min this week
-                </Txt>
+                </Text>
+                <View style={[styles.tileTrack, { borderColor: inkColor }]}>
+                  <View
+                    style={[
+                      styles.tileFill,
+                      { width: `${Math.round(pct * 100)}%`, backgroundColor: isSelected ? v.accent : v.bg },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.skillMeta, { color: inkColor }]} numberOfLines={1}>
+                  {skill.minutesThisWeek}/{skill.weeklyTargetMinutes} min
+                </Text>
                 <View style={styles.skillTileBottom}>
-                  <Txt variant="tiny" color={inkColor} style={{ fontFamily: 'InstrumentSans_700Bold' }}>
+                  <Text style={[styles.skillElo, { color: inkColor }]} numberOfLines={1}>
                     {skill.elo?.rating != null
-                      ? `${Math.round(skill.elo.rating)} Elo`
+                      ? `Elo ${Math.round(skill.elo.rating)}`
                       : skill.lastProofScore != null
                         ? `${skill.lastProofScore.toFixed(1)} last`
                         : 'New'}
-                  </Txt>
-                  {isSelected ? (
-                    <Txt variant="tiny" color={inkColor} style={{ fontFamily: 'InstrumentSans_700Bold' }}>
-                      {todayLabel}
-                    </Txt>
-                  ) : null}
+                  </Text>
+                  <Text style={[styles.skillToday, { color: inkColor }]} numberOfLines={1}>
+                    {todayLabel}
+                  </Text>
                 </View>
-              </Pressable>
+              </PressBounce>
             );
           })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add a skill"
+            onPress={() => router.navigate('/skills')}
+            style={({ pressed }) => [styles.addTile, pressed && { opacity: 0.7 }]}
+          >
+            <PlusIcon size={22} color={colors.cream} />
+            <Text style={styles.addTileText}>Add skill</Text>
+          </Pressable>
         </ScrollView>
-      ) : null}
+      </View>
 
-      {/* Primary action card */}
-      {showCard ? (
-        <Card padded={false} style={styles.actionCard}>
-          <View style={[styles.actionBand, { backgroundColor: visual.bg }]}>
-            <View style={styles.bandEmojiWrap}>
-              <Txt style={styles.bandEmoji}>{skillEmoji(selectedSkill?.icon ?? today.skillIcon)}</Txt>
-            </View>
-            <View style={styles.flex}>
-              <Txt variant="eyebrow" color={visual.ink} style={{ opacity: 0.85 }}>
-                {selectedSkill?.name ?? 'Today'} · Day {today.seasonDay} of 5
-              </Txt>
-              <Txt variant="heading" color={visual.ink} style={{ marginTop: 1 }}>
-                {eventLabel(today.event)}
-              </Txt>
-            </View>
-            <View style={[styles.bandBadge, { borderColor: visual.ink }]}>
-              <Txt style={[typeStyles.subhead, { color: visual.ink, fontFamily: 'Fraunces_700Bold' }]}>
-                {today.proof?.proofScore != null
-                  ? today.proof.proofScore.toFixed(1)
-                  : today.proof
-                    ? '…'
-                    : `${today.plan.minutesTarget}m`}
-              </Txt>
-              <Txt variant="tiny" color={visual.ink} style={{ fontSize: 9, letterSpacing: 0.6 }}>
-                {today.proof?.proofScore != null ? 'SCORE' : today.proof ? 'PENDING' : 'TARGET'}
-              </Txt>
-            </View>
-          </View>
-
-          <View style={styles.actionBody}>
-            <Txt variant="body" color={colors.inkSoft}>
-              {EVENT_CHAT_PROMPT[today.event]}
-            </Txt>
-
-            <View style={styles.focusBox}>
-              <Txt variant="eyebrow">Today&apos;s focus</Txt>
-              <Txt variant="bodyMedium" style={{ marginTop: 3 }}>
-                {selectedFocus}
-              </Txt>
-            </View>
-
-            {ifThen ? (
-              <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 8 }}>
-                Cue: {ifThen}
-              </Txt>
-            ) : null}
-
-            {otherProofNote ? (
-              <View style={{ marginTop: 10 }}>
-                <NoticeBanner message={otherProofNote} />
-              </View>
-            ) : null}
-
-            {cta.panel === 'rest' ? (
-              <View style={styles.panel}>
-                <Txt variant="subhead">Enjoy your rest day</Txt>
-                <Txt variant="small" style={{ marginTop: 3 }}>
-                  No practice needed today. Your streak is safe.
-                </Txt>
-              </View>
-            ) : null}
-
-            {cta.panel === 'sealed' ? (
-              <View style={styles.panel}>
-                <Txt variant="subhead">Waiting for a Crewmate</Txt>
-                <Txt variant="small" style={{ marginTop: 3 }}>
-                  Ollie will score it once a Crewmate vouches.
-                </Txt>
-              </View>
-            ) : null}
-
-            {cta.panel === 'technical' ? (
-              <View style={styles.panel}>
-                <Txt variant="subhead">Ollie couldn&apos;t score this yet</Txt>
-                <Txt variant="small" style={{ marginTop: 3 }}>
-                  It&apos;s a hiccup on our side. Your proof is saved.
-                </Txt>
-                {today.proof?.id ? (
-                  <>
-                    <Btn
-                      label={retrying ? 'Trying again…' : 'Try again'}
-                      variant="secondary"
-                      size="md"
-                      loading={retrying}
-                      onPress={() => void handleRetry(today.proof!.id)}
-                      style={{ marginTop: 10 }}
-                    />
-                    {retryError ? (
-                      <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
-                        {retryError}
-                      </Txt>
-                    ) : null}
-                  </>
-                ) : null}
-              </View>
-            ) : null}
-
-            {cta.primary ? (
-              <Btn
-                testID={cta.primary.label.toLowerCase().startsWith('log') ? 'today-log-cta' : 'today-primary-cta'}
-                label={cta.primary.label}
-                onPress={cta.primary.onPress}
-                style={{ marginTop: 16 }}
-              />
-            ) : null}
-
-            {cta.secondary ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={cta.secondary.onPress}
-                style={styles.secondaryLink}
-                hitSlop={8}
-              >
-                <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-                  {cta.secondary.label}
-                </Txt>
-              </Pressable>
-            ) : null}
-
-            {cta.note ? (
-              <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
-                {cta.note}
-              </Txt>
-            ) : null}
-
-            {showTwoMin ? (
-              <View style={styles.twoMin}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <LeafCheck size={18} />
-                  <Txt variant="label">Short on time? Try {today.twoMinPlan.minutes} minutes</Txt>
-                </View>
-                <Txt variant="small" style={{ marginTop: 4 }}>
-                  {today.twoMinPlan.action}
-                </Txt>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => openLog('rescue=1')}
-                  style={{ marginTop: 8, alignSelf: 'flex-start' }}
-                  hitSlop={8}
-                >
-                  <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-                    Try the {today.twoMinPlan.minutes}-minute version
-                  </Txt>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        </Card>
-      ) : null}
-
-      {/* Today's activities */}
-      <SectionHeader
-        title="Today's activities"
-        caption="Skill sessions and Crew plans for today"
-        right={
+      {/* Paper sheet: today's activities + recent practice */}
+      <View style={styles.sheet}>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Today&apos;s activities</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() =>
@@ -611,230 +580,390 @@ export default function TodayScreen() {
                 `/activity-new?kind=skill${selectedId ? `&skillId=${encodeURIComponent(selectedId)}` : ''}`,
               )
             }
-            hitSlop={8}
+            hitSlop={10}
           >
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              + Plan
-            </Txt>
+            <Text style={styles.sectionLink}>+ Plan</Text>
           </Pressable>
-        }
-      />
-      {actError ? (
-        <ErrorBanner
-          message={actError}
-          onRetry={() => {
-            setActLoading(true);
-            void loadActivities();
-          }}
-        />
-      ) : null}
-      {actLoading && activities.length === 0 ? (
-        <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={colors.indigo} />
-          <Txt variant="small">Loading today&apos;s activities…</Txt>
         </View>
-      ) : todayActivities.length === 0 && !actError ? (
-        <Card tone="paper">
-          <Txt variant="bodyMedium">Nothing planned for today.</Txt>
-          <Txt variant="small" style={{ marginTop: 3 }}>
-            {activities.length > 0
-              ? 'Activities you answered “Not today” or “Not coming” are tucked away until you change them in Crew.'
-              : 'Set a time for a skill session or plan a Crew activity.'}
-          </Txt>
-        </Card>
-      ) : (
-        todayActivities.map((activity) => (
-          <ActivityCard
-            key={activity.id}
-            activity={activity}
-            onChanged={updateActivity}
-            callReady={callReady}
-            onDoNow={(a) =>
-              router.push(a.skillId ? `/log?skillId=${encodeURIComponent(a.skillId)}` : '/log')
-            }
+
+        {actError ? (
+          <ErrorBanner
+            message={actError}
+            onRetry={() => {
+              setActLoading(true);
+              void loadActivities();
+            }}
           />
-        ))
-      )}
-
-      {/* Recent practice */}
-      {recent.length > 0 ? (
-        <>
-          <SectionHeader title="Recent practice" />
-          <Card padded={false} style={{ overflow: 'hidden' }}>
-            {recent.slice(0, 4).map((session, index) => {
-              const statusTone =
-                session.status === 'scored'
-                  ? 'leaf'
-                  : session.status === 'needs_witness'
-                    ? 'marigold'
-                    : session.status === 'rejected'
-                      ? 'vermilion'
-                      : 'neutral';
-              const statusText =
-                session.status === 'scored'
-                  ? 'Scored'
-                  : session.status === 'needs_witness'
-                    ? 'Crewmate'
-                    : session.status === 'rejected'
-                      ? 'Not used'
-                      : session.status === 'pending'
-                        ? 'Scoring'
-                        : 'Practice';
-              const row = (
-                <View style={[styles.recentRow, index < Math.min(recent.length, 4) - 1 && styles.recentRowBorder]}>
-                  {session.photoUrl ? (
-                    <Image source={{ uri: session.photoUrl }} style={styles.recentPhoto} />
-                  ) : (
-                    <View style={styles.recentIcon}>
-                      <Txt style={{ fontSize: 18 }}>{skillEmoji(selectedSkill?.icon)}</Txt>
-                    </View>
-                  )}
-                  <View style={styles.flex}>
-                    <Txt variant="bodyMedium" numberOfLines={1}>
-                      {session.minutes} min · {eventLabel(session.event)}
-                    </Txt>
-                    <Txt variant="small" numberOfLines={1}>
-                      {session.note?.trim() ? session.note.trim() : session.proofDate}
-                      {session.isBonus ? ' · Bonus' : ''}
-                      {session.isRescue ? ' · Rescue' : ''}
-                    </Txt>
-                  </View>
-                  {session.proofScore != null ? (
-                    <Badge label={session.proofScore.toFixed(1)} tone="leaf" />
-                  ) : (
-                    <Badge label={statusText} tone={statusTone} />
-                  )}
-                </View>
-              );
-              return session.proofId ? (
-                <Pressable
-                  key={`${session.proofId}-${index}`}
-                  accessibilityRole="button"
-                  onPress={() => openReceipt(session.proofId as string)}
-                >
-                  {row}
-                </Pressable>
-              ) : (
-                <View key={`${session.proofDate}-${index}`}>{row}</View>
-              );
-            })}
+        ) : null}
+        {actLoading && activities.length === 0 ? (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator size="small" color={colors.indigo} />
+            <Text style={styles.loadingText}>Loading today&apos;s activities…</Text>
+          </View>
+        ) : todayActivities.length === 0 && !actError ? (
+          <Card tone="paper">
+            <Txt variant="bodyMedium">Nothing planned for today.</Txt>
+            <Txt variant="small" style={{ marginTop: 3 }}>
+              {activities.length > 0
+                ? 'Activities you answered “Not today” or “Not coming” are tucked away until you change them in Crew.'
+                : 'Set a time for a skill session or plan a Crew activity.'}
+            </Txt>
           </Card>
-        </>
-      ) : null}
+        ) : (
+          todayActivities.map((activity) => (
+            <ActivityCard
+              key={activity.id}
+              activity={activity}
+              onChanged={updateActivity}
+              callReady={callReady}
+              onDoNow={(a) =>
+                router.push(a.skillId ? `/log?skillId=${encodeURIComponent(a.skillId)}` : '/log')
+              }
+            />
+          ))
+        )}
 
-      <Txt variant="tiny" style={{ textAlign: 'center', marginTop: 22 }}>
-        {formatMinutes(selectedSkill?.minutesThisWeek ?? 0)} practised this week
-        {recent[0] ? ` · Last logged ${formatRelativeTime(recent[0].proofDate ? `${recent[0].proofDate}T12:00:00+05:30` : '')}` : ''}
-      </Txt>
+        {recent.length > 0 ? (
+          <>
+            <View style={[styles.sectionHead, { marginTop: 24 }]}>
+              <View style={styles.shelfTitleRow}>
+                <Text style={styles.sectionTitle}>Recent practice</Text>
+              </View>
+            </View>
+            <Card padded={false} style={{ overflow: 'hidden' }}>
+              {recent.slice(0, 4).map((session, index) => {
+                const statusTone =
+                  session.status === 'scored'
+                    ? 'leaf'
+                    : session.status === 'needs_witness'
+                      ? 'marigold'
+                      : session.status === 'rejected'
+                        ? 'vermilion'
+                        : 'neutral';
+                const statusText =
+                  session.status === 'scored'
+                    ? 'Scored'
+                    : session.status === 'needs_witness'
+                      ? 'Crewmate'
+                      : session.status === 'rejected'
+                        ? 'Not used'
+                        : session.status === 'pending'
+                          ? 'Scoring'
+                          : 'Practice';
+                const row = (
+                  <View style={[styles.recentRow, index < Math.min(recent.length, 4) - 1 && styles.recentRowBorder]}>
+                    {session.photoUrl ? (
+                      <Image source={{ uri: session.photoUrl }} style={styles.recentPhoto} />
+                    ) : (
+                      <View style={[styles.recentIcon, { backgroundColor: visual.soft }]}>
+                        <SkillGlyph icon={selectedSkill?.icon ?? today.skillIcon} size={22} />
+                      </View>
+                    )}
+                    <View style={styles.flex}>
+                      <Text style={styles.recentTitle} numberOfLines={1}>
+                        {session.minutes} min · {EVENT_TITLES[session.event]?.replace(/\.$/, '') ?? session.event}
+                      </Text>
+                      <Text style={styles.recentNote} numberOfLines={1}>
+                        {session.note?.trim() ? session.note.trim() : session.proofDate}
+                        {session.isBonus ? ' · Bonus' : ''}
+                        {session.isRescue ? ' · Rescue' : ''}
+                      </Text>
+                    </View>
+                    {session.proofScore != null ? (
+                      <Badge label={session.proofScore.toFixed(1)} tone="leaf" />
+                    ) : (
+                      <Badge label={statusText} tone={statusTone} />
+                    )}
+                  </View>
+                );
+                return session.proofId ? (
+                  <Pressable
+                    key={`${session.proofId}-${index}`}
+                    accessibilityRole="button"
+                    onPress={() => openReceipt(session.proofId as string)}
+                  >
+                    {row}
+                  </Pressable>
+                ) : (
+                  <View key={`${session.proofDate}-${index}`}>{row}</View>
+                );
+              })}
+            </Card>
+          </>
+        ) : null}
+
+        <Text style={styles.footNote}>
+          {formatMinutes(selectedSkill?.minutesThisWeek ?? 0)} practised this week
+          {recent[0]
+            ? ` · Last logged ${formatRelativeTime(recent[0].proofDate ? `${recent[0].proofDate}T12:00:00+05:30` : '')}`
+            : ''}
+        </Text>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14 },
-  seasonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
-  pips: { flexDirection: 'row', gap: 6 },
-  pip: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+  screenContent: { paddingHorizontal: 0 },
+  heroZone: { paddingHorizontal: 20 },
+
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  avatarBtn: { position: 'relative' },
+  streakBubble: {
+    position: 'absolute',
+    right: -8,
+    bottom: -6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    minWidth: 28,
+    justifyContent: 'center',
+    borderRadius: 11,
     borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+  },
+  streakBubbleText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14, color: colors.ink },
+
+  archWrap: { alignItems: 'center', marginTop: 10 },
+  ribbonWrap: { position: 'absolute', left: 2, bottom: 6 },
+  ribbonRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  issueTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.cream,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderBottomWidth: 0,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    paddingHorizontal: 8,
+    paddingTop: 3,
+    paddingBottom: 3,
+    marginLeft: 10,
+  },
+  issueTagText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.ink, letterSpacing: 0.3 },
+  dayRibbon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.marigold,
+    borderWidth: 2.4,
+    borderColor: colors.ink,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    paddingLeft: 10,
+    paddingRight: 22,
+    paddingVertical: 5,
+    maxWidth: 230,
+    ...shadows.cardSmall,
+  },
+  dayRibbonText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, lineHeight: 19, color: colors.ink },
+
+  skillLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 4 },
+  skillLineGlyph: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  strip: { marginHorizontal: -space.xl },
-  stripContent: { paddingHorizontal: space.xl, paddingBottom: 6, gap: 10 },
+  skillLineText: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 19,
+    letterSpacing: 0.2,
+    color: colors.marigoldLight,
+  },
+  eventTitle: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 44,
+    lineHeight: 48,
+    letterSpacing: -0.8,
+    color: colors.cream,
+    marginTop: 4,
+  },
+  eventPrompt: {
+    fontFamily: fonts.medium,
+    fontSize: 16.5,
+    lineHeight: 23,
+    color: 'rgba(251,241,222,0.9)',
+    marginTop: 6,
+    maxWidth: 330,
+  },
+  ifThenLine: {
+    fontFamily: fonts.displayItalic,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(255,198,75,0.95)',
+    marginTop: 8,
+    maxWidth: 330,
+  },
+
+  ctaZone: { marginTop: 18 },
+  centerLink: { alignSelf: 'center', marginTop: 14, paddingHorizontal: 8, paddingVertical: 2 },
+  lightLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+    textAlign: 'center',
+  },
+  ctaNote: {
+    fontFamily: fonts.medium,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: 'rgba(251,241,222,0.86)',
+    textAlign: 'center',
+    marginTop: 10,
+  },
+
+  slip: {
+    backgroundColor: colors.cream,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 18,
+    padding: 14,
+    marginTop: 14,
+    ...shadows.cardSmall,
+  },
+  slipHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  slipTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 23, color: colors.ink },
+  slipBody: { fontFamily: fonts.body, fontSize: 14.5, lineHeight: 20, color: colors.inkSoft, marginTop: 4 },
+  slipError: { fontFamily: fonts.semibold, fontSize: 13, marginTop: 8, color: colors.vermilionDeep },
+
+  shelfHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 26,
+    marginBottom: 10,
+  },
+  shelfTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
+  shelfTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 26, color: colors.cream },
+  shelfLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+  },
+  strip: { marginHorizontal: -20 },
+  stripContent: { paddingHorizontal: 20, paddingBottom: 8, paddingTop: 2, gap: 12 },
   skillTile: {
-    width: 152,
-    borderRadius: 16,
-    borderWidth: 2,
+    width: 146,
+    borderRadius: 18,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
     padding: 12,
   },
-  skillTileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  skillTileEmoji: { fontSize: 22, lineHeight: 26 },
-  selectedMark: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
+  skillTileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 38 },
+  glyphPlate: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 2,
     borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  selectedMark: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 17.5, lineHeight: 22, marginTop: 8 },
+  tileTrack: {
+    height: 7,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(251,241,222,0.55)',
+    overflow: 'hidden',
+    marginTop: 7,
+  },
+  tileFill: { height: '100%', borderRadius: 2 },
+  skillMeta: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 16, marginTop: 6, opacity: 0.85 },
   skillTileBottom: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 8,
+    marginTop: 5,
     gap: 4,
   },
-  actionCard: { marginTop: 18, overflow: 'hidden' },
-  actionBand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderBottomWidth: 2,
-    borderBottomColor: colors.ink,
-  },
-  bandEmojiWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  skillElo: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, opacity: 0.95 },
+  skillToday: { fontFamily: fonts.semibold, fontSize: 11, lineHeight: 15, opacity: 0.8 },
+  addTile: {
+    width: 96,
+    minHeight: 132,
+    borderRadius: 18,
     borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: 'rgba(251,241,222,0.85)',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(251,241,222,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  bandEmoji: { fontSize: 21, lineHeight: 25 },
-  bandBadge: {
-    borderWidth: 2,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+  addTileText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.cream },
+
+  sheet: {
+    backgroundColor: colors.cream,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderColor: colors.ink,
+    marginTop: 26,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 28,
+  },
+  sectionHead: {
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(251,241,222,0.7)',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
   },
-  actionBody: { padding: 16 },
-  focusBox: {
-    marginTop: 12,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  sectionTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 26, color: colors.ink },
+  sectionLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 13.5,
+    color: colors.indigo,
+    textDecorationLine: 'underline',
   },
-  panel: {
-    marginTop: 12,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 12,
-    backgroundColor: colors.paper,
-    padding: 12,
-  },
-  secondaryLink: { alignSelf: 'center', marginTop: 14, paddingVertical: 4 },
-  twoMin: {
-    marginTop: 16,
-    borderTopWidth: 2,
-    borderTopColor: 'rgba(27,26,47,0.14)',
-    paddingTop: 12,
-  },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  recentRowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.12)' },
-  recentPhoto: { width: 42, height: 42, borderRadius: 10, borderWidth: 2, borderColor: colors.ink },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, marginBottom: 10 },
+  loadingText: { fontFamily: fonts.medium, fontSize: 14, color: colors.inkSoft },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 13, paddingVertical: 11 },
+  recentRowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.14)' },
+  recentPhoto: { width: 42, height: 42, borderRadius: 12, borderWidth: 2, borderColor: colors.ink },
   recentIcon: {
     width: 42,
     height: 42,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 2,
     borderColor: colors.ink,
-    backgroundColor: colors.marigoldSoft,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  recentTitle: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, color: colors.ink },
+  recentNote: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginTop: 1 },
+  footNote: {
+    fontFamily: fonts.medium,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: colors.inkSoft,
+    textAlign: 'center',
+    marginTop: 22,
   },
 });

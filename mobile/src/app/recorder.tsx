@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
   RecordingPresets,
@@ -23,10 +24,13 @@ import {
   type RecallQuestionsResponse,
 } from '@/api/contracts';
 import { skillVisualFor } from '@/theme/skillTheme';
-import { colors, fonts, radii, shadows } from '@/theme/tokens';
-import { Btn, Card, ErrorBanner, ErrorState, Field, NoticeBanner, ProgressBar, Ribbon, Screen, Txt, TopBar } from '@/components/ui';
-import { CheckIcon, MicIcon, skillEmoji, VolumeIcon } from '@/components/icons';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Btn, Card, ErrorBanner, ErrorState, Field, NoticeBanner, Ribbon, Screen, Txt, TopBar } from '@/components/ui';
+import { CheckIcon, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
+import { VintageMic, SkillGlyph } from '@/components/painted/Glyphs';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { PulseRings, WaveBars } from '@/components/painted/Motion';
 import { countWords, eventLabel } from '@/lib/format';
 
 type Phase =
@@ -513,7 +517,6 @@ export default function RecorderScreen() {
   }
 
   const look = skillVisualFor(context.skill.name);
-  const visual = { bg: look.bg, soft: look.soft, ink: look.ink, accent: look.accent };
   const event = context.event;
   const cues = CUES[event];
   const progress = maxMs > 0 ? Math.min(1, elapsedMs / maxMs) : 0;
@@ -531,10 +534,27 @@ export default function RecorderScreen() {
   const elapsedSec = Math.floor(elapsedMs / 1000);
   const remainingToMin = Math.max(0, bounds.min - elapsedSec);
 
+  const totalText = formatClock(bounds.max * 1000);
+  const statusText = requesting
+    ? 'Opening the microphone…'
+    : recording
+      ? canStop
+        ? 'You can stop now, or keep going up to the limit.'
+        : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
+      : stopping
+        ? 'Saving your take…'
+        : phase === 'failed'
+          ? 'Try recording again, or type your proof instead.'
+          : 'Tap the microphone and speak naturally.';
+
   return (
     <Screen
       keyboard
       bottomPad={typedMode && !showRecall ? 28 : 44}
+      background={colors.vermilion}
+      lightStatusBar
+      decor={<FieldDecor tone="vermilion" />}
+      contentStyle={styles.screenContent}
       footer={
         typedMode && !showRecall ? (
           <Btn
@@ -546,27 +566,36 @@ export default function RecorderScreen() {
         ) : undefined
       }
     >
-      <TopBar title="Record your proof" />
+      <TopBar
+        title="Record your proof"
+        tone="light"
+        onBack={() => {
+          if (router.canGoBack()) router.back();
+          else router.replace('/' as never);
+        }}
+      />
 
-      <Card tone="cream" style={styles.contextCard}>
-        <View style={[styles.skillTile, { backgroundColor: visual.bg }]}>
-          <Txt style={styles.skillEmoji}>{skillEmoji(look.icon)}</Txt>
+      {/* Context strip: painted skill glyph, skill name, mode ribbon */}
+      <View style={styles.contextRow}>
+        <View style={styles.glyphPlate}>
+          <SkillGlyph icon={look.icon} size={26} />
         </View>
         <View style={styles.flex}>
-          <Txt variant="subhead">{context.skill.name}</Txt>
-          <Txt variant="small" color={colors.inkSoft}>
-            {context.checkin.loggedMinutes} min logged · Issue {context.issueNo}
-          </Txt>
+          <Text style={styles.skillName} numberOfLines={1}>
+            {context.skill.name}
+          </Text>
+          <Text style={styles.skillMeta} numberOfLines={1}>
+            {context.checkin.loggedMinutes} min logged · Issue {String(context.issueNo).padStart(2, '0')}
+          </Text>
         </View>
-        <Ribbon tone={mode === 'rescue' ? 'vermilion' : mode === 'bonus' ? 'leaf' : 'indigo'}>
+        <Ribbon tone={mode === 'rescue' ? 'indigo' : mode === 'bonus' ? 'leaf' : 'cream'} textStyle={{ fontSize: 12.5, paddingLeft: 9, paddingRight: 17 }}>
           {modeLabel}
         </Ribbon>
-      </Card>
+      </View>
 
-      <Txt variant="title" style={{ marginTop: 16 }}>
-        {eventLabel(event)}
-      </Txt>
-      <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
+      {/* Big painted event title */}
+      <Text style={styles.eventTitle}>{eventLabel(event)}.</Text>
+      <Text style={styles.eventSub}>
         {mode === 'rescue'
           ? 'A short rescue proof — one honest update is enough.'
           : mode === 'bonus'
@@ -574,7 +603,7 @@ export default function RecorderScreen() {
             : event === 'from_memory'
               ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
               : 'Tell Ollie what you practised and one concrete example.'}
-      </Txt>
+      </Text>
 
       {photoWarning ? (
         <View style={{ marginTop: 12 }}>
@@ -603,8 +632,8 @@ export default function RecorderScreen() {
       {showRecall ? (
         <View style={styles.recallWrap} testID="recall-prestep">
           {recallState === 'error' ? (
-            <Card tone="vermilionSoft" style={{ marginTop: 16 }}>
-              <Txt variant="subhead">We couldn’t load your From Memory questions</Txt>
+            <Card tone="cream" style={{ marginTop: 16 }}>
+              <Text style={styles.cardHeading}>We couldn’t load your From Memory questions</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
                 {recallError ?? 'Something went wrong picking your questions. Try again.'}
               </Txt>
@@ -633,15 +662,11 @@ export default function RecorderScreen() {
             </Card>
           ) : recallState === 'ready' && recall ? (
             <>
-              <Txt variant="eyebrow" style={{ marginTop: 18 }}>
-                Before you record
-              </Txt>
-              <Txt variant="title" style={{ marginTop: 4 }}>
-                Ollie’s two questions
-              </Txt>
-              <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
+              <Text style={styles.recallKicker}>Before you record</Text>
+              <Text style={styles.recallTitle}>Ollie’s two questions</Text>
+              <Text style={styles.recallSub}>
                 Read or hear both first. Then answer both in one proof — a voice take or a typed proof.
-              </Txt>
+              </Text>
               {recallNotice ? (
                 <View style={{ marginTop: 12 }} testID="recall-notice">
                   <NoticeBanner tone="warn" message={recallNotice} />
@@ -665,9 +690,9 @@ export default function RecorderScreen() {
                 }}
                 style={{ marginTop: 16 }}
               />
-              <Txt variant="tiny" color={colors.inkSoft} style={{ textAlign: 'center', marginTop: 8 }}>
+              <Text style={styles.recallFine}>
                 These questions last 15 minutes. If they expire, Ollie will pick two fresh ones.
-              </Txt>
+              </Text>
             </>
           ) : (
             <Card tone="cream" style={{ marginTop: 16, alignItems: 'center', paddingVertical: 24 }}>
@@ -699,7 +724,7 @@ export default function RecorderScreen() {
               multiline
               maxLength={4000}
               editable={!submitting}
-              inputStyle={{ minHeight: 132 }}
+              inputStyle={{ minHeight: 132, backgroundColor: '#FFF9EE' }}
               hint={`${typedWords}/${TYPED_PROOF_MIN_WORDS} words minimum`}
             />
             {submitError ? <ErrorBanner message={submitError} /> : null}
@@ -724,31 +749,146 @@ export default function RecorderScreen() {
             </Pressable>
           </Card>
         </>
+      ) : phase === 'take' && take ? (
+        <Card tone="cream" style={{ marginTop: 18, padding: 18 }}>
+          <Text style={styles.takeKicker}>Take saved</Text>
+          <Text style={styles.takeClock}>
+            {formatClock(take.durationMs)}
+            <Text style={styles.takeClockTotal}> / {totalText}</Text>
+          </Text>
+          <Txt variant="small" style={{ marginTop: 4 }}>
+            Within the {bounds.min}–{bounds.max} second range. Give it a listen, then send it to Ollie.
+          </Txt>
+          <View style={{ marginTop: 12 }}>
+            <TakePlayback uri={take.uri} />
+          </View>
+          {submitError ? (
+            <View style={{ marginTop: 12 }}>
+              <ErrorBanner message={submitError} />
+            </View>
+          ) : null}
+          <Btn
+            testID="recorder-send"
+            label={submitting ? 'Sending to Ollie…' : 'Send to Ollie'}
+            onPress={() => void submitVoice()}
+            loading={submitting}
+            style={{ marginTop: 14 }}
+          />
+          {submitting ? (
+            <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
+              Uploading your take and listening for what you said. This can take a few seconds.
+            </Txt>
+          ) : (
+            <View style={styles.takeActions}>
+              <Btn
+                label="Record again"
+                variant="secondary"
+                size="md"
+                full={false}
+                onPress={discardTake}
+                style={{ flexGrow: 1 }}
+              />
+              <Btn
+                label="Type it instead"
+                variant="ghost"
+                size="md"
+                full={false}
+                onPress={() => {
+                  discardTake();
+                  setTypedMode(true);
+                }}
+                style={{ flexGrow: 1 }}
+              />
+            </View>
+          )}
+        </Card>
       ) : (
-        <>
-          {/* The three cues, with live highlight while recording */}
-          <View style={styles.cues}>
+        <View style={styles.recordArea}>
+          {/* Studio dial: 28-tick marigold progress ring around the painted mic */}
+          <View style={styles.dialBox}>
+            <PulseRings active={recording} size={DIAL_RING} color={colors.cream} />
+            <StudioDial
+              size={DIAL_SIZE}
+              progress={progress}
+              active={recording}
+              busy={requesting || stopping}
+              disabled={requesting || stopping || !voiceAllowed || (recording && !canStop)}
+              onPress={() => {
+                if (recording) void stopTake();
+                else void startRecording();
+              }}
+              testID={recording ? 'recorder-stop' : 'recorder-start'}
+              accessibilityLabel={recording ? 'Stop recording' : 'Start recording'}
+              accessibilityState={{
+                disabled: requesting || stopping || !voiceAllowed || (recording && !canStop),
+              }}
+            />
+          </View>
+
+          <Text style={styles.clock}>
+            {formatClock(elapsedMs)}
+            <Text style={styles.clockTotal}> / {totalText}</Text>
+          </Text>
+          <Text style={styles.statusLine}>{statusText}</Text>
+
+          {recordError ? (
+            <View style={{ marginTop: 12 }}>
+              <ErrorBanner message={recordError} />
+            </View>
+          ) : null}
+
+          {/* Cue slip: three friendly lines, the live one highlighted */}
+          <View style={styles.cuesCard}>
             {cues.map((cue, index) => {
               const active = index === activeCue && showCueProgress;
               return (
                 <View key={cue} style={[styles.cueRow, active && styles.cueRowActive]}>
-                  <View style={[styles.cueNum, active && { backgroundColor: colors.ink }]}>
-                    <Txt variant="label" color={active ? colors.cream : colors.ink} style={{ fontSize: 12 }}>
-                      {index + 1}
-                    </Txt>
+                  <View style={[styles.cueDot, active && styles.cueDotActive]}>
+                    <Text style={[styles.cueDotText, active && styles.cueDotTextActive]}>{index + 1}</Text>
                   </View>
-                  <Txt variant={active ? 'bodyMedium' : 'body'} style={styles.flex}>
+                  <Text style={[styles.cueText, active && styles.cueTextActive]} numberOfLines={2}>
                     {cue}
-                  </Txt>
-                  {active ? <CheckIcon size={16} color={colors.ink} /> : null}
+                  </Text>
+                  {active ? <CheckIcon size={17} color={colors.ink} /> : null}
                 </View>
               );
             })}
           </View>
 
+          <View style={styles.waveWrap}>
+            <WaveBars
+              active={recording}
+              bars={26}
+              height={36}
+              barWidth={4}
+              gap={4}
+              color="rgba(251,241,222,0.78)"
+              activeColor={colors.marigoldLight}
+              progress={recording ? progress : undefined}
+              seed={5}
+            />
+          </View>
+
+          {recording ? <Text style={styles.tapHint}>{canStop ? 'Tap to stop' : 'Keep going…'}</Text> : null}
+
+          {!recording && !stopping && !requesting ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setTypedMode(true);
+                setSubmitError(null);
+                setRecordError(null);
+              }}
+              style={styles.linkBtn}
+              hitSlop={8}
+            >
+              <Text style={styles.lightLink}>Type it instead</Text>
+            </Pressable>
+          ) : null}
+
           {phase === 'permission-denied' ? (
-            <Card tone="vermilionSoft" style={{ marginTop: 16 }}>
-              <Txt variant="subhead">Microphone is blocked</Txt>
+            <Card tone="cream" style={{ marginTop: 16 }}>
+              <Text style={styles.cardHeading}>Microphone is blocked</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
                 Allow microphone access for Expo Go in Settings to record, or type your proof instead.
               </Txt>
@@ -776,246 +916,167 @@ export default function RecorderScreen() {
               </Pressable>
             </Card>
           ) : null}
-
-          {phase === 'take' && take ? (
-            <Card tone="marigoldSoft" style={{ marginTop: 16 }}>
-              <Txt variant="eyebrow">Take saved</Txt>
-              <Txt variant="title" style={{ marginTop: 2 }}>
-                {formatClock(take.durationMs)}
-              </Txt>
-              <Txt variant="small" style={{ marginTop: 2 }}>
-                Within the {bounds.min}–{bounds.max} second range. Give it a listen, then send it to Ollie.
-              </Txt>
-              <View style={{ marginTop: 12 }}>
-                <TakePlayback uri={take.uri} />
-              </View>
-              {submitError ? (
-                <View style={{ marginTop: 12 }}>
-                  <ErrorBanner message={submitError} />
-                </View>
-              ) : null}
-              <Btn
-                testID="recorder-send"
-                label={submitting ? 'Sending to Ollie…' : 'Send to Ollie'}
-                onPress={() => void submitVoice()}
-                loading={submitting}
-                style={{ marginTop: 12 }}
-              />
-              {submitting ? (
-                <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
-                  Uploading your take and listening for what you said. This can take a few seconds.
-                </Txt>
-              ) : (
-                <View style={styles.takeActions}>
-                  <Btn
-                    label="Record again"
-                    variant="secondary"
-                    size="md"
-                    full={false}
-                    onPress={discardTake}
-                    style={{ flexGrow: 1 }}
-                  />
-                  <Btn
-                    label="Type it instead"
-                    variant="ghost"
-                    size="md"
-                    full={false}
-                    onPress={() => {
-                      discardTake();
-                      setTypedMode(true);
-                    }}
-                    style={{ flexGrow: 1 }}
-                  />
-                </View>
-              )}
-            </Card>
-          ) : (
-            <View style={styles.recordArea}>
-              <Txt variant="eyebrow" style={{ textAlign: 'center', marginTop: 18 }}>
-                {recording || stopping ? 'Recording' : 'Ready when you are'}
-              </Txt>
-              <Txt style={styles.clock}>{formatClock(elapsedMs)}</Txt>
-              <Txt variant="small" color={colors.inkSoft} style={{ textAlign: 'center', marginBottom: 10 }}>
-                {bounds.min}–{bounds.max} seconds · {mode === 'rescue' ? 'rescue' : mode === 'bonus' ? 'bonus' : 'full'} proof
-              </Txt>
-              <ProgressBar
-                value={progress}
-                height={14}
-                color={elapsedSec >= bounds.min ? colors.leaf : colors.marigold}
-              />
-              <Txt variant="small" color={colors.inkSoft} style={{ textAlign: 'center', marginTop: 8 }}>
-                {requesting
-                  ? 'Opening the microphone…'
-                  : recording
-                    ? canStop
-                      ? 'You can stop now, or keep going up to the limit.'
-                      : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
-                    : stopping
-                      ? 'Saving your take…'
-                      : phase === 'failed'
-                        ? 'Try recording again, or type your proof instead.'
-                        : 'Tap the microphone and speak naturally.'}
-              </Txt>
-
-              {recordError ? (
-                <View style={{ marginTop: 12 }}>
-                  <ErrorBanner message={recordError} />
-                </View>
-              ) : null}
-
-              <View style={styles.recordBtnWrap}>
-                <Pressable
-                  testID={recording ? 'recorder-stop' : 'recorder-start'}
-                  accessibilityRole="button"
-                  accessibilityLabel={recording ? 'Stop recording' : 'Start recording'}
-                  accessibilityState={{ disabled: requesting || stopping || !voiceAllowed || (recording && !canStop) }}
-                  disabled={requesting || stopping || !voiceAllowed || (recording && !canStop)}
-                  onPress={() => {
-                    if (recording) void stopTake();
-                    else void startRecording();
-                  }}
-                  style={({ pressed }) => [
-                    styles.recordBtn,
-                    recording && styles.recordBtnRecording,
-                    (requesting || stopping || !voiceAllowed || (recording && !canStop)) && { opacity: 0.5 },
-                    pressed && styles.recordBtnPressed,
-                  ]}
-                >
-                  {requesting || stopping ? (
-                    <ActivityIndicator size="large" color={colors.cream} />
-                  ) : recording ? (
-                    <View style={styles.stopSquare} />
-                  ) : (
-                    <MicIcon size={42} color={colors.cream} />
-                  )}
-                </Pressable>
-                <Txt variant="label" style={{ marginTop: 12 }}>
-                  {requesting
-                    ? 'Opening microphone…'
-                    : recording
-                      ? canStop
-                        ? 'Tap to stop'
-                        : 'Keep going…'
-                      : 'Start recording'}
-                </Txt>
-              </View>
-
-              {!recording && !stopping && !requesting ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setTypedMode(true);
-                    setSubmitError(null);
-                    setRecordError(null);
-                  }}
-                  style={styles.linkBtn}
-                  hitSlop={8}
-                >
-                  <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-                    Type it instead
-                  </Txt>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-        </>
+        </View>
       )}
     </Screen>
   );
 }
 
+const DIAL_SIZE = 162;
+const DIAL_RING = DIAL_SIZE + 36;
+
+/** The Recorder's interactive studio dial: 28 marigold ticks that fill with time. */
+function StudioDial({
+  size,
+  progress,
+  active,
+  busy,
+  disabled,
+  onPress,
+  testID,
+  accessibilityLabel,
+  accessibilityState,
+}: {
+  size: number;
+  progress: number;
+  active: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onPress: () => void;
+  testID: string;
+  accessibilityLabel: string;
+  accessibilityState: { disabled: boolean };
+}) {
+  const ring = size + 36;
+  const c = ring / 2;
+  const r = c - 8;
+  const ticks = 28;
+  return (
+    <View style={{ width: ring, height: ring, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={ring} height={ring} viewBox={`0 0 ${ring} ${ring}`} style={StyleSheet.absoluteFill}>
+        {Array.from({ length: ticks }).map((_, i) => {
+          const lit = i / ticks < progress;
+          return (
+            <Line
+              key={i}
+              x1={c}
+              y1={c - r}
+              x2={c}
+              y2={c - r + 12}
+              stroke={lit ? colors.marigoldLight : 'rgba(251,241,222,0.42)'}
+              strokeWidth={lit ? 5.4 : 4.4}
+              strokeLinecap="round"
+              transform={`rotate(${(i * 360) / ticks} ${c} ${c})`}
+            />
+          );
+        })}
+      </Svg>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={accessibilityState}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.dialBtn,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: active ? colors.ink : colors.indigo,
+          },
+          pressed && !disabled && { transform: [{ scale: 0.955 }] },
+          disabled && { opacity: 0.74 },
+        ]}
+      >
+        {busy ? (
+          <ActivityIndicator size="large" color={colors.cream} />
+        ) : active ? (
+          <View style={styles.stopSquare} />
+        ) : (
+          <VintageMic size={Math.round(size * 0.56)} />
+        )}
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  screenContent: { paddingHorizontal: 20 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  contextCard: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, padding: 12, paddingRight: 14 },
-  skillTile: {
-    width: 40,
-    height: 40,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skillEmoji: { fontSize: 19, lineHeight: 23 },
-  cues: { marginTop: 16, gap: 8 },
-  cueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 2,
-    borderColor: 'rgba(27,26,47,0.28)',
-    borderRadius: 12,
-    backgroundColor: colors.cream,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  cueRowActive: {
-    borderColor: colors.ink,
-    backgroundColor: colors.marigold,
-  },
-  cueNum: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
+
+  contextRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
+  glyphPlate: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    borderWidth: 2.2,
     borderColor: colors.ink,
     backgroundColor: colors.cream,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  recordArea: { marginTop: 14 },
-  clock: {
+  skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 23, color: colors.cream },
+  skillMeta: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(251,241,222,0.86)', marginTop: 1 },
+
+  eventTitle: {
     fontFamily: fonts.display,
-    fontSize: 58,
-    lineHeight: 64,
-    color: colors.ink,
-    textAlign: 'center',
-    marginTop: 2,
-    marginBottom: 2,
-    letterSpacing: 1,
+    fontWeight: '700',
+    fontSize: 36,
+    lineHeight: 40,
+    letterSpacing: -0.6,
+    color: colors.cream,
+    marginTop: 16,
   },
-  recordBtnWrap: { alignItems: 'center', marginTop: 18 },
-  recordBtn: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: colors.vermilion,
-    borderWidth: 4,
-    borderColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '4px 5px 0px #1b1a2f',
+  eventSub: {
+    fontFamily: fonts.medium,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: 'rgba(251,241,222,0.9)',
+    marginTop: 4,
+    maxWidth: 330,
   },
-  recordBtnRecording: { backgroundColor: colors.vermilionDeep },
-  recordBtnPressed: { transform: [{ translateX: 2 }, { translateY: 3 }], boxShadow: '2px 2px 0px #1b1a2f' },
-  stopSquare: {
-    width: 30,
-    height: 30,
-    borderRadius: 6,
-    backgroundColor: colors.cream,
-  },
-  linkBtn: { alignSelf: 'center', marginTop: 14, paddingVertical: 6, paddingHorizontal: 10 },
-  playBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: radii.pill,
-    backgroundColor: colors.cream,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    ...shadows.cardSmall,
-  },
-  takeActions: { flexDirection: 'row', gap: 8, marginTop: 12, alignItems: 'center' },
+
+  /* Recall pre-step */
   recallWrap: { marginTop: 2 },
-  recallQHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recallKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    color: colors.marigoldLight,
+    marginTop: 18,
+  },
+  recallTitle: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 28,
+    lineHeight: 33,
+    color: colors.cream,
+    marginTop: 4,
+  },
+  recallSub: {
+    fontFamily: fonts.medium,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: 'rgba(251,241,222,0.9)',
+    marginTop: 4,
+  },
+  recallFine: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 17,
+    color: 'rgba(251,241,222,0.8)',
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  recallQHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   recallNum: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.marigold,
@@ -1027,13 +1088,121 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 8,
+    marginTop: 10,
     borderWidth: 2,
     borderColor: colors.ink,
-    borderRadius: radii.pill,
-    backgroundColor: colors.paper,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    marginTop: 10,
+    backgroundColor: colors.marigoldSoft,
+  },
+
+  cardHeading: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 25, color: colors.ink },
+  linkBtn: { alignSelf: 'center', marginTop: 14, paddingHorizontal: 8, paddingVertical: 2 },
+
+  /* Take review */
+  playBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 14,
+    backgroundColor: colors.marigoldSoft,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  takeActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  takeKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    color: colors.vermilionDeep,
+  },
+  takeClock: { fontFamily: fonts.display, fontWeight: '700', fontSize: 42, lineHeight: 46, color: colors.ink, marginTop: 2 },
+  takeClockTotal: { fontFamily: fonts.display, fontSize: 20, color: colors.inkSoft },
+
+  /* Studio */
+  recordArea: { marginTop: 10, alignItems: 'center' },
+  dialBox: { width: DIAL_SIZE + 36, height: DIAL_SIZE + 36, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  dialBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3.5,
+    borderColor: colors.ink,
+    shadowColor: colors.ink,
+    shadowOffset: { width: 3, height: 4 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 4,
+  },
+  stopSquare: { width: 44, height: 44, borderRadius: 11, backgroundColor: colors.cream },
+  clock: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 52,
+    lineHeight: 56,
+    letterSpacing: -1,
+    color: colors.cream,
+    marginTop: 2,
+  },
+  clockTotal: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, color: 'rgba(251,241,222,0.75)', letterSpacing: 0 },
+  statusLine: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 19,
+    color: 'rgba(251,241,222,0.92)',
+    textAlign: 'center',
+    marginTop: 4,
+    maxWidth: 300,
+  },
+
+  cuesCard: {
+    alignSelf: 'stretch',
+    backgroundColor: colors.cream,
+    borderRadius: 20,
+    borderWidth: 2.4,
+    borderColor: colors.ink,
+    padding: 10,
+    marginTop: 16,
+    gap: 4,
     ...shadows.cardSmall,
+  },
+  cueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  cueRowActive: { backgroundColor: colors.marigold, borderColor: colors.ink },
+  cueDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cueDotActive: { backgroundColor: colors.ink },
+  cueDotText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
+  cueDotTextActive: { color: colors.cream },
+  cueText: { flex: 1, fontFamily: fonts.body, fontSize: 15.5, lineHeight: 20, color: colors.ink },
+  cueTextActive: { fontFamily: fonts.bold, color: colors.ink },
+
+  waveWrap: { marginTop: 14, alignItems: 'center' },
+  tapHint: { fontFamily: fonts.display, fontWeight: '700', fontSize: 16, color: colors.cream, marginTop: 8 },
+  lightLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.cream,
+    textDecorationLine: 'underline',
   },
 });

@@ -5,6 +5,7 @@ import {
   Pressable,
   Share as RNShare,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -17,13 +18,13 @@ import {
   CHECK_KEYS,
   MAX_CUSTOM_QUOTE_CHARS,
   type CheckKey,
+  type ProofGrid,
   type ProofStatus,
   type ReceiptResponse,
   type ShareCardResponse,
 } from '@/api/contracts';
-import { colors, fonts, radii } from '@/theme/tokens';
+import { colors, fonts, shadows } from '@/theme/tokens';
 import {
-  Badge,
   Btn,
   Card,
   Chip,
@@ -31,9 +32,7 @@ import {
   ErrorState,
   Field,
   NoticeBanner,
-  ProofTiles,
   Ribbon,
-  ScoreMedallion,
   Screen,
   Sheet,
   ToggleRow,
@@ -42,7 +41,21 @@ import {
 } from '@/components/ui';
 import { CheckIcon, LeafCheck, OwlMark, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
+import { OllieStamp } from '@/components/painted/Ollie';
+import { Barcode, Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { ConfettiBurst, CountUp, PopIn, Reveal, StampIn } from '@/components/painted/Motion';
 import { eventLabel, proofFailureReason } from '@/lib/format';
+
+const PRACTICE_PLACEHOLDER = require('../../../assets/art/practice-placeholder.jpg');
+
+const PROOF_FIVE: readonly { key: keyof ProofGrid; label: string }[] = [
+  { key: 'showUp', label: 'Show Up' },
+  { key: 'evidence', label: 'Evidence' },
+  { key: 'explain', label: 'Explain' },
+  { key: 'struggle', label: 'Struggle' },
+  { key: 'growth', label: 'Growth' },
+];
 
 const PROCESSING: readonly ProofStatus[] = ['draft', 'uploaded', 'transcribing', 'phase_a', 'scoring'];
 
@@ -162,8 +175,15 @@ interface PreviewCardProps {
   url?: string | null;
   photoUrl?: string | null;
   compact?: boolean;
+  dayNo?: number | null;
 }
 
+/**
+ * The collectible Painted League Proof Card: notched ribbon, CHECKED wax seal, arch photo,
+ * count-up score with sunburst, octagonal Proof 5 gems, marigold quote swipe, owl stamp and
+ * barcode. On the receipt it plays its arrival (seal thump, score count-up, gem pops, paper
+ * confetti); inside the share sheet (`compact`) it renders static.
+ */
 function PaintedProofCard(props: PreviewCardProps) {
   const {
     issueNo,
@@ -182,72 +202,163 @@ function PaintedProofCard(props: PreviewCardProps) {
     url,
     photoUrl,
     compact = false,
+    dayNo,
   } = props;
-  return (
-    <View style={[styles.proofCard, compact && { marginBottom: 0 }]}>
-      <View style={styles.cardBand}>
+  const animate = !compact;
+  const [burst, setBurst] = useState(0);
+
+  useEffect(() => {
+    if (!animate) return undefined;
+    const timer = setTimeout(() => setBurst(1), 620);
+    return () => clearTimeout(timer);
+  }, [animate]);
+
+  const firstName = sharerName.trim().split(/\s+/)[0] || sharerName;
+  const ribbonText = dayNo ? `${firstName}'s Day ${dayNo}` : `${sharerName}'s Proof Card`;
+  const scoreNote = isRescue
+    ? '2-minute version · capped at 6.0'
+    : capped
+      ? 'Capped at 6.0'
+      : isBaseline
+        ? 'Baseline proof'
+        : null;
+
+  const card = (
+    <View style={[styles.proofCard, compact && styles.proofCardCompact]}>
+      <View pointerEvents="none" style={styles.cardInnerLine} />
+
+      {/* Notched ribbon overlapping the top edge */}
+      <View style={styles.cardRibbon}>
+        <Ribbon tone="marigold" textStyle={compact ? styles.cardRibbonTextCompact : styles.cardRibbonText}>
+          {ribbonText}
+        </Ribbon>
+      </View>
+
+      {/* CHECKED wax seal, top right */}
+      <View style={styles.sealPos} pointerEvents="none">
+        {animate ? (
+          <StampIn delay={380} restRotate="-8deg" fromRotate="-26deg">
+            <WaxSeal label="CHECKED" size={88} tone="vermilion" rotate="-8deg" />
+          </StampIn>
+        ) : (
+          <WaxSeal label="CHECKED" size={68} tone="vermilion" rotate="-8deg" />
+        )}
+      </View>
+
+      <Text style={styles.cardSerial}>Elo #{String(issueNo).padStart(2, '0')}</Text>
+      <Text style={styles.cardEvent}>{event}</Text>
+
+      {/* Art arch: practice photo or the painted still-life placeholder */}
+      <View style={styles.archFrame}>
+        <View style={styles.archMask}>
+          <Image
+            source={photoUrl ? { uri: photoUrl } : PRACTICE_PLACEHOLDER}
+            style={styles.archImage}
+            resizeMode="cover"
+          />
+          {!photoUrl ? (
+            <View style={styles.photoTag}>
+              <Text style={styles.photoTagText}>Practice photo</Text>
+            </View>
+          ) : null}
+          <View style={styles.nameBanner}>
+            <Text style={styles.nameBannerName} numberOfLines={1}>
+              {sharerName}
+            </Text>
+            {skillName ? (
+              <Text style={styles.nameBannerSkill} numberOfLines={1}>
+                {skillName}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </View>
+
+      {/* Score row: label, count-up number, sunburst sticker */}
+      <View style={styles.scoreRow}>
         <View style={styles.flex}>
-          <Txt variant="eyebrow" color={colors.cream} style={{ opacity: 0.85 }}>
-            Elo · Issue {String(issueNo).padStart(2, '0')}
-          </Txt>
-          <Txt variant="heading" color={colors.cream} style={{ marginTop: 2 }}>
-            {event}
-          </Txt>
+          <Text style={styles.scoreLabel}>Proof Score</Text>
+          <View style={styles.scoreLine}>
+            {animate ? (
+              <CountUp value={score} decimals={1} delay={380} duration={900} style={styles.scoreBig} />
+            ) : (
+              <Text style={styles.scoreBig}>{score.toFixed(1)}</Text>
+            )}
+            <Text style={styles.scoreOf}>/10</Text>
+          </View>
+          {scoreNote ? <Text style={styles.scoreNote}>{scoreNote}</Text> : null}
         </View>
-        <Ribbon tone="marigold">{`${streak}-day streak`}</Ribbon>
+        <View style={styles.burstPos}>
+          {animate ? (
+            <PopIn delay={470} from={0.4}>
+              <Sunburst sub="Issue" label={String(issueNo).padStart(2, '0')} size={62} rotate="9deg" />
+            </PopIn>
+          ) : (
+            <Sunburst sub="Issue" label={String(issueNo).padStart(2, '0')} size={46} rotate="9deg" />
+          )}
+        </View>
       </View>
 
-      <View style={styles.cardBody}>
-        <View style={styles.cardCenter}>
-          <ScoreMedallion score={score} capped={capped} size={compact ? 104 : 124} />
-          <View style={styles.cardBadges}>
-            {isBaseline ? <Badge label="Baseline" tone="indigo" /> : null}
-            {isRescue ? <Badge label="Rescue · 6.0 cap" tone="vermilion" /> : null}
-            {capped ? <Badge label="Capped" tone="marigold" /> : null}
-          </View>
+      {/* Proof 5 gem tokens, popping in sequence */}
+      <View style={styles.gemsRow}>
+        {PROOF_FIVE.map(({ key, label }, i) => {
+          const raw = grid?.[key];
+          const isUncertain = key !== 'showUp' && key !== 'growth' && uncertain?.[key as CheckKey] === true;
+          const value: GemValue = raw === null || raw === undefined ? null : isUncertain ? '?' : (raw as 0 | 1 | 2);
+          const token = <GemToken value={value} label={label} size={compact ? 34 : 40} />;
+          return animate ? (
+            <PopIn key={key} delay={540 + i * 70} from={0.3}>
+              {token}
+            </PopIn>
+          ) : (
+            <View key={key}>{token}</View>
+          );
+        })}
+      </View>
+
+      {quote ? (
+        <View style={styles.quoteSwipe}>
+          <Text style={styles.quoteText}>“{quote}”</Text>
         </View>
+      ) : null}
 
-        <View style={styles.cardWho}>
-          <Txt variant="bodyMedium">{sharerName}</Txt>
-          {skillName ? (
-            <>
-              <Txt variant="small" color={colors.inkSoft}>
-                {' · '}
-              </Txt>
-              <Txt variant="bodyMedium">{skillName}</Txt>
-            </>
-          ) : null}
-        </View>
-
-        {photoUrl ? (
-          <Image source={{ uri: photoUrl }} style={styles.cardPhoto} />
-        ) : null}
-
-        <View style={styles.cardTiles}>
-          <ProofTiles grid={grid} uncertain={uncertain} />
-        </View>
-
-        {quote ? (
-          <View style={styles.quoteBox}>
-            <Txt variant="subhead" style={{ fontFamily: fonts.displayItalic, fontSize: 18, lineHeight: 25 }}>
-              “{quote}”
-            </Txt>
-          </View>
-        ) : null}
-
-        <View style={styles.cardFoot}>
-          <Txt variant="tiny" color={colors.inkSoft}>
-            {beat ? `Beat ${beat.k} of ${beat.of} · ` : ''}
+      {/* Footer: owl stamp, issued line, barcode */}
+      <View style={styles.cardFoot}>
+        <OllieStamp size={compact ? 30 : 38} />
+        <View style={styles.flex}>
+          <Text style={styles.footName} numberOfLines={1}>
+            Issued to {sharerName}
+          </Text>
+          <Text style={styles.footMeta} numberOfLines={1}>
             No. {String(issueNo).padStart(2, '0')}
-          </Txt>
-          {url ? (
-            <Txt variant="tiny" color={colors.indigo} numberOfLines={1} style={{ maxWidth: 190 }}>
-              {url.replace(/^https?:\/\//, '')}
-            </Txt>
-          ) : null}
+            {beat ? ` · Beat ${beat.k} of ${beat.of}` : ''}
+          </Text>
         </View>
+        <Barcode width={compact ? 64 : 78} height={26} seed={`${sharerName}-${issueNo}-${score}`} />
       </View>
+      <View style={styles.streakFoot}>
+        <Flame size={13} color={colors.marigold} inner={colors.marigoldLight} />
+        <Text style={styles.streakFootText}>{streak}-day streak</Text>
+        {url ? (
+          <Text style={styles.urlFoot} numberOfLines={1}>
+            {url.replace(/^https?:\/\//, '')}
+          </Text>
+        ) : null}
+      </View>
+
+      {animate ? (
+        <View pointerEvents="none" style={styles.burstOrigin}>
+          <ConfettiBurst trigger={burst} count={10} spread={128} size={7} />
+        </View>
+      ) : null}
     </View>
+  );
+
+  if (compact) return card;
+  return (
+    <Reveal y={22} duration={460}>
+      {card}
+    </Reveal>
   );
 }
 
@@ -499,26 +610,30 @@ export default function ReceiptScreen() {
 
   if (isNeedsCrewmate) {
     return (
-      <Screen bottomPad={44}>
-        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
-        <Card tone="marigoldSoft" style={{ alignItems: 'center', paddingVertical: 24, marginTop: 8 }}>
-          <View style={styles.sealedSeal}>
-            <OwlMark size={64} />
+      <Screen
+        bottomPad={48}
+        background={colors.indigo}
+        lightStatusBar
+        decor={<FieldDecor tone="indigo" />}
+        contentStyle={{ paddingHorizontal: 20 }}
+      >
+        <TopBar title="Proof card" tone="light" onBack={() => router.dismissTo('/' as never)} />
+        <View style={styles.sealedCard}>
+          <View style={styles.sealedSealWrap}>
+            <StampIn delay={160} restRotate="-6deg" fromRotate="-24deg">
+              <WaxSeal label="NEEDS A CREWMATE" size={122} tone="marigold" rotate="-6deg" />
+            </StampIn>
           </View>
-          <Txt variant="title" style={{ marginTop: 12, textAlign: 'center' }}>
-            Needs a Crewmate
-          </Txt>
-          <Txt variant="body" style={{ marginTop: 6, textAlign: 'center' }}>
-            Ollie isn&apos;t sure about this one. One Crew-mate can confirm it.
-          </Txt>
-          <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 8, textAlign: 'center' }}>
-            Your proof is saved and your streak counts for now. It joins the League once a Crew-mate vouches.
-          </Txt>
-        </Card>
+          <Text style={styles.sealedTitle}>Ollie isn&apos;t sure yet.</Text>
+          <Text style={styles.sealedBody}>
+            One Crew-mate can vouch for this proof. It&apos;s saved and your streak counts for now — it joins the
+            League once someone confirms it.
+          </Text>
+        </View>
 
         {proof.transcript?.trim() ? (
           <Card tone="cream" style={{ marginTop: 14 }}>
-            <Txt variant="eyebrow">What you said</Txt>
+            <Text style={styles.kicker}>What you said</Text>
             <Txt variant="body" style={{ marginTop: 6 }}>
               {proof.transcript.trim()}
             </Txt>
@@ -526,7 +641,7 @@ export default function ReceiptScreen() {
         ) : null}
         {receipt.checkinNote ? (
           <Card tone="cream" style={{ marginTop: 14 }}>
-            <Txt variant="eyebrow">What you worked on</Txt>
+            <Text style={styles.kicker}>What you worked on</Text>
             <Txt variant="body" style={{ marginTop: 6 }}>
               {receipt.checkinNote}
             </Txt>
@@ -535,8 +650,6 @@ export default function ReceiptScreen() {
 
         <Btn
           label="Refresh card"
-          variant="secondary"
-          size="md"
           onPress={() => {
             setLoadState('loading');
             setLoadError(null);
@@ -546,7 +659,7 @@ export default function ReceiptScreen() {
         />
         <Btn
           label="Back to Today"
-          variant="indigo"
+          variant="secondary"
           onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 10 }}
         />
@@ -584,9 +697,16 @@ export default function ReceiptScreen() {
   const previewBeat = card?.preview.beat ?? null;
 
   return (
-    <Screen bottomPad={48}>
+    <Screen
+      bottomPad={50}
+      background={colors.indigo}
+      lightStatusBar
+      decor={<FieldDecor tone="indigo" />}
+      contentStyle={{ paddingHorizontal: 20 }}
+    >
       <TopBar
         title="Proof card"
+        tone="light"
         onBack={() => router.dismissTo('/' as never)}
         right={
           <Pressable
@@ -595,9 +715,7 @@ export default function ReceiptScreen() {
             onPress={() => router.dismissTo('/' as never)}
             hitSlop={8}
           >
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              Done
-            </Txt>
+            <Text style={styles.doneLink}>Done</Text>
           </Pressable>
         }
       />
@@ -618,29 +736,32 @@ export default function ReceiptScreen() {
         beat={previewBeat}
         url={card?.url ?? null}
         photoUrl={receipt.practicePhotoUrl ?? null}
+        dayNo={tracker.seasonDay}
       />
 
-      {/* Tracker strip */}
+      {/* Tracker strip: plain marks, no pills */}
       <View style={styles.trackerRow}>
-        <View style={styles.trackerPill}>
-          <Txt variant="label">Day {tracker.seasonDay} of {tracker.seasonTotal}</Txt>
+        <View style={styles.trackerItem}>
+          <LeafCheck size={17} />
+          <Text style={styles.trackerText}>
+            Day {tracker.seasonDay} of {tracker.seasonTotal}
+          </Text>
         </View>
-        <View style={styles.trackerPill}>
-          <LeafCheck size={16} />
-          <Txt variant="label">{tracker.streak.current}-day streak</Txt>
+        <View style={styles.trackerDot} />
+        <View style={styles.trackerItem}>
+          <Flame size={15} color={colors.marigold} inner={colors.marigoldLight} />
+          <Text style={styles.trackerText}>{tracker.streak.current}-day streak</Text>
         </View>
-        {tracker.notebook ? (
-          <View style={styles.trackerPill}>
-            <Txt variant="label" numberOfLines={1}>
-              📓 {tracker.notebook.title}
-            </Txt>
-          </View>
-        ) : null}
       </View>
+      {tracker.notebook ? (
+        <Text style={styles.notebookLine} numberOfLines={2}>
+          Ollie&apos;s Notebook · {tracker.notebook.title}
+        </Text>
+      ) : null}
 
       {receipt.checkinNote ? (
-        <Card tone="cream" style={{ marginTop: 14 }}>
-          <Txt variant="eyebrow">What you worked on</Txt>
+        <Card tone="cream" style={{ marginTop: 16 }}>
+          <Text style={styles.kicker}>What you worked on</Text>
           <Txt variant="body" style={{ marginTop: 5 }}>
             {receipt.checkinNote}
           </Txt>
@@ -651,41 +772,38 @@ export default function ReceiptScreen() {
       {feedback ? (
         <Card tone="cream" style={{ marginTop: 14 }}>
           <View style={styles.ollieRow}>
-            <OwlMark size={44} />
+            <OllieStamp size={46} />
             <View style={styles.flex}>
-              <Txt variant="eyebrow">Ollie&apos;s note</Txt>
-              <Txt variant="body" style={{ marginTop: 4 }}>
+              <Text style={styles.kicker}>Ollie&apos;s note</Text>
+              <Txt variant="bodyMedium" style={{ marginTop: 3 }}>
                 {feedback.ollieLine}
               </Txt>
             </View>
           </View>
 
           <View style={styles.checkList}>
-            {CHECK_KEYS.map((key) => (
-              <View key={key} style={styles.checkRow}>
-                <View style={styles.checkLabelCol}>
-                  <Txt variant="label">{CHECK_LABELS[key]}</Txt>
-                  <Badge
-                    label={String(proof.checks?.[key]?.value ?? grid?.[key] ?? '—')}
-                    tone={
-                      (proof.checks?.[key]?.value ?? grid?.[key]) === 2
-                        ? 'leaf'
-                        : (proof.checks?.[key]?.value ?? grid?.[key]) === 1
-                          ? 'marigold'
-                          : 'neutral'
-                    }
-                  />
+            {CHECK_KEYS.map((key) => {
+              const val = proof.checks?.[key]?.value ?? grid?.[key] ?? null;
+              const chipBg = val === 2 ? colors.leaf : val === 1 ? colors.marigold : colors.paper;
+              return (
+                <View key={key} style={styles.checkRow}>
+                  <View style={[styles.checkChip, { backgroundColor: chipBg }]}>
+                    <Text style={[styles.checkChipText, val === 2 ? { color: colors.cream } : null]}>
+                      {val ?? '—'}
+                    </Text>
+                  </View>
+                  <View style={styles.flex}>
+                    <Text style={styles.checkLabel}>{CHECK_LABELS[key]}</Text>
+                    <Text style={styles.checkNote}>{feedback.perCheck[key]}</Text>
+                  </View>
                 </View>
-                <Txt variant="small" style={styles.flex}>
-                  {feedback.perCheck[key]}
-                </Txt>
-              </View>
-            ))}
+              );
+            })}
           </View>
 
           {feedback.beforeAfterNote ? (
             <View style={styles.beforeAfter}>
-              <Txt variant="eyebrow">Then → now</Txt>
+              <Text style={styles.kicker}>Then → now</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
                 {feedback.beforeAfterNote}
               </Txt>
@@ -700,7 +818,7 @@ export default function ReceiptScreen() {
 
       {proof.transcript?.trim() ? (
         <Card tone="cream" style={{ marginTop: 14 }}>
-          <Txt variant="eyebrow">Your proof</Txt>
+          <Text style={styles.kicker}>Your proof</Text>
           <Txt variant="body" style={{ marginTop: 5 }}>
             {proof.transcript.trim()}
           </Txt>
@@ -769,9 +887,7 @@ export default function ReceiptScreen() {
           style={styles.linkBtn}
           hitSlop={8}
         >
-          <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-            Back to Today
-          </Txt>
+          <Text style={styles.backLink}>Back to Today</Text>
         </Pressable>
       ) : null}
 
@@ -819,6 +935,7 @@ export default function ReceiptScreen() {
           beat={previewBeat}
           url={card?.url ?? null}
           photoUrl={receipt.practicePhotoUrl ?? null}
+          dayNo={tracker.seasonDay}
         />
 
         <Txt variant="label" style={{ marginTop: 16, marginBottom: 8 }}>
@@ -923,101 +1040,295 @@ export default function ReceiptScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
+
+  doneLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+  },
+  linkBtn: { alignSelf: 'center', marginTop: 16, paddingHorizontal: 10, paddingVertical: 4 },
+  backLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+  },
+
+  /* ---------------- Painted Proof Card ---------------- */
   proofCard: {
-    borderWidth: 2.5,
-    borderColor: colors.ink,
-    borderRadius: 20,
     backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.6,
+    borderColor: colors.ink,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    paddingTop: 4,
+    marginTop: 26,
+    transform: [{ rotate: '-1.1deg' }],
+    shadowColor: colors.ink,
+    shadowOffset: { width: 5, height: 6 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 6,
+  },
+  proofCardCompact: {
+    marginTop: 22,
+    marginHorizontal: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    transform: [{ rotate: '-0.8deg' }],
+    shadowOffset: { width: 3, height: 4 },
+  },
+  cardInnerLine: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    right: 5,
+    bottom: 5,
+    borderRadius: 16,
+    borderWidth: 1.4,
+    borderColor: 'rgba(27,26,47,0.28)',
+  },
+  cardRibbon: { alignSelf: 'flex-start', marginTop: -22, marginLeft: 2, zIndex: 2 },
+  cardRibbonText: { fontSize: 17, lineHeight: 21, paddingLeft: 14, paddingRight: 28, paddingVertical: 7 },
+  cardRibbonTextCompact: { fontSize: 14.5, lineHeight: 18, paddingLeft: 11, paddingRight: 22, paddingVertical: 5 },
+  sealPos: { position: 'absolute', top: -20, right: -12, zIndex: 3 },
+  cardSerial: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.ink,
+    marginTop: 8,
+    marginLeft: 4,
+  },
+  cardEvent: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.inkSoft,
+    marginLeft: 4,
+    marginTop: 1,
+  },
+
+  archFrame: {
+    marginTop: 12,
+    borderRadius: 999,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+    padding: 5,
+    paddingBottom: 5,
+  },
+  archMask: {
+    height: 196,
+    borderTopLeftRadius: 900,
+    borderTopRightRadius: 900,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
     overflow: 'hidden',
-    boxShadow: '4px 5px 0px #1b1a2f',
-    marginBottom: 4,
+    backgroundColor: colors.paper,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
   },
-  cardBand: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.indigo,
-    borderBottomWidth: 2.5,
-    borderBottomColor: colors.ink,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  archImage: { width: '100%', height: '100%' },
+  photoTag: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: colors.cream,
+    borderWidth: 1.6,
+    borderColor: colors.ink,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  cardBody: { padding: 16 },
-  cardCenter: { alignItems: 'center', gap: 8 },
-  cardBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  cardWho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginTop: 12 },
-  cardPhoto: {
-    width: '100%',
-    height: 168,
-    borderRadius: 14,
+  photoTagText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.ink },
+  nameBanner: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    backgroundColor: colors.cream,
     borderWidth: 2,
     borderColor: colors.ink,
+    borderRadius: 12,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  nameBannerName: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 18,
+    lineHeight: 22,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  nameBannerSkill: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 15,
+    color: colors.vermilionDeep,
+    textAlign: 'center',
+  },
+
+  scoreRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12, paddingHorizontal: 4 },
+  scoreLabel: { fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  scoreLine: { flexDirection: 'row', alignItems: 'flex-end', marginTop: -2 },
+  scoreBig: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 58,
+    lineHeight: 62,
+    letterSpacing: -1.6,
+    color: colors.indigo,
+  },
+  scoreOf: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 22,
+    lineHeight: 34,
+    color: colors.ink,
+    marginLeft: 2,
+    marginBottom: 2,
+  },
+  scoreNote: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft },
+  burstPos: { marginLeft: 8, marginRight: 2 },
+
+  gemsRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10, paddingHorizontal: 2 },
+  quoteSwipe: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.marigoldLight,
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
     marginTop: 12,
-    backgroundColor: colors.paper,
+    transform: [{ rotate: '-0.6deg' }],
   },
-  cardTiles: { marginTop: 16 },
-  quoteBox: {
-    marginTop: 16,
-    borderLeftWidth: 5,
-    borderLeftColor: colors.marigold,
-    paddingLeft: 12,
-    paddingVertical: 2,
+  quoteText: {
+    fontFamily: fonts.displayItalic,
+    fontSize: 17.5,
+    lineHeight: 23,
+    color: colors.ink,
   },
+
   cardFoot: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginTop: 16,
-    borderTopWidth: 2,
-    borderTopColor: 'rgba(27,26,47,0.12)',
+    gap: 9,
+    marginTop: 14,
     paddingTop: 10,
+    borderTopWidth: 1.6,
+    borderTopColor: 'rgba(27,26,47,0.22)',
+    borderStyle: 'dashed',
   },
-  trackerRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  trackerPill: {
+  footName: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 16, color: colors.ink },
+  footMeta: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
+  streakFoot: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
+  streakFootText: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
+  urlFoot: {
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.indigo,
+    marginLeft: 'auto',
+    maxWidth: 160,
+  },
+  burstOrigin: { position: 'absolute', top: 66, right: 34, width: 1, height: 1 },
+
+  /* ---------------- Receipt body ---------------- */
+  trackerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 22,
+  },
+  trackerItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  trackerDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'rgba(251,241,222,0.6)' },
+  trackerText: { fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 18, color: colors.cream },
+  notebookLine: {
+    fontFamily: fonts.displayItalic,
+    fontSize: 14,
+    lineHeight: 20,
+    color: 'rgba(251,241,222,0.85)',
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 12,
+  },
+
+  kicker: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, color: colors.vermilionDeep },
+  ollieRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  checkList: { marginTop: 12, gap: 10 },
+  checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  checkChip: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     borderWidth: 2,
     borderColor: colors.ink,
-    borderRadius: radii.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: colors.cream,
-    maxWidth: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
   },
-  ollieRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  checkList: { marginTop: 12, gap: 10 },
-  checkRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  checkLabelCol: { width: 82, gap: 4, alignItems: 'flex-start' },
+  checkChipText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, lineHeight: 18, color: colors.ink },
+  checkLabel: { fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
+  checkNote: { fontFamily: fonts.body, fontSize: 13.5, lineHeight: 19, color: colors.inkSoft, marginTop: 1 },
   beforeAfter: {
     marginTop: 12,
-    borderTopWidth: 2,
-    borderTopColor: 'rgba(27,26,47,0.12)',
     paddingTop: 10,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(27,26,47,0.14)',
   },
-  savedActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  linkBtn: { alignSelf: 'center', marginTop: 18, paddingVertical: 6, paddingHorizontal: 10 },
+  savedActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  linkRow: { alignSelf: 'center', marginTop: 10 },
+
+  /* ---------------- Needs a Crewmate ---------------- */
+  sealedCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 24,
+    borderWidth: 2.6,
+    borderColor: colors.ink,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
+    paddingTop: 12,
+    marginTop: 68,
+    alignItems: 'center',
+    ...shadows.card,
+  },
+  sealedSealWrap: { marginTop: -100, marginBottom: 8 },
+  sealedTitle: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 27,
+    lineHeight: 32,
+    color: colors.ink,
+    textAlign: 'center',
+  },
+  sealedBody: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    color: colors.inkSoft,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+
+  /* ---------------- Share sheet ---------------- */
   quoteOption: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 12,
+    borderColor: 'rgba(27,26,47,0.25)',
+    borderRadius: 14,
+    backgroundColor: '#FFF9EE',
     paddingHorizontal: 12,
     paddingVertical: 10,
-    backgroundColor: colors.cream,
   },
-  quoteOptionActive: { backgroundColor: colors.marigoldSoft },
-  sealedSeal: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 2.5,
-    borderStyle: 'dashed',
+  quoteOptionActive: {
     borderColor: colors.ink,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.marigoldSoft,
   },
 });

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -13,7 +13,7 @@ import {
   type OnboardingCompleteRequest,
 } from '@/api/contracts';
 import { QUICK_SKILLS, skillVisualFor } from '@/theme/skillTheme';
-import { colors, shadows } from '@/theme/tokens';
+import { colors, fonts, shadows } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -24,7 +24,11 @@ import {
   Sheet,
   Txt,
 } from '@/components/ui';
-import { CheckIcon, ChevronRightIcon, CloseIcon, OwlMark, skillEmoji } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, CloseIcon } from '@/components/icons';
+import { SkillGlyph } from '@/components/painted/Glyphs';
+import { Star4 } from '@/components/painted/Motifs';
+import { PressBounce, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
 import {
   DAY_TOGGLES,
   MAX_MINUTES,
@@ -208,37 +212,52 @@ export default function OnboardingScreen() {
   return (
     <Screen keyboard bottomPad={54}>
       <View style={styles.topRow}>
-        <View style={styles.brandMini}>
-          <OwlMark size={38} />
-          <Txt variant="subhead">Elo</Txt>
-        </View>
+        <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         <Pressable accessibilityRole="button" onPress={() => void signOut()} hitSlop={8}>
-          <Txt variant="label" color={colors.inkSoft} style={{ textDecorationLine: 'underline' }}>
-            Sign out
-          </Txt>
+          <Text style={styles.signOut}>Sign out</Text>
         </Pressable>
       </View>
 
-      <Txt variant="title" style={{ marginTop: 8 }}>
-        Build your shelf
-      </Txt>
-      <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 6 }}>
-        What do you want to get better at? Add up to {MAX_SKILLS} skills — each gets its own practice schedule.
-      </Txt>
+      <View style={styles.titleRow}>
+        <Star4 size={22} color={colors.marigold} />
+        <Text style={styles.title}>Build your shelf.</Text>
+      </View>
+      <Text style={styles.lead}>
+        What do you want to get better at? Pick up to {MAX_SKILLS} — each gets its own schedule.
+      </Text>
 
+      {/* Painted skill tiles (the board's skill picker) */}
       <View style={styles.quickWrap}>
-        {QUICK_SKILLS.map((name) => {
+        {QUICK_SKILLS.map((name, index) => {
           const selected = hasSkill(name);
+          const visual = skillVisualFor(name);
           return (
-            <Chip
-              key={name}
-              label={name}
-              selected={selected}
-              onPress={() => toggleQuick(name)}
-              tone="marigold"
-              leading={selected ? <CheckIcon size={14} color={colors.ink} /> : undefined}
-              small
-            />
+            <Reveal key={name} delay={40 + index * 40} y={12} style={styles.tileReveal}>
+              <PressBounce
+                accessibilityRole="button"
+                accessibilityLabel={name}
+                accessibilityState={{ selected }}
+                onPress={() => toggleQuick(name)}
+                scaleTo={0.95}
+                style={[
+                  styles.pickTile,
+                  { backgroundColor: visual.bg },
+                  selected ? styles.pickTileOn : null,
+                ]}
+              >
+                <View style={styles.pickGlyphPlate}>
+                  <SkillGlyph icon={visual.icon} size={26} />
+                </View>
+                <Text style={[styles.pickName, { color: visual.ink }]} numberOfLines={1}>
+                  {name}
+                </Text>
+                {selected ? (
+                  <View style={styles.pickCheck}>
+                    <CheckIcon size={13} color={colors.ink} strokeWidth={3.2} />
+                  </View>
+                ) : null}
+              </PressBounce>
+            </Reveal>
           );
         })}
       </View>
@@ -288,7 +307,7 @@ export default function OnboardingScreen() {
           <Card key={skill.key} tone="cream" style={styles.skillCard}>
             <View style={styles.skillHead}>
               <View style={[styles.skillTile, { backgroundColor: visual.bg }]}>
-                <Txt style={styles.skillEmoji}>{skillEmoji(visual.icon)}</Txt>
+                <SkillGlyph icon={visual.icon} size={28} />
               </View>
               <View style={styles.flex}>
                 <Txt variant="heading" numberOfLines={1}>
@@ -499,9 +518,59 @@ export default function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 4 },
-  brandMini: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  quickWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 4 },
+  signOut: { fontFamily: fonts.semibold, fontSize: 14, color: colors.inkSoft, textDecorationLine: 'underline' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12 },
+  title: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 36,
+    lineHeight: 40,
+    letterSpacing: -0.7,
+    color: colors.ink,
+  },
+  lead: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.inkSoft, marginTop: 4 },
+  quickWrap: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, marginTop: 18 },
+  tileReveal: { width: '48.2%' },
+  pickTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    minHeight: 72,
+    borderRadius: 18,
+    borderWidth: 2.4,
+    borderColor: 'transparent',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  pickTileOn: {
+    borderColor: colors.ink,
+    ...shadows.card,
+  },
+  pickGlyphPlate: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 22, flexShrink: 1 },
+  pickCheck: {
+    position: 'absolute',
+    top: -8,
+    right: -6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   customRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14 },
   customField: { flex: 1, marginBottom: 0 },
   skillCard: { marginTop: 14 },
@@ -516,7 +585,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadows.cardSmall,
   },
-  skillEmoji: { fontSize: 22, lineHeight: 26 },
   removeBtn: {
     width: 32,
     height: 32,

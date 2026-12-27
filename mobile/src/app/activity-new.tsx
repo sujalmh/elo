@@ -18,7 +18,7 @@ import {
   Txt,
   TopBar,
 } from '@/components/ui';
-import { skillEmoji } from '@/components/icons';
+import { SkillGlyph } from '@/components/painted/Glyphs';
 import { formatTimeLabel } from '@/lib/format';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -219,7 +219,7 @@ export default function ActivityNewScreen() {
               {chosenSkill && v ? (
                 <View style={[styles.skillPreview, { backgroundColor: v.soft }]}>
                   <View style={[styles.skillTile, { backgroundColor: v.bg }]}>
-                    <Txt style={styles.skillEmoji}>{skillEmoji(chosenSkill.icon)}</Txt>
+                    <SkillGlyph icon={chosenSkill.icon} size={26} />
                   </View>
                   <View style={styles.flex}>
                     <Txt variant="subhead">{chosenSkill.name}</Txt>
@@ -247,7 +247,9 @@ export default function ActivityNewScreen() {
                         active ? { backgroundColor: sv.bg } : { backgroundColor: colors.cream },
                       ]}
                     >
-                      <Txt style={{ fontSize: 15 }}>{skillEmoji(s.icon)}</Txt>
+                      <View style={styles.skillOptionGlyph}>
+                        <SkillGlyph icon={s.icon} size={20} />
+                      </View>
                       <Txt variant="label" color={active ? sv.ink : colors.ink} numberOfLines={1}>
                         {s.name}
                       </Txt>
@@ -464,6 +466,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skillEmoji: { fontSize: 18, lineHeight: 22 },
+  skillOptionGlyph: { width: 22, alignItems: 'center', justifyContent: 'center' },
   skillChips: { gap: 8, paddingTop: 10, paddingBottom: 2 },
   skillChip: {
     flexDirection: 'row',

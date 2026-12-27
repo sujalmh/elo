@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { createCrew, joinCrew } from '@/api/endpoints';
 import type { CrewSummary } from '@/api/contracts';
-import { colors } from '@/theme/tokens';
-import { Btn, Card, Chip, ErrorBanner, Field, Screen, Txt } from '@/components/ui';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
 import { LaunchScreen } from '@/components/LaunchScreen';
-import { CheckIcon, OwlMark } from '@/components/icons';
+import { CheckIcon } from '@/components/icons';
+import { OwlArch } from '@/components/painted/Ollie';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { PopIn, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
 
 type GateMode = 'create' | 'join';
 
@@ -80,34 +84,40 @@ export default function GateScreen() {
   };
 
   return (
-    <Screen keyboard bottomPad={44}>
+    <Screen
+      keyboard
+      bottomPad={44}
+      background={colors.indigo}
+      lightStatusBar
+      decor={<FieldDecor tone="indigo" />}
+      contentStyle={{ paddingHorizontal: 20 }}
+    >
       <View style={styles.topRow}>
-        <View style={styles.brandMini}>
-          <OwlMark size={40} />
-          <Txt variant="subhead">Elo</Txt>
-        </View>
+        <Wordmark size={32} color={colors.cream} />
         <Pressable accessibilityRole="button" onPress={() => void signOut()} hitSlop={8}>
-          <Txt variant="label" color={colors.inkSoft} style={{ textDecorationLine: 'underline' }}>
-            Sign out
-          </Txt>
+          <Text style={styles.signOut}>Sign out</Text>
         </Pressable>
       </View>
 
-      <View>
-        {created ? (
-          <>
-            <Txt variant="title" style={{ marginTop: 10 }}>
-              Your Crew is ready
-            </Txt>
-            <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 6, marginBottom: 18 }}>
-              Share the code or invite link. Crews work best with 2–8 people.
-            </Txt>
-            <Card tone="marigoldSoft" style={{ alignItems: 'center', paddingVertical: 24 }}>
-              <Txt variant="eyebrow">Invite code</Txt>
-              <Txt style={styles.codeBig}>{created.invite?.code ?? '••••••'}</Txt>
-              <Txt variant="bodyMedium" style={{ marginTop: 6 }}>
+      {created ? (
+        <>
+          <View style={styles.hero}>
+            <PopIn delay={30} from={0.84}>
+              <OwlArch width={152} />
+            </PopIn>
+            <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
+              <Text style={styles.title}>Your Crew is ready.</Text>
+              <Text style={styles.lead}>Share the code or invite link with 1–7 friends.</Text>
+            </Reveal>
+          </View>
+
+          <Reveal delay={200} y={16}>
+            <View style={styles.codeCard}>
+              <Text style={styles.kicker}>Invite code</Text>
+              <Text style={styles.codeBig}>{created.invite?.code ?? '••••••'}</Text>
+              <Text style={styles.codeMeta} numberOfLines={1}>
                 {created.name} · {created.memberCount}/{created.maxMembers} members
-              </Txt>
+              </Text>
               <View style={styles.copyRow}>
                 <Btn
                   label={copied === 'code' ? 'Code copied' : 'Copy code'}
@@ -128,130 +138,193 @@ export default function GateScreen() {
                   style={{ flexGrow: 1 }}
                 />
               </View>
-              <Txt variant="small" style={{ marginTop: 12, textAlign: 'center' }} color={colors.inkSoft}>
-                Anyone with the link can join this Crew on Elo.
-              </Txt>
-            </Card>
-
-            <Btn
-              label="Set up my skills"
-              onPress={() => router.replace('/')}
-              style={{ marginTop: 22 }}
-              testID="gate-continue"
-            />
-          </>
-        ) : (
-          <>
-            <Txt variant="title" style={{ marginTop: 10 }}>
-              Find your Crew
-            </Txt>
-            <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 6, marginBottom: 16 }}>
-              Elo is practised in a Crew of 2–8. Create one and invite a friend, or join theirs with a code.
-            </Txt>
-
-            <View style={styles.modeRow}>
-              <Chip
-                label="Create a Crew"
-                selected={mode === 'create'}
-                onPress={() => {
-                  setMode('create');
-                  setError(null);
-                }}
-                tone="indigo"
-                style={{ flex: 1, justifyContent: 'center' }}
-              />
-              <Chip
-                label="Join with code"
-                selected={mode === 'join'}
-                onPress={() => {
-                  setMode('join');
-                  setError(null);
-                }}
-                tone="indigo"
-                style={{ flex: 1, justifyContent: 'center' }}
-              />
+              <Text style={styles.codeFine}>Anyone with the link can join this Crew on Elo.</Text>
             </View>
+          </Reveal>
 
-            {error ? <ErrorBanner message={error} /> : null}
+          <Btn
+            label="Set up my skills"
+            onPress={() => router.replace('/')}
+            style={{ marginTop: 20 }}
+            testID="gate-continue"
+          />
+        </>
+      ) : (
+        <>
+          <View style={styles.hero}>
+            <PopIn delay={30} from={0.84}>
+              <OwlArch width={148} />
+            </PopIn>
+            <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
+              <Text style={styles.title}>Find your Crew.</Text>
+              <Text style={styles.lead}>A small Crew of 2–8 keeps each other honest.</Text>
+            </Reveal>
+          </View>
 
-            {mode === 'create' ? (
-              <Card tone="cream">
-                <Txt variant="heading">Start a Crew</Txt>
-                <Txt variant="small" style={{ marginTop: 4, marginBottom: 14 }}>
-                  You&apos;ll be the admin and get a 6-character invite code to share.
-                </Txt>
-                <Field
-                  testID="gate-crew-name"
-                  label="Crew name"
-                  value={crewName}
-                  onChangeText={(text) => {
-                    setCrewName(text);
-                    if (error) setError(null);
+          <Reveal delay={190} y={16}>
+            <View style={styles.formCard}>
+              {/* Plain text tabs with an ink underline */}
+              <View style={styles.modeRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === 'create' }}
+                  onPress={() => {
+                    setMode('create');
+                    setError(null);
                   }}
-                  placeholder="e.g. The Practice Room"
-                  maxLength={40}
-                  autoCapitalize="words"
-                  returnKeyType="done"
-                  onSubmitEditing={() => void submitCreate()}
-                  editable={!busy}
-                />
-                <Btn
-                  testID="gate-create-submit"
-                  label={busy ? 'Creating your Crew…' : 'Create Crew'}
-                  onPress={() => void submitCreate()}
-                  loading={busy}
-                />
-              </Card>
-            ) : (
-              <Card tone="cream">
-                <Txt variant="heading">Join a Crew</Txt>
-                <Txt variant="small" style={{ marginTop: 4, marginBottom: 14 }}>
-                  Ask your Crew admin for their invite code.
-                </Txt>
-                <Field
-                  testID="gate-code"
-                  label="Invite code"
-                  value={code}
-                  onChangeText={(text) => {
-                    setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
-                    if (error) setError(null);
+                  hitSlop={8}
+                  style={styles.modeTab}
+                >
+                  <Text style={[styles.modeTabText, mode === 'create' && styles.modeTabTextActive]}>
+                    Create a Crew
+                  </Text>
+                  <View style={[styles.modeTabLine, mode !== 'create' && { opacity: 0 }]} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: mode === 'join' }}
+                  onPress={() => {
+                    setMode('join');
+                    setError(null);
                   }}
-                  placeholder="6-character code"
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  maxLength={8}
-                  inputStyle={styles.codeInput}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void submitJoin()}
-                  editable={!busy}
-                />
-                <Btn
-                  testID="gate-join-submit"
-                  label={busy ? 'Joining your Crew…' : 'Join Crew'}
-                  onPress={() => void submitJoin()}
-                  loading={busy}
-                />
-              </Card>
-            )}
-          </>
-        )}
-      </View>
+                  hitSlop={8}
+                  style={styles.modeTab}
+                >
+                  <Text style={[styles.modeTabText, mode === 'join' && styles.modeTabTextActive]}>
+                    Join with code
+                  </Text>
+                  <View style={[styles.modeTabLine, mode !== 'join' && { opacity: 0 }]} />
+                </Pressable>
+              </View>
+
+              {error ? <ErrorBanner message={error} /> : null}
+
+              {mode === 'create' ? (
+                <>
+                  <Field
+                    testID="gate-crew-name"
+                    label="Crew name"
+                    value={crewName}
+                    onChangeText={(text) => {
+                      setCrewName(text);
+                      if (error) setError(null);
+                    }}
+                    placeholder="e.g. The Practice Room"
+                    maxLength={40}
+                    autoCapitalize="words"
+                    returnKeyType="done"
+                    onSubmitEditing={() => void submitCreate()}
+                    editable={!busy}
+                    inputStyle={styles.input}
+                  />
+                  <Text style={styles.hint}>You’ll be the admin and get a 6-character invite code.</Text>
+                  <Btn
+                    testID="gate-create-submit"
+                    label={busy ? 'Creating your Crew…' : 'Create Crew'}
+                    onPress={() => void submitCreate()}
+                    loading={busy}
+                    style={{ marginTop: 6 }}
+                  />
+                </>
+              ) : (
+                <>
+                  <Field
+                    testID="gate-code"
+                    label="Invite code"
+                    value={code}
+                    onChangeText={(text) => {
+                      setCode(text.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
+                      if (error) setError(null);
+                    }}
+                    placeholder="6-character code"
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    maxLength={8}
+                    inputStyle={[styles.input, styles.codeInput]}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void submitJoin()}
+                    editable={!busy}
+                  />
+                  <Text style={styles.hint}>Ask your Crew admin for their invite code.</Text>
+                  <Btn
+                    testID="gate-join-submit"
+                    label={busy ? 'Joining your Crew…' : 'Join Crew'}
+                    onPress={() => void submitJoin()}
+                    loading={busy}
+                    style={{ marginTop: 6 }}
+                  />
+                </>
+              )}
+            </View>
+          </Reveal>
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 6 },
-  brandMini: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  modeRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  signOut: { fontFamily: fonts.semibold, fontSize: 14, color: colors.cream, textDecorationLine: 'underline' },
+  hero: { alignItems: 'center', marginTop: 2 },
+  title: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 33,
+    lineHeight: 38,
+    letterSpacing: -0.6,
+    color: colors.cream,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  lead: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 21,
+    color: 'rgba(251,241,222,0.9)',
+    textAlign: 'center',
+    marginTop: 4,
+    maxWidth: 300,
+  },
+  formCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 18,
+    marginTop: 16,
+    ...shadows.card,
+  },
+  modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 14 },
+  modeTab: { alignItems: 'center', paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
+  modeTabText: { fontFamily: fonts.semibold, fontSize: 15.5, color: 'rgba(27,26,47,0.55)' },
+  modeTabTextActive: { fontFamily: fonts.bold, color: colors.ink },
+  modeTabLine: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, borderRadius: 2, backgroundColor: colors.ink },
+  input: { backgroundColor: '#FFF9EE' },
+  hint: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginBottom: 12 },
+  codeInput: { letterSpacing: 3, fontSize: 20, textAlign: 'center' },
+  codeCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 18,
+    marginTop: 16,
+    alignItems: 'center',
+    ...shadows.card,
+  },
+  kicker: { fontFamily: fonts.bold, fontSize: 12.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.vermilionDeep },
   codeBig: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 44,
-    lineHeight: 50,
-    letterSpacing: 5,
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 50,
+    lineHeight: 56,
+    letterSpacing: 6,
     color: colors.ink,
     marginTop: 6,
   },
-  copyRow: { flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch' },
-  codeInput: { letterSpacing: 3, fontSize: 20, textAlign: 'center' },
+  codeMeta: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.inkSoft, marginTop: 2 },
+  copyRow: { flexDirection: 'row', gap: 10, marginTop: 16, alignSelf: 'stretch' },
+  codeFine: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 12, textAlign: 'center' },
+  flex: { flex: 1 },
 });

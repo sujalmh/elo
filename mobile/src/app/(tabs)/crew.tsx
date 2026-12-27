@@ -1,34 +1,24 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { cheerProof, getContact, getCrewOverview, listActivities, witnessProof } from '@/api/endpoints';
 import type { ActivitySummary, AvatarColor, CrewOverviewResponse, FeedItem } from '@/api/contracts';
-import { colors, fonts, radii, shadows } from '@/theme/tokens';
-import {
-  Avatar,
-  Badge,
-  Btn,
-  Card,
-  ErrorBanner,
-  ErrorState,
-  Screen,
-  SectionHeader,
-  Txt,
-} from '@/components/ui';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Avatar, Btn, Card, ErrorBanner, ErrorState, Ribbon, Screen, Txt } from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
 import { CheckIcon } from '@/components/icons';
+import { Trophy } from '@/components/painted/Glyphs';
+import { Flame, Star4 } from '@/components/painted/Motifs';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { PopIn, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
 import { eventLabel, formatRelativeTime } from '@/lib/format';
 
-function statusTone(status: string): 'leaf' | 'marigold' | 'vermilion' | 'neutral' | 'indigo' {
-  if (status === 'scored' || status === 'ranked') return 'leaf';
-  if (status === 'needs_witness' || status === 'baseline_set') return 'marigold';
-  if (status === 'missed') return 'vermilion';
-  if (status === 'ranked') return 'indigo';
-  return 'neutral';
-}
+const CREW_TRAIL = require('../../../assets/art/crew-trail.jpg');
+const LEAF_FIELD = '#155C3D';
 
 export default function CrewScreen() {
   const { bootstrap } = useAuth();
@@ -233,400 +223,554 @@ export default function CrewScreen() {
     crewStreak.todayRequired > 0 ? crewStreak.todaySubmitted / crewStreak.todayRequired : 0;
 
   return (
-    <Screen bottomPad={32}>
-      {/* Header */}
-      <View style={styles.headerRow}>
-        <View style={styles.flex}>
-          <Txt variant="eyebrow">Your Crew</Txt>
-          <Txt variant="hero" style={{ marginTop: 2 }} numberOfLines={2}>
-            {crew.name}
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft}>
-            {crew.memberCount}/{crew.maxMembers} members · {eventLabel(season.event)} · Day {season.day} of{' '}
-            {season.totalDays}
-          </Txt>
-        </View>
-        <Badge label={overview.myRole === 'admin' ? 'Admin' : 'Member'} tone="indigo" />
-      </View>
-
-      {crew.invite ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Copy Crew invite link"
-          onPress={() => void copyInvite()}
-          style={({ pressed }) => [styles.inviteRow, pressed && { opacity: 0.85 }]}
-        >
-          <View style={styles.flex}>
-            <Txt variant="eyebrow">Invite code</Txt>
-            <Txt variant="subhead" style={{ letterSpacing: 2, marginTop: 1 }}>
-              {crew.invite.code}
-            </Txt>
+    <Screen
+      bottomPad={0}
+      background={LEAF_FIELD}
+      lightStatusBar
+      decor={<FieldDecor tone="leaf" />}
+      contentStyle={styles.screenContent}
+    >
+      <View style={styles.heroZone}>
+        <View style={styles.topRow}>
+          <Wordmark size={30} color={colors.cream} dot={colors.marigold} />
+          <View style={styles.topRight}>
+            <Star4 size={15} color={colors.marigoldLight} />
+            <Text style={styles.roleText}>
+              {overview.myRole === 'admin' ? 'You’re the admin' : 'Member'}
+            </Text>
           </View>
-          <View style={styles.inviteCopy}>
-            {copiedInvite ? <CheckIcon size={15} /> : null}
-            <Txt variant="label" color={colors.indigo}>
-              {copiedInvite ? 'Link copied' : 'Copy invite link'}
-            </Txt>
-          </View>
-        </Pressable>
-      ) : null}
-
-      {loadError ? (
-        <View style={{ marginTop: 12 }}>
-          <ErrorBanner message={loadError} onRetry={() => void loadAll()} />
         </View>
-      ) : null}
-      {actionError ? (
-        <View style={{ marginTop: 12 }}>
-          <ErrorBanner message={actionError} />
-        </View>
-      ) : null}
 
-      {/* Crew streak */}
-      <Card tone="indigo" style={{ marginTop: 16 }}>
-        <View style={styles.streakRow}>
-          <View style={styles.flex}>
-            <Txt variant="eyebrow" color={colors.marigoldLight}>
-              Crew streak
-            </Txt>
-            <View style={styles.streakNumberRow}>
-              <Txt style={styles.streakNumber}>{crewStreak.current}</Txt>
-              <Txt variant="body" color={colors.cream} style={{ marginLeft: 8, marginTop: 12 }}>
-                {crewStreak.current === 1 ? 'day' : 'days'} in a row
-              </Txt>
+        <Text style={styles.crewName} numberOfLines={2}>
+          {crew.name}
+        </Text>
+        <Text style={styles.crewMeta} numberOfLines={2}>
+          {crew.memberCount} of {crew.maxMembers} members · {eventLabel(season.event)} · Day {season.day} of{' '}
+          {season.totalDays}
+        </Text>
+
+        {crew.invite ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Copy Crew invite link"
+            onPress={() => void copyInvite()}
+            style={({ pressed }) => [styles.inviteTag, pressed && { opacity: 0.85 }]}
+            hitSlop={6}
+          >
+            <Text style={styles.inviteCode}>Code {crew.invite.code}</Text>
+            <View style={styles.inviteCopy}>
+              {copiedInvite ? <CheckIcon size={14} color={colors.ink} /> : null}
+              <Text style={styles.inviteCopyText}>{copiedInvite ? 'Link copied' : 'Copy invite link'}</Text>
             </View>
-          </View>
-          <View style={styles.streakRight}>
-            <Txt variant="label" color={colors.cream}>
-              Today
-            </Txt>
-            <Txt variant="subhead" color={colors.marigoldLight}>
-              {crewStreak.todayRequired > 0
-                ? `${crewStreak.todaySubmitted} of ${crewStreak.todayRequired} in`
-                : crewStreak.todayState === 'met'
-                  ? 'Done'
-                  : 'Safe'}
-            </Txt>
-          </View>
-        </View>
-        {crewStreak.todayRequired > 0 ? (
+          </Pressable>
+        ) : null}
+
+        {loadError ? (
           <View style={{ marginTop: 12 }}>
-            <View style={styles.streakTrack}>
-              <View
-                style={{
-                  width: `${Math.round(Math.min(1, streakPct) * 100)}%`,
-                  height: '100%',
-                  backgroundColor: colors.marigold,
-                }}
-              />
-            </View>
+            <ErrorBanner message={loadError} onRetry={() => void loadAll()} />
           </View>
         ) : null}
-        <Txt variant="small" color={colors.cream} style={{ marginTop: 10, opacity: 0.9 }}>
-          {crewStreak.explanation}
-        </Txt>
-      </Card>
+        {actionError ? (
+          <View style={{ marginTop: 12 }}>
+            <ErrorBanner message={actionError} />
+          </View>
+        ) : null}
 
-      {/* Group activities */}
-      <SectionHeader
-        title="Group activities"
-        caption="Plan one and see who's in"
-        right={
+        {/* Painted trail hero with summit trophy */}
+        <Reveal delay={40} y={16}>
+          <View style={styles.trailFrame}>
+            <Image source={CREW_TRAIL} style={styles.trailImage} resizeMode="cover" />
+            <View style={styles.trailRibbon}>
+              <Ribbon tone="cream" textStyle={styles.trailRibbonText}>
+                Season League
+              </Ribbon>
+            </View>
+            <PopIn delay={220} from={0.4} style={styles.trophyWrap}>
+              <View style={styles.trophyPlate}>
+                <Trophy size={36} />
+              </View>
+            </PopIn>
+          </View>
+        </Reveal>
+
+        {/* Crew streak card overlapping the trail */}
+        <Reveal delay={140} y={14}>
+          <View style={styles.streakCard}>
+            <Text style={styles.streakKicker}>Crew streak</Text>
+            <View style={styles.streakTop}>
+              <View style={styles.streakNumCol}>
+                <Text style={styles.streakNumber}>{crewStreak.current}</Text>
+                <Text style={styles.streakUnit}>
+                  {crewStreak.current === 1 ? 'day' : 'days'} in a row
+                </Text>
+              </View>
+              <View style={styles.streakRight}>
+                <Text style={styles.streakTodayLabel}>Today</Text>
+                <Text style={styles.streakTodayValue}>
+                  {crewStreak.todayRequired > 0
+                    ? `${crewStreak.todaySubmitted} of ${crewStreak.todayRequired} in`
+                    : crewStreak.todayState === 'met'
+                      ? 'Done'
+                      : 'Safe'}
+                </Text>
+              </View>
+            </View>
+            {crewStreak.todayRequired > 0 ? (
+              <View style={styles.streakTrack}>
+                <View style={[styles.streakFill, { width: `${Math.round(Math.min(1, streakPct) * 100)}%` }]} />
+              </View>
+            ) : null}
+            <Text style={styles.streakNote}>{crewStreak.explanation}</Text>
+          </View>
+        </Reveal>
+      </View>
+
+      {/* Paper sheet: activities, board, league, feed */}
+      <View style={styles.sheet}>
+        {/* Group activities */}
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Group activities</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/activity-new?kind=group' as never)}
             hitSlop={8}
           >
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              + Plan
-            </Txt>
+            <Text style={styles.sectionLink}>+ Plan</Text>
           </Pressable>
-        }
-      />
-      {actError ? <ErrorBanner message={actError} onRetry={() => void loadAll()} /> : null}
-      {activities.length === 0 ? (
-        <Card tone="paper">
-          <Txt variant="bodyMedium">No group activities yet.</Txt>
-          <Txt variant="small" style={{ marginTop: 3 }}>
-            Plan a Crew session — everyone can say Show up, Do it later or Not coming.
-          </Txt>
-          <Btn
-            label="Plan a Crew activity"
-            variant="secondary"
-            size="md"
-            onPress={() => router.push('/activity-new?kind=group' as never)}
-            style={{ marginTop: 12 }}
-          />
-        </Card>
-      ) : (
-        activities.map((activity) => (
-          <ActivityCard
-            key={activity.id}
-            activity={activity}
-            onChanged={updateActivity}
-            callReady={callReady}
-          />
-        ))
-      )}
+        </View>
+        {actError ? <ErrorBanner message={actError} onRetry={() => void loadAll()} /> : null}
+        {activities.length === 0 ? (
+          <Card tone="paper">
+            <Txt variant="bodyMedium">No group activities yet.</Txt>
+            <Txt variant="small" style={{ marginTop: 3 }}>
+              Plan a Crew session — everyone can say Show up, Do it later or Not coming.
+            </Txt>
+            <Btn
+              label="Plan a Crew activity"
+              variant="secondary"
+              size="md"
+              onPress={() => router.push('/activity-new?kind=group' as never)}
+              style={{ marginTop: 12 }}
+            />
+          </Card>
+        ) : (
+          activities.map((activity) => (
+            <ActivityCard
+              key={activity.id}
+              activity={activity}
+              onChanged={updateActivity}
+              callReady={callReady}
+            />
+          ))
+        )}
 
-      {/* Today's board */}
-      <SectionHeader title="Today's board" caption="Ranked proofs score; baselines set the anchor" />
-      {boardRows.length === 0 ? (
-        <Card tone="paper">
-          <Txt variant="small">No one has an entry today yet.</Txt>
-        </Card>
-      ) : (
-        <Card padded={false} style={{ overflow: 'hidden' }}>
-          {boardRows.map((row, index) => (
-            <View
-              key={row.key}
-              style={[styles.boardRow, index < boardRows.length - 1 && styles.rowBorder]}
-            >
-              <Avatar name={row.name} color={row.color} size={34} />
-              <View style={styles.flex}>
-                <Txt variant="bodyMedium" numberOfLines={1}>
-                  {row.name}
-                  {row.isMe ? ' (you)' : ''}
-                </Txt>
-                <Txt variant="tiny" numberOfLines={1}>
-                  {row.line}
-                </Txt>
+        {/* Today's board */}
+        <View style={[styles.sectionHead, { marginTop: 24 }]}>
+          <Text style={styles.sectionTitle}>Today&apos;s board</Text>
+        </View>
+        {boardRows.length === 0 ? (
+          <Card tone="paper">
+            <Txt variant="small">No one has an entry today yet.</Txt>
+          </Card>
+        ) : (
+          <Card padded={false} style={{ overflow: 'hidden' }}>
+            {boardRows.map((row, index) => (
+              <View
+                key={row.key}
+                style={[styles.boardRow, index < boardRows.length - 1 && styles.rowBorder]}
+              >
+                <Avatar name={row.name} color={row.color} size={34} />
+                <View style={styles.flex}>
+                  <Text style={styles.rowName} numberOfLines={1}>
+                    {row.name}
+                    {row.isMe ? ' (you)' : ''}
+                  </Text>
+                  <Text style={styles.rowMeta} numberOfLines={1}>
+                    {row.line}
+                  </Text>
+                </View>
+                {/^[0-9.]+$/.test(row.badge) ? (
+                  <Text style={styles.boardScore}>{row.badge}</Text>
+                ) : (
+                  <Text style={styles.boardStatus}>{row.badge}</Text>
+                )}
               </View>
-              <Badge label={row.badge} tone={row.tone} />
+            ))}
+          </Card>
+        )}
+
+        {/* Season league — stacked banners like the Crew Ladder */}
+        <View style={[styles.sectionHead, { marginTop: 26 }]}>
+          <Text style={styles.sectionTitle}>Season league</Text>
+          <Text style={styles.sectionCaption}>5% growth · 55% quality · 40% consistency</Text>
+        </View>
+        {league.closed ? <Text style={styles.closedNote}>This season is closed.</Text> : null}
+        <View style={{ gap: 9 }}>
+          {league.rows.map((row) => (
+            <View key={row.userId} style={[styles.leagueBanner, row.isMe && styles.leagueBannerMe]}>
+              <View style={[styles.rankToken, row.rank === 1 && { backgroundColor: colors.marigold }]}>
+                <Text style={[styles.rankNum, row.rank === 1 && { color: colors.ink }]}>{row.rank ?? '—'}</Text>
+              </View>
+              <Avatar name={row.displayName} color={row.avatarColor} size={36} />
+              <View style={styles.flex}>
+                <Text style={styles.rowName} numberOfLines={1}>
+                  {row.displayName}
+                  {row.isMe ? ' (you)' : ''}
+                </Text>
+                <Text style={styles.rowMeta} numberOfLines={1}>
+                  {row.skillName ?? 'Skill'}
+                </Text>
+                {row.mostImproved ? <Text style={styles.improved}>Most improved</Text> : null}
+              </View>
+              {row.eligible && row.leagueScore != null ? (
+                <View style={styles.scoreShield}>
+                  <Text style={styles.scoreShieldText}>{row.leagueScore.toFixed(1)}</Text>
+                  <Text style={styles.scoreShieldLabel}>pts</Text>
+                </View>
+              ) : (
+                <Text style={styles.boardStatus}>
+                  {row.status === 'baseline_set' ? 'Baseline set' : 'Unplaced'}
+                </Text>
+              )}
             </View>
           ))}
-        </Card>
-      )}
+        </View>
+        <Text style={styles.leagueFine}>
+          {league.explainer.formula} {league.explainer.eligibility}
+        </Text>
 
-      {/* Season league */}
-      <SectionHeader
-        title="Season league"
-        caption="5% growth · 55% quality · 40% consistency"
-      />
-      {league.closed ? (
-        <Txt variant="small" style={{ marginBottom: 8 }}>
-          This season is closed.
-        </Txt>
-      ) : null}
-      <Card padded={false} style={{ overflow: 'hidden' }}>
-        {league.rows.map((row, index) => (
-          <View
-            key={row.userId}
-            style={[
-              styles.boardRow,
-              index < league.rows.length - 1 && styles.rowBorder,
-              row.isMe && { backgroundColor: colors.marigoldSoft },
-            ]}
-          >
-            <View style={styles.rankBox}>
-              <Txt style={styles.rankNum}>{row.rank ?? '—'}</Txt>
-            </View>
-            <Avatar name={row.displayName} color={row.avatarColor} size={34} />
-            <View style={styles.flex}>
-              <Txt variant="bodyMedium" numberOfLines={1}>
-                {row.displayName}
-                {row.isMe ? ' (you)' : ''}
-              </Txt>
-              <Txt variant="tiny" numberOfLines={1}>
-                {row.skillName ?? 'Skill'}
-                {row.mostImproved ? ' · Most improved' : ''}
+        {/* Feed */}
+        <View style={[styles.sectionHead, { marginTop: 26 }]}>
+          <Text style={styles.sectionTitle}>Crew feed</Text>
+        </View>
+        {feedLocked || !feed ? (
+          <Card tone="paper">
+            <View style={styles.lockedHead}>
+              <Flame size={18} color={colors.vermilion} inner={colors.marigoldLight} />
+              <Txt variant="bodyMedium" style={styles.flex}>
+                Your Crew feed unlocks once you submit today&apos;s proof.
               </Txt>
             </View>
-            {row.eligible && row.leagueScore != null ? (
-              <View style={{ alignItems: 'flex-end' }}>
-                <Txt style={styles.leagueScore}>{row.leagueScore.toFixed(1)}</Txt>
-                <Txt variant="tiny">league pts</Txt>
-              </View>
-            ) : (
-              <Badge
-                label={row.status === 'baseline_set' ? 'Baseline set' : 'Unplaced'}
-                tone={row.status === 'baseline_set' ? 'marigold' : 'neutral'}
-              />
-            )}
-          </View>
-        ))}
-      </Card>
-      <Txt variant="tiny" style={{ marginTop: 8 }}>
-        {league.explainer.formula} {league.explainer.eligibility}
-      </Txt>
-
-      {/* Feed */}
-      <SectionHeader title="Crew feed" caption="Recent proofs from your Crew" />
-      {feedLocked || !feed ? (
-        <Card tone="paper">
-          <Txt variant="bodyMedium">Your Crew feed unlocks once you submit today&apos;s proof.</Txt>
-          <Txt variant="small" style={{ marginTop: 3 }}>
-            Show up first — then cheer the others on.
-          </Txt>
-          <Btn
-            label="Log today's practice"
-            variant="secondary"
-            size="md"
-            onPress={() => router.push('/log')}
-            style={{ marginTop: 12 }}
-          />
-        </Card>
-      ) : feed.length === 0 ? (
-        <Card tone="paper">
-          <Txt variant="small">No proofs in the feed yet.</Txt>
-        </Card>
-      ) : (
-        feed.slice(0, 8).map((item) => (
-          <Card key={item.proofId} tone="cream" style={styles.feedCard}>
-            <View style={styles.feedHead}>
-              <Avatar name={item.displayName} color={item.avatarColor} size={34} />
-              <View style={styles.flex}>
-                <Txt variant="bodyMedium" numberOfLines={1}>
-                  {item.displayName}
-                  {item.isMe ? ' (you)' : ''}
-                </Txt>
-                <Txt variant="tiny" numberOfLines={1}>
-                  {item.skillName ?? 'Skill'} · {eventLabel(item.event)} · {formatRelativeTime(item.createdAt)}
-                </Txt>
-              </View>
-              {item.proofScore != null ? (
-                <Badge label={item.proofScore.toFixed(1)} tone={item.status === 'scored' ? 'leaf' : 'marigold'} />
-              ) : (
-                <Badge
-                  label={item.status === 'needs_witness' ? 'Needs a Crewmate' : statusTone(item.status) === 'leaf' ? 'Scored' : 'Pending'}
-                  tone={item.status === 'needs_witness' ? 'marigold' : 'neutral'}
-                />
-              )}
-            </View>
-            {item.quote || item.transcript ? (
-              <Txt variant="body" style={{ marginTop: 8 }}>
-                “{(item.quote || item.transcript || '').trim()}”
-              </Txt>
-            ) : null}
-            {item.capped || item.isRescue || item.isBaseline ? (
-              <View style={styles.feedTags}>
-                {item.isBaseline ? <Badge label="Baseline" tone="indigo" /> : null}
-                {item.isRescue ? <Badge label="Rescue" tone="marigold" /> : null}
-                {item.capped ? <Badge label="Capped" tone="neutral" /> : null}
-              </View>
-            ) : null}
-            <View style={styles.feedFoot}>
-              {item.vouchedByDisplayName ? (
-                <Txt variant="tiny" style={styles.flex}>
-                  Vouched by {item.vouchedByDisplayName}
-                </Txt>
-              ) : item.myWitnessAction ? (
-                <Txt variant="tiny" style={styles.flex}>
-                  You {item.myWitnessAction === 'vouch' ? 'vouched for' : 'flagged'} this proof.
-                </Txt>
-              ) : (
-                <View style={styles.flex} />
-              )}
-              {item.canVouch ? (
-                <Btn
-                  label={witnessBusyId === item.proofId ? 'Vouching…' : 'Vouch'}
-                  variant="leaf"
-                  size="sm"
-                  full={false}
-                  loading={witnessBusyId === item.proofId}
-                  onPress={() => void submitWitness(item.proofId, { action: 'vouch' })}
-                />
-              ) : null}
-              {item.canFlag ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => openFlagMenu(item)}
-                  disabled={witnessBusyId !== null}
-                  hitSlop={8}
-                  style={{ paddingHorizontal: 4, paddingVertical: 6 }}
-                >
-                  <Txt variant="tiny" color={colors.vermilionDeep} style={{ textDecorationLine: 'underline' }}>
-                    Flag
-                  </Txt>
-                </Pressable>
-              ) : null}
-              {item.canCheer ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Cheer ${item.displayName}`}
-                  onPress={() => void cheer(item.proofId)}
-                  disabled={cheeringId === item.proofId}
-                  style={({ pressed }) => [styles.cheerBtn, pressed && { opacity: 0.85 }]}
-                >
-                  {cheeringId === item.proofId ? (
-                    <ActivityIndicator size="small" color={colors.ink} />
-                  ) : (
-                    <Txt variant="label">
-                      👏 Cheer{item.cheerCount > 0 ? ` · ${item.cheerCount}` : ''}
-                    </Txt>
-                  )}
-                </Pressable>
-              ) : item.cheerCount > 0 || item.cheeredByMe ? (
-                <Txt variant="label" color={colors.inkSoft}>
-                  👏 {item.cheerCount}{item.cheeredByMe ? ' · You cheered' : ''}
-                </Txt>
-              ) : null}
-            </View>
+            <Txt variant="small" style={{ marginTop: 3 }}>
+              Show up first — then cheer the others on.
+            </Txt>
+            <Btn
+              label="Log today's practice"
+              variant="secondary"
+              size="md"
+              onPress={() => router.push('/log')}
+              style={{ marginTop: 12 }}
+            />
           </Card>
-        ))
-      )}
+        ) : feed.length === 0 ? (
+          <Card tone="paper">
+            <Txt variant="small">No proofs in the feed yet.</Txt>
+          </Card>
+        ) : (
+          feed.slice(0, 8).map((item) => (
+            <Card key={item.proofId} tone="cream" style={styles.feedCard}>
+              <View style={styles.feedHead}>
+                <Avatar name={item.displayName} color={item.avatarColor} size={36} />
+                <View style={styles.flex}>
+                  <Text style={styles.rowName} numberOfLines={1}>
+                    {item.displayName}
+                    {item.isMe ? ' (you)' : ''}
+                  </Text>
+                  <Text style={styles.rowMeta} numberOfLines={1}>
+                    {item.skillName ?? 'Skill'} · {eventLabel(item.event)} · {formatRelativeTime(item.createdAt)}
+                  </Text>
+                </View>
+                {item.proofScore != null ? (
+                  <Text style={styles.feedScore}>{item.proofScore.toFixed(1)}</Text>
+                ) : (
+                  <Text style={styles.boardStatus}>
+                    {item.status === 'needs_witness'
+                      ? 'Needs a Crewmate'
+                      : item.status === 'scored'
+                        ? 'Scored'
+                        : 'Pending'}
+                  </Text>
+                )}
+              </View>
+              {item.quote || item.transcript ? (
+                <View style={styles.feedQuote}>
+                  <Text style={styles.feedQuoteText}>“{(item.quote || item.transcript || '').trim()}”</Text>
+                </View>
+              ) : null}
+              {item.capped || item.isRescue || item.isBaseline ? (
+                <Text style={styles.feedFine}>
+                  {[item.isBaseline ? 'Baseline' : null, item.isRescue ? 'Rescue' : null, item.capped ? 'Capped at 6.0' : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ) : null}
+              <View style={styles.feedFoot}>
+                {item.vouchedByDisplayName ? (
+                  <Txt variant="tiny" style={styles.flex}>
+                    Vouched by {item.vouchedByDisplayName}
+                  </Txt>
+                ) : item.myWitnessAction ? (
+                  <Txt variant="tiny" style={styles.flex}>
+                    You {item.myWitnessAction === 'vouch' ? 'vouched for' : 'flagged'} this proof.
+                  </Txt>
+                ) : (
+                  <View style={styles.flex} />
+                )}
+                {item.canVouch ? (
+                  <Btn
+                    label={witnessBusyId === item.proofId ? 'Vouching…' : 'Vouch'}
+                    variant="leaf"
+                    size="sm"
+                    full={false}
+                    loading={witnessBusyId === item.proofId}
+                    onPress={() => void submitWitness(item.proofId, { action: 'vouch' })}
+                  />
+                ) : null}
+                {item.canFlag ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openFlagMenu(item)}
+                    disabled={witnessBusyId !== null}
+                    hitSlop={8}
+                    style={{ paddingHorizontal: 4, paddingVertical: 6 }}
+                  >
+                    <Text style={styles.flagLink}>Flag</Text>
+                  </Pressable>
+                ) : null}
+                {item.canCheer ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Cheer ${item.displayName}`}
+                    onPress={() => void cheer(item.proofId)}
+                    disabled={cheeringId === item.proofId}
+                    style={({ pressed }) => [styles.cheerBtn, pressed && { opacity: 0.85 }]}
+                  >
+                    {cheeringId === item.proofId ? (
+                      <ActivityIndicator size="small" color={colors.ink} />
+                    ) : (
+                      <Text style={styles.cheerText}>
+                        Cheer{item.cheerCount > 0 ? ` · ${item.cheerCount}` : ''}
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : item.cheerCount > 0 || item.cheeredByMe ? (
+                  <Text style={styles.cheeredText}>
+                    {item.cheerCount}
+                    {item.cheeredByMe ? ' · You cheered' : ' cheers'}
+                  </Text>
+                ) : null}
+              </View>
+            </Card>
+          ))
+        )}
 
-      <Txt variant="tiny" style={{ textAlign: 'center', marginTop: 20 }}>
-        Signed in as {bootstrap?.profile.displayName ?? 'you'} · Crew kept private to members.
-      </Txt>
+        <Text style={styles.footerNote}>
+          Signed in as {bootstrap?.profile.displayName ?? 'you'} · Crew kept private to members.
+        </Text>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  screenContent: { paddingHorizontal: 0 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 16 },
-  inviteRow: {
+
+  heroZone: { paddingHorizontal: 20 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  roleText: { fontFamily: fonts.semibold, fontSize: 12.5, color: 'rgba(251,241,222,0.9)' },
+  crewName: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 36,
+    lineHeight: 40,
+    letterSpacing: -0.6,
+    color: colors.cream,
+    marginTop: 12,
+  },
+  crewMeta: {
+    fontFamily: fonts.medium,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: 'rgba(251,241,222,0.9)',
+    marginTop: 4,
+  },
+
+  inviteTag: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 10,
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    borderRadius: 14,
+    marginTop: 12,
     backgroundColor: colors.cream,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     ...shadows.cardSmall,
   },
-  inviteCopy: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  streakRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  streakNumberRow: { flexDirection: 'row', alignItems: 'baseline' },
+  inviteCode: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, letterSpacing: 1.6, color: colors.ink },
+  inviteCopy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  inviteCopyText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.indigo, textDecorationLine: 'underline' },
+
+  trailFrame: {
+    marginTop: 16,
+    height: 150,
+    borderRadius: 20,
+    borderWidth: 2.6,
+    borderColor: colors.ink,
+    overflow: 'hidden',
+    backgroundColor: colors.leafDeep,
+    ...shadows.card,
+  },
+  trailImage: { width: '100%', height: '100%' },
+  trailRibbon: { position: 'absolute', top: 12, left: 10 },
+  trailRibbonText: { fontSize: 13, lineHeight: 16, paddingLeft: 10, paddingRight: 20, paddingVertical: 5 },
+  trophyWrap: { position: 'absolute', right: 12, top: 10 },
+  trophyPlate: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 2.4,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigoldLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.cardSmall,
+  },
+
+  streakCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 20,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 14,
+    marginTop: -20,
+    marginHorizontal: 10,
+    ...shadows.card,
+  },
+  streakKicker: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, color: colors.vermilionDeep, marginBottom: 2 },
+  streakTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  streakNumCol: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   streakNumber: {
     fontFamily: fonts.display,
-    fontSize: 46,
-    lineHeight: 50,
-    color: colors.cream,
+    fontWeight: '700',
+    fontSize: 44,
+    lineHeight: 46,
+    letterSpacing: -1,
+    color: colors.indigo,
   },
-  streakRight: { alignItems: 'flex-end' },
+  streakUnit: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.inkSoft, marginBottom: 6 },
+  streakRight: { alignItems: 'flex-end', marginTop: 4 },
+  streakTodayLabel: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
+  streakTodayValue: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 23, color: colors.ink },
   streakTrack: {
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: 'rgba(251,241,222,0.25)',
-    borderWidth: 1.5,
-    borderColor: colors.cream,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
     overflow: 'hidden',
+    marginTop: 8,
   },
-  boardRow: {
+  streakFill: { height: '100%', backgroundColor: colors.marigold },
+  streakNote: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginTop: 8 },
+
+  sheet: {
+    backgroundColor: colors.cream,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderColor: colors.ink,
+    marginTop: 22,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 28,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  sectionTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 22, lineHeight: 27, color: colors.ink },
+  sectionLink: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.indigo, textDecorationLine: 'underline' },
+  sectionCaption: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
+  closedNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.vermilionDeep, marginBottom: 8 },
+
+  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  rowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.10)' },
+  rowName: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, color: colors.ink },
+  rowMeta: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 1 },
+  boardScore: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 25, color: colors.indigo },
+  boardStatus: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft, maxWidth: 92, textAlign: 'right' },
+
+  leagueBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    backgroundColor: colors.cream,
+    borderRadius: 16,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    ...shadows.cardSmall,
   },
-  rowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.10)' },
-  rankBox: { width: 26, alignItems: 'center' },
-  rankNum: { fontFamily: fonts.display, fontSize: 19, color: colors.ink },
-  leagueScore: { fontFamily: fonts.display, fontSize: 20, lineHeight: 23, color: colors.ink },
+  leagueBannerMe: { backgroundColor: colors.marigoldSoft, borderWidth: 2.8 },
+  rankToken: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.indigo,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rankNum: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, lineHeight: 18, color: colors.cream },
+  improved: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, color: colors.vermilionDeep, marginTop: 1 },
+  scoreShield: {
+    minWidth: 62,
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigoldLight,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  scoreShieldText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 23, color: colors.ink },
+  scoreShieldLabel: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8, color: 'rgba(27,26,47,0.7)' },
+  leagueFine: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: colors.inkSoft, marginTop: 10 },
+
+  lockedHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   feedCard: { marginBottom: 12, padding: 14 },
   feedHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  feedTags: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  feedScore: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, lineHeight: 28, color: colors.leaf },
+  feedQuote: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.marigoldLight,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    marginTop: 10,
+  },
+  feedQuoteText: { fontFamily: fonts.displayItalic, fontSize: 16, lineHeight: 22, color: colors.ink },
+  feedFine: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.inkSoft, marginTop: 8 },
   feedFoot: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 },
+  flagLink: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.vermilionDeep, textDecorationLine: 'underline' },
   cheerBtn: {
     borderWidth: 2,
     borderColor: colors.ink,
-    borderRadius: radii.pill,
+    borderRadius: 12,
     backgroundColor: colors.marigoldSoft,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -634,4 +778,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...shadows.cardSmall,
   },
+  cheerText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 13.5, color: colors.ink },
+  cheeredText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.inkSoft },
+  footerNote: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.inkSoft, textAlign: 'center', marginTop: 18 },
 });

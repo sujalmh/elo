@@ -1,19 +1,31 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fonts } from '@/theme/tokens';
-import { OwlMark } from './icons';
+import { OwlArch } from './painted/Ollie';
+import { FieldDecor } from './painted/Scenes';
+import { PopIn, Reveal } from './painted/Motion';
+import { Wordmark } from './painted/Wordmark';
 
-/** Branded splash / boot state used while fonts and the session restore. */
+/** Branded boot state: painted butter field, Ollie in his arch and the elo wordmark. */
 export function LaunchScreen({ label = 'Opening Elo…' }: { label?: string }) {
   return (
     <SafeAreaView style={styles.root}>
+      <StatusBar style="dark" />
+      <FieldDecor tone="butter" />
       <View style={styles.center}>
-        <OwlMark size={108} />
-        <Text style={styles.wordmark}>Elo</Text>
-        <Text style={styles.tagline}>Your daily proof, rated.</Text>
+        <Reveal delay={20} y={10}>
+          <Wordmark size={44} color={colors.ink} dot={colors.vermilion} />
+        </Reveal>
+        <PopIn delay={80} from={0.86} style={{ marginTop: 6 }}>
+          <OwlArch width={250} />
+        </PopIn>
+        <Reveal delay={220} y={8}>
+          <Text style={styles.tagline}>Your daily proof, rated.</Text>
+        </Reveal>
         <View style={styles.loadingRow}>
-          <ActivityIndicator color={colors.indigo} size="small" />
+          <ActivityIndicator color={colors.ink} size="small" />
           <Text style={styles.label}>{label}</Text>
         </View>
       </View>
@@ -22,22 +34,16 @@ export function LaunchScreen({ label = 'Opening Elo…' }: { label?: string }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
-  wordmark: {
-    fontFamily: fonts.display,
-    fontSize: 48,
-    lineHeight: 52,
-    color: colors.ink,
-    marginTop: 8,
-  },
+  root: { flex: 1, backgroundColor: '#F6CE5A' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
   tagline: {
     fontFamily: fonts.displayItalic,
-    fontSize: 18,
-    lineHeight: 24,
-    color: colors.inkSoft,
-    marginTop: 2,
+    fontSize: 19,
+    lineHeight: 25,
+    color: colors.ink,
+    marginTop: 8,
+    textAlign: 'center',
   },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 30 },
-  label: { fontFamily: fonts.medium, fontSize: 14, color: colors.inkSoft },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20 },
+  label: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.ink, opacity: 0.8 },
 });

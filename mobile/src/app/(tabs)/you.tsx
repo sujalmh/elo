@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import {
@@ -16,7 +16,7 @@ import {
   type OllieLang,
 } from '@/api/contracts';
 import { isReadingSkillName } from '@/theme/skillTheme';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 import {
   Avatar,
   Badge,
@@ -32,6 +32,7 @@ import {
   Txt,
 } from '@/components/ui';
 import { CheckIcon, ChevronRightIcon, OwlMark } from '@/components/icons';
+import { Wordmark } from '@/components/painted/Wordmark';
 
 const E164_RE = /^\+[1-9]\d{7,14}$/;
 
@@ -298,25 +299,22 @@ export default function YouScreen() {
 
   return (
     <Screen keyboard bottomPad={48}>
+      <View style={styles.topRow}>
+        <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
+        {memberSince ? (
+          <Text style={styles.memberSince}>With Elo since {memberSince}</Text>
+        ) : null}
+      </View>
       <View style={styles.headerRow}>
         <View style={styles.flex}>
-          <Txt variant="eyebrow">Your account</Txt>
-          <Txt variant="hero" style={{ marginTop: 2 }}>
-            You
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft}>
+          <Text style={styles.heroTitle}>You.</Text>
+          <Text style={styles.heroName} numberOfLines={1}>
             {profile.displayName}
             {bootstrap?.crew ? ` · ${bootstrap.crew.name}` : ''}
-          </Txt>
+          </Text>
         </View>
-        <Avatar name={profile.displayName} color={profile.avatarColor} size={48} />
+        <Avatar name={profile.displayName} color={profile.avatarColor} size={58} />
       </View>
-
-      {memberSince ? (
-        <Txt variant="tiny" style={{ marginTop: 6 }}>
-          With Elo since {memberSince}
-        </Txt>
-      ) : null}
 
       {/* Profile */}
       <SectionHeader title="Profile" caption="How you show up to your Crew and Ollie" />
@@ -603,7 +601,18 @@ export default function YouScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 16 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  memberSince: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  heroTitle: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 38,
+    lineHeight: 42,
+    letterSpacing: -0.8,
+    color: colors.ink,
+  },
+  heroName: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 21, color: colors.inkSoft, marginTop: 2 },
   rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   callStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 2 },

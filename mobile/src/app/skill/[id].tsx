@@ -33,7 +33,8 @@ import {
   Sheet,
   Txt,
 } from '@/components/ui';
-import { CheckIcon, LeafCheck, skillEmoji } from '@/components/icons';
+import { CheckIcon, LeafCheck } from '@/components/icons';
+import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PlanEditorFields } from '@/components/PlanEditor';
 import {
   buildIfThenText,
@@ -316,7 +317,7 @@ export default function SkillDetailScreen() {
           <Card padded={false} style={styles.heroCard}>
             <View style={[styles.heroBand, { backgroundColor: v.bg }]}>
               <View style={styles.heroTile}>
-                <Txt style={styles.heroEmoji}>{skillEmoji(skillIcon)}</Txt>
+                <SkillGlyph icon={skillIcon} size={36} />
               </View>
               <View style={styles.flex}>
                 <Txt variant="eyebrow" color={v.ink} style={{ opacity: 0.85 }}>

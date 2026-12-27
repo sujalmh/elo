@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { colors } from '@/theme/tokens';
-import { Btn, Card, ErrorBanner, Field, Screen, Txt } from '@/components/ui';
-import { CheckIcon, OwlMark } from '@/components/icons';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
+import { CheckIcon } from '@/components/icons';
+import { OwlArch } from '@/components/painted/Ollie';
+import { FieldDecor } from '@/components/painted/Scenes';
+import { PopIn, Reveal } from '@/components/painted/Motion';
+import { Wordmark } from '@/components/painted/Wordmark';
 
 export default function SignUpScreen() {
   const { signUp } = useAuth();
@@ -55,43 +59,53 @@ export default function SignUpScreen() {
 
   if (confirmEmail) {
     return (
-      <Screen contentStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-        <View style={styles.brand}>
-          <OwlMark size={84} />
-          <Txt variant="hero" style={styles.wordmark}>
-            Elo
-          </Txt>
+      <Screen background={colors.indigo} lightStatusBar decor={<FieldDecor tone="indigo" />} contentStyle={{ flexGrow: 1, paddingTop: 12 }}>
+        <View style={styles.topRow}>
+          <Wordmark size={36} color={colors.cream} />
         </View>
-        <Card tone="cream">
-          <Txt variant="heading">Check your email</Txt>
-          <Txt variant="body" style={{ marginTop: 8 }}>
+        <PopIn style={{ alignItems: 'center', marginTop: 6 }}>
+          <OwlArch width={190} />
+        </PopIn>
+        <View style={[styles.formCard, { marginTop: 18 }]}>
+          <Text style={styles.cardTitle}>Check your email</Text>
+          <Text style={styles.cardBody}>
             We created your account and sent a confirmation link to {confirmEmail}. Open it, then sign in to
             build your shelf.
-          </Txt>
-          <Btn
-            label="Go to sign in"
-            onPress={() => router.replace('/sign-in')}
-            style={{ marginTop: 18 }}
-          />
-        </Card>
+          </Text>
+          <Btn label="Go to sign in" onPress={() => router.replace('/sign-in')} style={{ marginTop: 16 }} />
+        </View>
       </Screen>
     );
   }
 
   return (
-    <Screen keyboard bottomPad={52}>
-      <View style={styles.flex}>
-        <View style={styles.brand}>
-          <OwlMark size={76} />
-          <Txt variant="title" style={{ marginTop: 8 }}>
-            Start your shelf
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 2, textAlign: 'center' }}>
-            One proof a day. A Crew to keep you honest.
-          </Txt>
-        </View>
+    <Screen
+      keyboard
+      bottomPad={40}
+      background={colors.indigo}
+      lightStatusBar
+      decor={<FieldDecor tone="indigo" />}
+      contentStyle={{ paddingHorizontal: 20 }}
+    >
+      <View style={styles.topRow}>
+        <Wordmark size={36} color={colors.cream} />
+        <Pressable accessibilityRole="button" onPress={() => router.replace('/sign-in')} hitSlop={10}>
+          <Text style={styles.topLink}>Sign in</Text>
+        </Pressable>
+      </View>
 
-        <Card tone="cream" style={styles.card}>
+      <View style={styles.hero}>
+        <PopIn delay={30} from={0.84}>
+          <OwlArch width={136} />
+        </PopIn>
+        <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
+          <Text style={styles.headline}>Start your shelf.</Text>
+          <Text style={styles.sub}>One proof a day. A Crew to keep you honest.</Text>
+        </Reveal>
+      </View>
+
+      <Reveal delay={200} y={18}>
+        <View style={styles.formCard}>
           {error ? <ErrorBanner message={error} /> : null}
 
           <Field
@@ -108,6 +122,7 @@ export default function SignUpScreen() {
             textContentType="name"
             maxLength={40}
             editable={!busy}
+            inputStyle={styles.input}
           />
           <Field
             testID="signup-email"
@@ -124,6 +139,7 @@ export default function SignUpScreen() {
             autoComplete="email"
             textContentType="emailAddress"
             editable={!busy}
+            inputStyle={styles.input}
           />
           <Field
             testID="signup-password"
@@ -140,6 +156,7 @@ export default function SignUpScreen() {
             autoComplete="new-password"
             textContentType="newPassword"
             editable={!busy}
+            inputStyle={styles.input}
           />
 
           <Pressable
@@ -155,9 +172,9 @@ export default function SignUpScreen() {
             <View style={[styles.checkbox, consent && styles.checkboxOn]}>
               {consent ? <CheckIcon size={16} color={colors.ink} /> : null}
             </View>
-            <Txt variant="small" style={styles.consentText}>
+            <Text style={styles.consentText}>
               I&apos;m 18 or older and agree to Elo&apos;s Privacy Policy.
-            </Txt>
+            </Text>
           </Pressable>
 
           <Btn
@@ -165,33 +182,64 @@ export default function SignUpScreen() {
             label={busy ? 'Creating your account…' : 'Create account'}
             onPress={() => void submit()}
             loading={busy}
-            style={{ marginTop: 12 }}
+            style={{ marginTop: 10 }}
           />
-        </Card>
+        </View>
+      </Reveal>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.replace('/sign-in')}
-          style={styles.switchRow}
-          hitSlop={8}
-        >
-          <Txt variant="body" color={colors.inkSoft}>
-            Already have an account?{' '}
-          </Txt>
-          <Txt variant="bodyMedium" color={colors.indigo} style={styles.link}>
-            Sign in
-          </Txt>
-        </Pressable>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.replace('/sign-in')}
+        style={styles.switchRow}
+        hitSlop={8}
+      >
+        <Text style={styles.switchText}>
+          Already have an account? <Text style={styles.switchLink}>Sign in</Text>
+        </Text>
+      </Pressable>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  brand: { alignItems: 'center', paddingTop: 14, paddingBottom: 14 },
-  wordmark: { fontSize: 40, lineHeight: 44 },
-  card: { padding: 20 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  topLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14.5,
+    color: colors.cream,
+    textDecorationLine: 'underline',
+  },
+  hero: { alignItems: 'center', marginTop: 2 },
+  headline: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 34,
+    lineHeight: 38,
+    letterSpacing: -0.6,
+    color: colors.cream,
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  sub: {
+    fontFamily: fonts.medium,
+    fontSize: 15,
+    lineHeight: 20,
+    color: 'rgba(251,241,222,0.88)',
+    textAlign: 'center',
+    marginTop: 3,
+  },
+  formCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 18,
+    marginTop: 14,
+    ...shadows.card,
+  },
+  cardTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, lineHeight: 29, color: colors.ink },
+  cardBody: { fontFamily: fonts.body, fontSize: 15.5, lineHeight: 22, color: colors.inkSoft, marginTop: 8 },
+  input: { backgroundColor: '#FFF9EE' },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 2, marginBottom: 4 },
   checkbox: {
     width: 26,
@@ -199,13 +247,14 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     borderWidth: 2,
     borderColor: colors.ink,
-    backgroundColor: colors.cream,
+    backgroundColor: '#FFF9EE',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
   checkboxOn: { backgroundColor: colors.marigold },
-  consentText: { flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.ink },
-  switchRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 20, flexWrap: 'wrap' },
-  link: { textDecorationLine: 'underline' },
+  consentText: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.ink },
+  switchRow: { alignSelf: 'center', marginTop: 18, paddingHorizontal: 8, paddingVertical: 4 },
+  switchText: { fontFamily: fonts.medium, fontSize: 14.5, color: 'rgba(251,241,222,0.86)' },
+  switchLink: { fontFamily: fonts.bold, color: colors.cream, textDecorationLine: 'underline' },
 });

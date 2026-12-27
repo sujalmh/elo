@@ -15,7 +15,7 @@ import { useAuth } from '@/state/auth';
  */
 const TAB_SHIFT_SPEC: NonNullable<BottomTabNavigationOptions['transitionSpec']> = {
   animation: 'timing',
-  config: { duration: 280, easing: Easing.out(Easing.cubic) },
+  config: { duration: 340, easing: Easing.out(Easing.cubic) },
 };
 
 const tabShiftInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({
@@ -24,19 +24,19 @@ const tabShiftInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleIn
   sceneStyle: {
     opacity: current.progress.interpolate({
       inputRange: [-1, 0, 1],
-      outputRange: [0.25, 1, 0.25],
+      outputRange: [0.15, 1, 0.15],
     }),
     transform: [
       {
         translateX: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [-36, 0, 36],
+          outputRange: [-44, 0, 44],
         }),
       },
       {
         scale: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [0.985, 1, 0.985],
+          outputRange: [0.97, 1, 0.97],
         }),
       },
     ],

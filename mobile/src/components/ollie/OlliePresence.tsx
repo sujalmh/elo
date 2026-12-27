@@ -327,10 +327,10 @@ export function OlliePresenceBar({
           <FluidBars
             active
             level={level}
-            bars={10}
-            height={18}
-            barWidth={2.5}
-            gap={2}
+            bars={12}
+            height={23}
+            barWidth={3.5}
+            gap={2.5}
             color={colors.inkMuted}
             activeColor={colors.vermilion}
             seed={9}
@@ -339,16 +339,16 @@ export function OlliePresenceBar({
           <FluidBars
             active
             level={null}
-            bars={10}
-            height={18}
-            barWidth={2.5}
-            gap={2}
+            bars={12}
+            height={23}
+            barWidth={3.5}
+            gap={2.5}
             color={colors.inkMuted}
             activeColor={colors.marigold}
             seed={13}
           />
         ) : state === 'thinking' ? (
-          <ThinkingOrbit size={20} color={colors.vermilion} accent={colors.marigold} />
+          <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
         ) : null}
       </View>
     </View>
@@ -392,5 +392,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.butter,
   },
   barLabel: { flex: 1, fontFamily: fonts.bold, fontSize: 13, color: colors.ink, letterSpacing: 0.2 },
-  barWave: { width: 68, alignItems: 'flex-end', justifyContent: 'center' },
+  barWave: { width: 76, alignItems: 'flex-end', justifyContent: 'center' },
 });

@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Keyboard,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
 import { VolumeIcon } from '@/components/icons';
@@ -189,6 +197,41 @@ export function OllieChatSheet() {
     focusTimers.current.push(setTimeout(() => revealLatestReply(true), 520));
   }, [clearFocusTimers, revealLatestReply]);
 
+  /* Typing a long draft wraps the composer to 2+ lines: the footer grows and shrinks the thread
+     viewport. Re-anchor the newest Ollie reply above the taller composer so it never clips. */
+  const composerHeightRef = useRef(0);
+  const composerReflowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (composerReflowTimer.current) clearTimeout(composerReflowTimer.current);
+    },
+    [],
+  );
+  const lastMessageIsAssistant =
+    chat.messages.length > 0 && chat.messages[chat.messages.length - 1]?.role === 'assistant';
+  const handleComposerLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const next = Math.round(event.nativeEvent.layout.height);
+      const prev = composerHeightRef.current;
+      composerHeightRef.current = next;
+      if (
+        !chat.open ||
+        !keyboardOpen ||
+        prev === 0 ||
+        next === prev ||
+        !lastMessageIsAssistant ||
+        chat.sending ||
+        chat.transcribing
+      ) {
+        return;
+      }
+      revealLatestReply(false);
+      if (composerReflowTimer.current) clearTimeout(composerReflowTimer.current);
+      composerReflowTimer.current = setTimeout(() => revealLatestReply(true), 90);
+    },
+    [chat.open, chat.sending, chat.transcribing, keyboardOpen, lastMessageIsAssistant, revealLatestReply],
+  );
+
   const canSuggest = !chat.sending && !chat.transcribing && !recording;
   const suggestions = chat.suggestions;
   const liveLevel = mic.phase === 'recording' ? mic.level : null;
@@ -222,6 +265,7 @@ export function OllieChatSheet() {
               chat.sendMessage(text);
             }}
             onFocus={handleComposerFocus}
+            onLayout={handleComposerLayout}
           />
           <SarvamLine />
         </View>

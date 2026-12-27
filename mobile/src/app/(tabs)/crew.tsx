@@ -33,7 +33,7 @@ import { CheckIcon } from '@/components/icons';
 import { Trophy } from '@/components/painted/Glyphs';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { FieldDecor } from '@/components/painted/Scenes';
-import { PopIn, Reveal, TabFocusFade } from '@/components/painted/Motion';
+import { PopIn, Reveal, SkeletonPulse, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { eventLabel, formatRelativeTime } from '@/lib/format';
 
@@ -41,10 +41,110 @@ const CREW_TRAIL = require('../../../assets/art/crew-trail.jpg');
 const LEAF_FIELD = '#155C3D';
 /* Bottom scroll clearance for the dock + raised Log button (same role as Today's bottomPad). */
 const CREW_BOTTOM_PAD = 84;
+/** Last crew overview per Crew id: returning to the tab renders real content on the first frame. */
+const crewOverviewCache = new Map<string, CrewOverviewResponse>();
+
+/**
+ * First-open Crew tab placeholder: painted leaf field + real Crew name/member count/invite code
+ * from the auth bootstrap, with pulsing skeleton banners/cards — never a blank cream spinner.
+ */
+function CrewLoadingSkeleton({
+  name,
+  memberCount,
+  maxMembers,
+  role,
+  inviteCode,
+}: {
+  name: string;
+  memberCount?: number;
+  maxMembers?: number;
+  role: 'admin' | 'member';
+  inviteCode: string | null;
+}) {
+  const meta =
+    memberCount != null && maxMembers != null
+      ? `${memberCount} of ${maxMembers} members`
+      : 'Opening your Crew…';
+  return (
+    <Screen
+      bottomPad={CREW_BOTTOM_PAD}
+      background={LEAF_FIELD}
+      lightStatusBar
+      decor={<FieldDecor tone="leaf" />}
+      contentStyle={styles.screenContent}
+    >
+      <TabFocusFade>
+        <View style={styles.heroZone} testID="crew-skeleton">
+          <View style={styles.topRow}>
+            <Wordmark size={30} color={colors.cream} dot={colors.marigold} />
+            <View style={styles.topRight}>
+              <Star4 size={15} color={colors.marigoldLight} />
+              <Text style={styles.roleText}>{role === 'admin' ? 'You’re the admin' : 'Member'}</Text>
+            </View>
+          </View>
+          <Text style={styles.crewName} numberOfLines={2}>
+            {name}
+          </Text>
+          <Text style={styles.crewMeta} numberOfLines={2}>
+            {meta}
+          </Text>
+          {inviteCode ? (
+            <View style={styles.inviteTag}>
+              <Text style={styles.inviteCode}>Code {inviteCode}</Text>
+              <View style={styles.inviteCopy}>
+                <Text style={styles.inviteCopyText}>Copy invite link</Text>
+              </View>
+            </View>
+          ) : null}
+
+          <SkeletonPulse style={{ marginTop: 16 }}>
+            <View style={styles.skelTrail} />
+            <View style={styles.skelStreakCard}>
+              <View style={styles.skelStreakRow}>
+                <View style={[styles.skelCream, { width: 78, height: 42, borderRadius: 12 }]} />
+                <View
+                  style={[
+                    styles.skelCream,
+                    { width: 64, height: 30, borderRadius: 10, alignSelf: 'flex-end' },
+                  ]}
+                />
+              </View>
+              <View style={[styles.skelCream, { width: '92%', height: 10, borderRadius: 5, marginTop: 12 }]} />
+              <View style={[styles.skelCream, { width: '64%', height: 10, borderRadius: 5, marginTop: 7 }]} />
+            </View>
+          </SkeletonPulse>
+        </View>
+
+        <SkeletonPulse style={[styles.sheet, { marginBottom: -CREW_BOTTOM_PAD }]}>
+          <View style={[styles.skelCream, { width: 132, height: 22, borderRadius: 8 }]} />
+          <View style={styles.skelCard}>
+            <View style={[styles.skelCream, { width: '52%', height: 14, borderRadius: 7 }]} />
+            <View style={[styles.skelCream, { width: '86%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+            <View style={[styles.skelCream, { width: '68%', height: 10, borderRadius: 5, marginTop: 6 }]} />
+          </View>
+          <View style={styles.skelCard}>
+            <View style={[styles.skelCream, { width: '44%', height: 14, borderRadius: 7 }]} />
+            <View style={[styles.skelCream, { width: '78%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+          </View>
+          <View style={styles.skelCard}>
+            <View style={[styles.skelCream, { width: '58%', height: 14, borderRadius: 7 }]} />
+            <View style={[styles.skelCream, { width: '90%', height: 10, borderRadius: 5, marginTop: 10 }]} />
+          </View>
+        </SkeletonPulse>
+      </TabFocusFade>
+    </Screen>
+  );
+}
 
 export default function CrewScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
-  const [overview, setOverview] = useState<CrewOverviewResponse | null>(null);
+  const [initialCachedOverview] = useState<CrewOverviewResponse | null>(() => {
+    const crew = bootstrap?.crew;
+    if (!crew) return null;
+    const cached = crewOverviewCache.get(crew.id) ?? null;
+    return cached && cached.crew.id === crew.id ? cached : null;
+  });
+  const [overview, setOverview] = useState<CrewOverviewResponse | null>(initialCachedOverview);
   const [manageNotice, setManageNotice] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
@@ -53,7 +153,9 @@ export default function CrewScreen() {
   const [rotateOpen, setRotateOpen] = useState(false);
   const [rotateBusy, setRotateBusy] = useState(false);
   const [rotateError, setRotateError] = useState<string | null>(null);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(() =>
+    initialCachedOverview ? 'ready' : 'loading',
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
   const [callReady, setCallReady] = useState<boolean | undefined>(undefined);
@@ -79,6 +181,7 @@ export default function CrewScreen() {
         listActivities(),
         getContact().catch(() => null),
       ]);
+      crewOverviewCache.set(ov.crew.id, ov);
       setOverview(ov);
       setActivities(acts.activities.filter((a) => a.kind === 'group'));
       if (contact?.contact) setCallReady(contact.contact.callable === true);
@@ -130,7 +233,12 @@ export default function CrewScreen() {
     setRenameBusy(true);
     try {
       const res = await renameCrew(name);
-      setOverview((prev) => (prev ? { ...prev, crew: res.crew } : prev));
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, crew: res.crew };
+        crewOverviewCache.set(next.crew.id, next);
+        return next;
+      });
       await refreshBootstrap();
       setRenameOpen(false);
       setManageNotice('Crew renamed.');
@@ -147,9 +255,12 @@ export default function CrewScreen() {
     setRotateBusy(true);
     try {
       const res = await rotateCrewInvite();
-      setOverview((prev) =>
-        prev ? { ...prev, crew: { ...prev.crew, invite: res.invite } } : prev,
-      );
+      setOverview((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, crew: { ...prev.crew, invite: res.invite } };
+        crewOverviewCache.set(next.crew.id, next);
+        return next;
+      });
       await refreshBootstrap();
       setRotateOpen(false);
       setManageNotice('New invite code created. The old code no longer works.');
@@ -215,15 +326,15 @@ export default function CrewScreen() {
   };
 
   if (loadState === 'loading' && !overview) {
+    const bootCrew = bootstrap?.crew ?? null;
     return (
-      <Screen>
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={colors.indigo} />
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 12 }}>
-            Loading your Crew…
-          </Txt>
-        </View>
-      </Screen>
+      <CrewLoadingSkeleton
+        name={bootCrew?.name ?? 'Your Crew'}
+        memberCount={bootCrew?.memberCount}
+        maxMembers={bootCrew?.maxMembers}
+        role={bootCrew?.role ?? 'member'}
+        inviteCode={bootCrew?.invite?.code ?? null}
+      />
     );
   }
 
@@ -1410,5 +1521,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.cardSmall,
+  },
+
+  /* First-open Crew skeleton (painted, matches loaded hero + sheet) */
+  skelTrail: {
+    height: 184,
+    borderRadius: 20,
+    borderWidth: 2.6,
+    borderColor: colors.ink,
+    backgroundColor: 'rgba(251,241,222,0.16)',
+  },
+  skelStreakCard: {
+    backgroundColor: colors.cream,
+    borderRadius: 20,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
+    padding: 14,
+    marginTop: 10,
+  },
+  skelStreakRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  skelCream: { backgroundColor: 'rgba(27,26,47,0.12)' },
+  skelCard: {
+    borderWidth: 2,
+    borderColor: 'rgba(27,26,47,0.16)',
+    borderRadius: 16,
+    backgroundColor: 'rgba(27,26,47,0.05)',
+    padding: 14,
+    marginTop: 12,
   },
 });

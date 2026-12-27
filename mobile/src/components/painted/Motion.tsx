@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -14,7 +14,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { useIsFocused } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 
 /**
  * Painted League motion kit — built on React Native's Animated API (no extra dependencies).
@@ -165,16 +165,17 @@ export function SkeletonPulse({
 }
 
 /**
- * Per-tab content entrance: whenever a tab gains focus its content eases up a few pixels
- * with a short fade, layered under the navigator's scene shift so tab switches read as
- * fluid movement (not a hard cut). Keeps the outgoing screen visible during the scene
- * transition and collapses to static under Reduce Motion.
+ * Per-tab content entrance: whenever a tab gains focus its content glides up + fades in,
+ * layered under the navigator's scene shift so tab switches read as fluid movement (not a
+ * hard cut). Driven by useFocusEffect (React Navigation focus events), which reliably fires
+ * for every tab scene inside expo-router/js-tabs. Keeps the outgoing screen static during the
+ * scene transition and collapses to static under Reduce Motion.
  */
 export function TabFocusFade({
   children,
   style,
-  distance = 10,
-  duration = 360,
+  distance = 14,
+  duration = 400,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -182,24 +183,24 @@ export function TabFocusFade({
   duration?: number;
 }) {
   const reduced = useReducedMotion();
-  const focused = useIsFocused();
   const [progress] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!focused) return undefined;
-    if (reduced) {
-      progress.setValue(1);
-      return undefined;
-    }
-    progress.setValue(0);
-    const anim = Animated.timing(progress, {
-      toValue: 1,
-      duration,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [focused, reduced, progress, duration]);
+  useFocusEffect(
+    useCallback(() => {
+      if (reduced) {
+        progress.setValue(1);
+        return undefined;
+      }
+      progress.setValue(0);
+      const anim = Animated.timing(progress, {
+        toValue: 1,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      });
+      anim.start();
+      return () => anim.stop();
+    }, [reduced, progress, duration]),
+  );
   if (reduced) {
     return <View style={style}>{children}</View>;
   }
@@ -208,7 +209,7 @@ export function TabFocusFade({
       style={[
         style,
         {
-          opacity: progress.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.2, 1, 1] }),
+          opacity: progress,
           transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }],
         },
       ]}

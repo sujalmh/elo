@@ -35,7 +35,7 @@ export function OllieAssistantPill({
       breath.setValue(0);
       return undefined;
     }
-    const half = pulsing ? 760 : 2000;
+    const half = pulsing ? 760 : 1700;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(breath, {
@@ -63,10 +63,16 @@ export function OllieAssistantPill({
 
   const glowOpacity = breath.interpolate({
     inputRange: [0, 1],
-    outputRange: pulsing ? [0.42, 0.8] : [0.18, 0.48],
+    outputRange: pulsing ? [0.42, 0.86] : [0.22, 0.6],
   });
-  const glowScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1.01, 1.07] });
-  const orbScale = breath.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1.08] });
+  const glowScale = breath.interpolate({
+    inputRange: [0, 1],
+    outputRange: pulsing ? [1.01, 1.11] : [0.98, 1.1],
+  });
+  const orbScale = breath.interpolate({
+    inputRange: [0, 1],
+    outputRange: pulsing ? [0.96, 1.12] : [0.93, 1.1],
+  });
   const orbSize = 24;
   const owlSize = 14;
 

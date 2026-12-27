@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { CheckIcon, CloseIcon, MicIcon } from '@/components/icons';
 import { FluidBars, PressBounce, PulseRings } from '@/components/painted/Motion';
@@ -20,13 +27,23 @@ export interface OllieComposerProps {
   onSend: (text: string) => void;
   /** Optional: called when the typed input gains focus (e.g. to reveal the thread). */
   onFocus?: () => void;
+  /** Optional: fires when the composer's rendered height changes (e.g. input grows to 2 lines). */
+  onLayout?: (event: LayoutChangeEvent) => void;
 }
 
 /**
  * Voice-first composer for Talk to Ollie: tap the vermilion mic to record a short note
  * (Saaras transcribes it), watch the waveform while Ollie listens, or type in the fallback.
  */
-export function OllieComposer({ sending, transcribing, mic, error, onSend, onFocus }: OllieComposerProps) {
+export function OllieComposer({
+  sending,
+  transcribing,
+  mic,
+  error,
+  onSend,
+  onFocus,
+  onLayout,
+}: OllieComposerProps) {
   const [text, setText] = useState('');
   const busy = sending || transcribing;
   const recording = mic.phase === 'recording' || mic.phase === 'stopping';
@@ -41,7 +58,7 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
   };
 
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} onLayout={onLayout}>
       {notice ? (
         <Text style={styles.error} accessibilityRole="alert">
           {notice}
@@ -121,7 +138,9 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
             hitSlop={6}
             scaleTo={0.88}
           >
-            {requesting || transcribing ? (
+            {/* Only the mic-permission open shows a spinner here; transcribing/sending thinking
+                lives in the presence bar + thread row (no extra orbit in the composer). */}
+            {requesting ? (
               <ActivityIndicator size="small" color={colors.cream} />
             ) : (
               <MicIcon size={24} color={colors.cream} />

@@ -342,34 +342,28 @@ export interface SkillWithPlan {
   catalogueId?: string | null;
 }
 
-/** Every active shelf skill + plan for a user (oldest first). */
+interface SkillWithPlanRow extends SkillRow {
+  habit_plans?: HabitPlanRow | HabitPlanRow[] | null;
+}
+
+/** Every active shelf skill + plan for a user (oldest first). One embedded query. */
 export async function getSkillsWithPlans(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<SkillWithPlan[]> {
-  const { data: skillsData, error: skillsError } = await admin
+  const { data, error } = await admin
     .from('skills')
-    .select(SKILL_COLUMNS)
+    .select(`${SKILL_COLUMNS}, habit_plans(${PLAN_COLUMNS})`)
     .eq('user_id', userId)
     .eq('active', true)
     .order('created_at', { ascending: true });
-  if (skillsError) dbFail('skills read', skillsError);
-  const skillRows = (skillsData ?? []) as SkillRow[];
-  if (skillRows.length === 0) return [];
-
-  const ids = skillRows.map((row) => row.id);
-  const { data: plansData, error: plansError } = await admin
-    .from('habit_plans')
-    .select(PLAN_COLUMNS)
-    .in('skill_id', ids);
-  if (plansError) dbFail('plans read', plansError);
-  const planBySkill = new Map<string, HabitPlan>();
-  for (const row of (plansData ?? []) as HabitPlanRow[]) planBySkill.set(row.skill_id, mapHabitPlan(row));
-
+  if (error) dbFail('skills read', error);
+  const skillRows = (data ?? []) as SkillWithPlanRow[];
   return skillRows.flatMap((row) => {
-    const plan = planBySkill.get(row.id);
-    if (!plan) return [];
-    return [{ skill: mapSkill(row), plan, catalogueId: row.catalogue_id ?? null }];
+    const embedded = row.habit_plans;
+    const planRow = Array.isArray(embedded) ? embedded[0] : embedded;
+    if (!planRow) return [];
+    return [{ skill: mapSkill(row), plan: mapHabitPlan(planRow), catalogueId: row.catalogue_id ?? null }];
   });
 }
 
@@ -465,7 +459,7 @@ export async function getOnboardingStatus(
 /* Shelf summaries                                                      */
 /* ------------------------------------------------------------------ */
 
-interface SummaryCheckinRow {
+export interface SkillSummaryCheckinRow {
   id: string;
   skill_id: string;
   proof_date: string;
@@ -473,7 +467,7 @@ interface SummaryCheckinRow {
   is_bonus: boolean;
 }
 
-interface SummaryProofRow {
+export interface SkillSummaryProofRow {
   id: string;
   checkin_id: string;
   status: string;
@@ -482,48 +476,27 @@ interface SummaryProofRow {
   created_at: string;
 }
 
+/** Optional pre-fetched data so callers (bootstrap) don't repeat the same queries. */
+export interface SkillSummariesPreload {
+  profile: Profile;
+  shelf: SkillWithPlan[];
+  checkins?: SkillSummaryCheckinRow[];
+  proofs?: SkillSummaryProofRow[];
+  catalogueIds?: Array<string | null>;
+  eloByCatalogue?: Map<string, import('@/lib/contracts').SkillElo>;
+}
+
 const SUMMARY_ACTIVE_EXCLUDED = ['void', 'rejected', 'failed', 'draft'] as const;
 
-/**
- * Shelf cards for every active skill: selected flag, schedule today, weekly minutes vs target,
- * total minutes/proofs, latest score, and today's check-in/proof flags.
- * "Last 7 Proof Days" = today and the six Proof Days before it.
- */
-export async function buildSkillSummaries(
+/** Resolve catalogue ids for a shelf (existing links win; legacy rows are linked once). */
+async function resolveShelfCatalogueIds(
+  admin: SupabaseClient,
   userId: string,
-  admin: SupabaseClient = createAdminClient(),
-  now: Date = new Date(),
-): Promise<SkillSummary[]> {
-  const [profile, shelf] = await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
-  if (shelf.length === 0) return [];
-  const selected = pickSelected(shelf, profile.activeSkillId);
-  const selectedId = selected?.skill.id ?? null;
-  const proofDate = proofDateFor(now);
-  const weekDates = Array.from({ length: 7 }, (_, i) => addDays(proofDate, i - 6));
-  const skillIds = shelf.map((entry) => entry.skill.id);
-
-  const [checkinsResult, proofsResult] = await Promise.all([
-    admin
-      .from('checkins')
-      .select('id, skill_id, proof_date, logged_minutes, is_bonus')
-      .eq('user_id', userId)
-      .in('skill_id', skillIds),
-    admin
-      .from('proofs')
-      .select('id, checkin_id, status, is_bonus, performance_score, created_at')
-      .eq('user_id', userId),
-  ]);
-  if (checkinsResult.error || proofsResult.error) {
-    console.error('[profiles] skill summaries read failed', {
-      code: checkinsResult.error?.code ?? proofsResult.error?.code,
-    });
-    throw AppError.internal('We could not load your skills right now. Please try again.');
-  }
-  const checkins = (checkinsResult.data ?? []) as SummaryCheckinRow[];
-  const proofs = (proofsResult.data ?? []) as SummaryProofRow[];
-
-  // Global catalogue ids: legacy shelf rows get linked once; ratings read in one batch.
-  const catalogueIds = await Promise.all(
+  shelf: SkillWithPlan[],
+): Promise<Array<string | null>> {
+  const hasMissing = shelf.some((entry) => !entry.catalogueId);
+  if (!hasMissing) return shelf.map((entry) => entry.catalogueId ?? null);
+  return Promise.all(
     shelf.map(async (entry) => {
       if (entry.catalogueId) return entry.catalogueId;
       const catalogue = await ensureSkillCatalogueForSkill(
@@ -534,10 +507,35 @@ export async function buildSkillSummaries(
       return catalogue.id;
     }),
   );
+}
+
+/** Catalogue ids + global Elo map for a shelf in one batch (start before other reads to overlap). */
+export async function getShelfSkillElos(
+  admin: SupabaseClient,
+  userId: string,
+  shelf: SkillWithPlan[],
+): Promise<{ catalogueIds: Array<string | null>; eloByCatalogue: Map<string, import('@/lib/contracts').SkillElo> }> {
+  const catalogueIds = await resolveShelfCatalogueIds(admin, userId, shelf);
   const eloByCatalogue = await getSkillElosForCatalogueIds(admin, userId, catalogueIds);
+  return { catalogueIds, eloByCatalogue };
+}
+
+function assembleSkillSummaries(
+  profile: Profile,
+  shelf: SkillWithPlan[],
+  now: Date,
+  checkins: SkillSummaryCheckinRow[],
+  proofs: SkillSummaryProofRow[],
+  catalogueIds: Array<string | null>,
+  eloByCatalogue: Map<string, import('@/lib/contracts').SkillElo>,
+): SkillSummary[] {
+  const selected = pickSelected(shelf, profile.activeSkillId);
+  const selectedId = selected?.skill.id ?? null;
+  const proofDate = proofDateFor(now);
+  const weekDates = Array.from({ length: 7 }, (_, i) => addDays(proofDate, i - 6));
 
   const checkinById = new Map(checkins.map((row) => [row.id, row]));
-  const proofsBySkill = new Map<string, SummaryProofRow[]>();
+  const proofsBySkill = new Map<string, SkillSummaryProofRow[]>();
   for (const proof of proofs) {
     const checkin = checkinById.get(proof.checkin_id);
     if (!checkin) continue;
@@ -594,6 +592,70 @@ export async function buildSkillSummaries(
       elo: (catalogueId ? eloByCatalogue.get(catalogueId) : null) ?? { ...UNRATED_SKILL_ELO },
     };
   });
+}
+
+/**
+ * Shelf cards for every active skill: selected flag, schedule today, weekly minutes vs target,
+ * total minutes/proofs, latest score, and today's check-in/proof flags.
+ * "Last 7 Proof Days" = today and the six Proof Days before it.
+ */
+export async function buildSkillSummaries(
+  userId: string,
+  admin: SupabaseClient = createAdminClient(),
+  now: Date = new Date(),
+  preload?: SkillSummariesPreload,
+): Promise<SkillSummary[]> {
+  const [profile, shelf] = preload
+    ? [preload.profile, preload.shelf]
+    : await Promise.all([getProfile(userId, admin), getSkillsWithPlans(userId, admin)]);
+  if (shelf.length === 0) return [];
+
+  const checkinsPromise: PromiseLike<{ data: unknown; error: { code?: string } | null }> =
+    preload?.checkins
+      ? Promise.resolve({ data: preload.checkins, error: null })
+      : admin
+          .from('checkins')
+          .select('id, skill_id, proof_date, logged_minutes, is_bonus')
+          .eq('user_id', userId)
+          .in('skill_id', shelf.map((entry) => entry.skill.id));
+  const proofsPromise: PromiseLike<{ data: unknown; error: { code?: string } | null }> =
+    preload?.proofs
+      ? Promise.resolve({ data: preload.proofs, error: null })
+      : admin
+          .from('proofs')
+          .select('id, checkin_id, status, is_bonus, performance_score, created_at')
+          .eq('user_id', userId);
+  const eloPromise: PromiseLike<{
+    catalogueIds: Array<string | null>;
+    eloByCatalogue: Map<string, import('@/lib/contracts').SkillElo>;
+  }> =
+    preload?.eloByCatalogue && preload.catalogueIds
+      ? Promise.resolve({
+          catalogueIds: preload.catalogueIds,
+          eloByCatalogue: preload.eloByCatalogue,
+        })
+      : getShelfSkillElos(admin, userId, shelf);
+
+  const [checkinsResult, proofsResult, shelfElos] = await Promise.all([
+    checkinsPromise,
+    proofsPromise,
+    eloPromise,
+  ]);
+  if (checkinsResult.error || proofsResult.error) {
+    console.error('[profiles] skill summaries read failed', {
+      code: checkinsResult.error?.code ?? proofsResult.error?.code,
+    });
+    throw AppError.internal('We could not load your skills right now. Please try again.');
+  }
+  return assembleSkillSummaries(
+    profile,
+    shelf,
+    now,
+    (checkinsResult.data ?? []) as SkillSummaryCheckinRow[],
+    (proofsResult.data ?? []) as SkillSummaryProofRow[],
+    shelfElos.catalogueIds,
+    shelfElos.eloByCatalogue,
+  );
 }
 
 /* ------------------------------------------------------------------ */

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PAGES, type ProofQuestionResponse } from '@/lib/contracts';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { fixtureReceiptRiyaDay2 } from '@/lib/fixtures';
 import { OllieAnswerScreen } from '@/components/ollie/OllieAnswerScreen';
 
@@ -63,8 +63,8 @@ export default async function OllieAskPage({ params, searchParams }: OllieAskPag
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
   return <OllieAnswerScreen proofId={proofId} preview={false} />;
 }

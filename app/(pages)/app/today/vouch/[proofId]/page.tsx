@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { PAGES, type CrewOverviewResponse, type FeedItem, type ProofGrid } from '@/lib/contracts';
-import { getBootstrap } from '@/lib/services/bootstrap';
+import { getOnboardingStatus } from '@/lib/services/profiles';
+import { getCrewSummary } from '@/lib/services/crews';
 import { getCrewOverview } from '@/lib/services/crewOverview';
 import {
   FIXTURE_IDS,
@@ -143,15 +144,25 @@ export default async function VouchPage({ params, searchParams }: VouchPageProps
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(user.id);
-  if (!boot.crew || boot.needsOnboarding) redirect(PAGES.onboarding);
+  const validId = UUID_RE.test(proofId);
+  const overviewPromise = validId
+    ? getCrewOverview(userId).then(
+        (overview) => ({ ok: true as const, overview }),
+        () => ({ ok: false as const, overview: null }),
+      )
+    : null;
+  const [onboarding, crew] = await Promise.all([
+    getOnboardingStatus(userId),
+    getCrewSummary(userId),
+  ]);
+  if (!crew || onboarding.needsOnboarding) redirect(PAGES.onboarding);
 
-  const profileName = boot.profile.displayName?.trim() || 'You';
+  const profileName = onboarding.profile.displayName?.trim() || 'You';
 
-  if (!UUID_RE.test(proofId)) {
+  if (!validId || !overviewPromise) {
     return (
       <VouchScreen
         proofId={proofId}
@@ -162,10 +173,8 @@ export default async function VouchPage({ params, searchParams }: VouchPageProps
     );
   }
 
-  let overview: CrewOverviewResponse;
-  try {
-    overview = await getCrewOverview(user.id);
-  } catch {
+  const overviewResult = await overviewPromise;
+  if (!overviewResult.ok) {
     return (
       <VouchScreen
         proofId={proofId}
@@ -175,6 +184,7 @@ export default async function VouchPage({ params, searchParams }: VouchPageProps
       />
     );
   }
+  const overview: CrewOverviewResponse = overviewResult.overview;
 
   /* Locked feed: never pass proof data (only the empty-state marker). */
   if (overview.feedLocked || !overview.feed) {

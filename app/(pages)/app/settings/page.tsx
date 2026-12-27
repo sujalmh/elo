@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { PAGES } from '@/lib/contracts';
-import { getBootstrap } from '@/lib/services/bootstrap';
-import { ensureSkills } from '@/components/skill/synthesizeSkill';
+import { getCrewSummary } from '@/lib/services/crews';
+import { buildSkillSummaries, getOnboardingStatus } from '@/lib/services/profiles';
 import { SettingsScreen } from '@/components/settings/SettingsScreen';
 
 export const dynamic = 'force-dynamic';
@@ -18,18 +18,26 @@ export const metadata: Metadata = {
  * logout routes. Requires a session, a Crew and finished onboarding.
  */
 export default async function SettingsPage() {
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(user.id);
-  if (!boot.crew || boot.needsOnboarding || !boot.today) redirect(PAGES.onboarding);
+  const [onboarding, crew] = await Promise.all([
+    getOnboardingStatus(userId),
+    getCrewSummary(userId),
+  ]);
+  if (!crew || onboarding.needsOnboarding || !onboarding.plan) redirect(PAGES.onboarding);
+
+  const skills = await buildSkillSummaries(userId, undefined, new Date(), {
+    profile: onboarding.profile,
+    shelf: onboarding.skills,
+  });
 
   return (
     <SettingsScreen
-      profile={boot.profile}
-      crew={boot.crew}
-      plan={boot.today.plan}
-      skills={ensureSkills(boot.skills, boot.today)}
+      profile={onboarding.profile}
+      crew={crew}
+      plan={onboarding.plan}
+      skills={skills}
     />
   );
 }

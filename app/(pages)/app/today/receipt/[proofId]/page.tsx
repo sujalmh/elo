@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import ReceiptScreen from '@/components/proof/ReceiptScreen';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { AppError } from '@/lib/domain/errors';
 import { PAGES, type ReceiptResponse } from '@/lib/contracts';
 import { getProfile } from '@/lib/services/profiles';
@@ -70,14 +70,14 @@ export default async function ReceiptPage({ params, searchParams }: ReceiptPageP
     }
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
   if (!UUID_RE.test(proofId)) notFound();
 
   let receipt: ReceiptResponse;
   try {
-    receipt = await buildReceipt(user.id, proofId);
+    receipt = await buildReceipt(userId, proofId);
   } catch (error) {
     if (error instanceof AppError) notFound();
     throw error;
@@ -89,7 +89,7 @@ export default async function ReceiptPage({ params, searchParams }: ReceiptPageP
 
   let profileName = 'You';
   try {
-    const profile = await getProfile(user.id);
+    const profile = await getProfile(userId);
     if (profile.displayName && profile.displayName.trim().length > 0) {
       profileName = profile.displayName.trim();
     }

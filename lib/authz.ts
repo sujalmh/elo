@@ -47,6 +47,25 @@ export async function getSessionUser(supabase?: SupabaseClient): Promise<User | 
   return data.user;
 }
 
+/**
+ * Fast server-page session lookup: verifies the session JWT locally against the project's
+ * cached JWKS (`getClaims`) instead of calling the Auth server on every navigation. Falls back
+ * to `getUser` when the token is expired/invalid or the project uses symmetric signing.
+ */
+export async function getSessionUserId(supabase?: SupabaseClient): Promise<string | null> {
+  const client = supabase ?? (await createServerSupabase());
+  try {
+    const { data, error } = await client.auth.getClaims();
+    const sub = data?.claims?.sub;
+    if (!error && typeof sub === 'string' && sub.length > 0) return sub;
+  } catch {
+    /* fall through to the Auth-server check below */
+  }
+  const { data, error } = await client.auth.getUser();
+  if (error || !data.user) return null;
+  return data.user.id;
+}
+
 /** Session user or 401 `unauthorized`. */
 export async function requireUser(supabase?: SupabaseClient): Promise<User> {
   const user = await getSessionUser(supabase);

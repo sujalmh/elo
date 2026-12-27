@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { PAGES, type CrewOverviewResponse } from '@/lib/contracts';
-import { getBootstrap } from '@/lib/services/bootstrap';
+import { getOnboardingStatus } from '@/lib/services/profiles';
+import { getCrewSummary } from '@/lib/services/crews';
 import { getCrewOverview } from '@/lib/services/crewOverview';
 import { fixtureActivities, fixtureCrewOverview, fixtureCrewOverviewLocked } from '@/lib/fixtures';
 import { CrewScreen } from '@/components/crew/CrewScreen';
@@ -38,26 +39,41 @@ export default async function CrewPage({ searchParams }: CrewPageProps) {
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(user.id);
-  if (!boot.crew || boot.needsOnboarding || !boot.today) redirect(PAGES.onboarding);
+  // Gate (onboarding status) and overview run together so navigation doesn't wait
+  // for a full bootstrap build before starting the Crew read.
+  const [onboarding, overviewResult] = await Promise.all([
+    getOnboardingStatus(userId),
+    getCrewOverview(userId).then(
+      (overview) => ({ ok: true as const, overview }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
 
-  let overview: CrewOverviewResponse | null = null;
-  try {
-    overview = await getCrewOverview(user.id);
-  } catch (error) {
+  if (overviewResult.ok) {
+    if (onboarding.needsOnboarding) redirect(PAGES.onboarding);
+  } else {
+    let crew = null;
+    try {
+      crew = await getCrewSummary(userId);
+    } catch {
+      crew = null;
+    }
+    if (!crew || onboarding.needsOnboarding) redirect(PAGES.onboarding);
     console.error('[crew/page] crew overview failed', {
-      code: (error as { code?: string } | null)?.code ?? 'unknown',
-      userId: user.id,
+      code: (overviewResult.error as { code?: string } | null)?.code ?? 'unknown',
+      userId,
     });
   }
+
+  const overview: CrewOverviewResponse | null = overviewResult.ok ? overviewResult.overview : null;
 
   return (
     <CrewScreen
       initialOverview={overview}
-      profileName={boot.profile.displayName}
+      profileName={onboarding.profile.displayName}
       preview={false}
     />
   );

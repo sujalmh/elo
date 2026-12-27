@@ -1,6 +1,6 @@
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { isAppError } from '@/lib/domain/errors';
-import { getBootstrap } from '@/lib/services/bootstrap';
+import { getAppGate } from '@/lib/services/bootstrap';
 import { getInvitePreview } from '@/lib/services/crews';
 import type { InvitePreviewResponse } from '@/lib/contracts';
 import { JoinCrew } from '@/components/join/JoinCrew';
@@ -34,13 +34,13 @@ export default async function JoinInvitePage({
     return <InviteMissing kind={missingKind} />;
   }
 
-  const user = await getSessionUser();
-  let boot = null;
-  if (user) {
+  const userId = await getSessionUserId();
+  let gate = null;
+  if (userId) {
     try {
-      boot = await getBootstrap(user.id);
+      gate = await getAppGate(userId);
     } catch {
-      boot = null;
+      gate = null;
     }
   }
 
@@ -48,10 +48,10 @@ export default async function JoinInvitePage({
     <JoinCrew
       preview={preview}
       code={preview.code.toUpperCase()}
-      signedIn={Boolean(user)}
-      alreadyInCrew={Boolean(boot?.crew)}
-      onboarded={Boolean(boot && boot.crew && !boot.needsOnboarding)}
-      crewName={boot?.crew?.name ?? null}
+      signedIn={Boolean(userId)}
+      alreadyInCrew={Boolean(gate?.crew)}
+      onboarded={Boolean(gate && gate.crew && !gate.needsOnboarding)}
+      crewName={gate?.crew?.name ?? null}
     />
   );
 }

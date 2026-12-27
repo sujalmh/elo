@@ -40,6 +40,7 @@ import { getCrewSummary } from '@/lib/services/crews';
 import {
   buildSkillSummaries,
   getOnboardingStatus,
+  getShelfSkillElos,
   type SkillWithPlan,
 } from '@/lib/services/profiles';
 import { signPracticePhotos } from '@/lib/services/photos';
@@ -514,6 +515,7 @@ interface BuildTodayResult {
 
 async function buildToday(
   userId: string,
+  profile: Profile,
   selected: SkillWithPlan,
   shelf: SkillWithPlan[],
   now: Date,
@@ -528,7 +530,7 @@ async function buildToday(
   const isScheduled = isScheduledOn(proofDate, plan.daysOfWeek);
   const cutoff = cutoffAt(proofDate);
 
-  const [checkinsResult, proofsResult, counterResult, summaries] = await Promise.all([
+  const [checkinsResult, proofsResult, counterResult, shelfElos] = await Promise.all([
     admin
       .from('checkins')
       .select(CHECKIN_COLUMNS)
@@ -549,7 +551,8 @@ async function buildToday(
       .eq('user_id', userId)
       .eq('proof_date', proofDate)
       .maybeSingle(),
-    buildSkillSummaries(userId, admin, now),
+    // Start ratings lookup now so it overlaps with checkins/proofs.
+    getShelfSkillElos(admin, userId, shelf),
   ]);
 
   if (checkinsResult.error) {
@@ -567,6 +570,14 @@ async function buildToday(
 
   const allCheckins = (checkinsResult.data as CheckinRow[] | null) ?? [];
   const allProofs = (proofsResult.data as ProofRow[] | null) ?? [];
+  const summaries = await buildSkillSummaries(userId, admin, now, {
+    profile,
+    shelf,
+    checkins: allCheckins,
+    proofs: allProofs,
+    catalogueIds: shelfElos.catalogueIds,
+    eloByCatalogue: shelfElos.eloByCatalogue,
+  });
   const todayProofs = allProofs.filter((row) => row.proof_date === proofDate);
   const todayCheckins = allCheckins.filter((row) => row.proof_date === proofDate);
   const checkinById = new Map(allCheckins.map((row) => [row.id, row]));
@@ -708,24 +719,53 @@ async function buildToday(
 /* Bootstrap                                                            */
 /* ------------------------------------------------------------------ */
 
+export interface AppGate {
+  profile: Profile;
+  crew: CrewSummary | null;
+  needsOnboarding: boolean;
+}
+
+/**
+ * Lightweight gate for routes that only need to know who the user is and whether they can
+ * enter the app (landing redirect, onboarding, join, Crew). Skips the heavy Today build.
+ */
+export async function getAppGate(
+  userId: string,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<AppGate> {
+  const [onboarding, crew] = await Promise.all([
+    getOnboardingStatus(userId, admin),
+    getCrewSummary(userId, admin),
+  ]);
+  return {
+    profile: onboarding.profile,
+    crew,
+    needsOnboarding: onboarding.needsOnboarding,
+  };
+}
+
 export async function getBootstrap(
   userId: string,
   now: Date = new Date(),
   admin: SupabaseClient = createAdminClient(),
 ): Promise<BootstrapResponse> {
-  const { profile, skill, plan, skills: shelf, needsOnboarding } = await getOnboardingStatus(userId, admin);
-  const crew = await getCrewSummary(userId, admin);
+  const [onboarding, crew, creditsExhausted] = await Promise.all([
+    getOnboardingStatus(userId, admin),
+    getCrewSummary(userId, admin),
+    isCreditsExhausted(admin, now),
+  ]);
+  const { profile, skill, plan, skills: shelf, needsOnboarding } = onboarding;
 
   let today: TodayState | null = null;
   let skills: SkillSummary[] = [];
   if (!needsOnboarding && skill && plan) {
     if (crew) {
       const selected = shelf.find((entry) => entry.skill.id === skill.id) ?? shelf[0] ?? { skill, plan };
-      const built = await buildToday(userId, selected, shelf, now, admin);
+      const built = await buildToday(userId, profile, selected, shelf, now, admin);
       today = built.today;
       skills = built.skills;
     } else {
-      skills = await buildSkillSummaries(userId, admin, now);
+      skills = await buildSkillSummaries(userId, admin, now, { profile, shelf });
     }
   }
 
@@ -735,7 +775,7 @@ export async function getBootstrap(
     needsOnboarding,
     today,
     skills,
-    creditsExhausted: await isCreditsExhausted(admin, now),
+    creditsExhausted,
   };
 }
 

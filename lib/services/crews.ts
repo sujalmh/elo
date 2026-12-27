@@ -22,7 +22,7 @@ import {
 import { CREW_NAME_MAX, CREW_NAME_MIN } from '@/lib/domain/types';
 import { AppError } from '@/lib/domain/errors';
 import { getEnv } from '@/lib/env';
-import { assertAdmin, getActiveMembership } from '@/lib/authz';
+import { assertAdmin } from '@/lib/authz';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getOnboardingStatus } from '@/lib/services/profiles';
@@ -107,41 +107,54 @@ async function nextPathFor(userId: string, admin: SupabaseClient): Promise<strin
   return needsOnboarding ? PAGES.onboarding : PAGES.today;
 }
 
+interface CrewSummaryRow {
+  role: string;
+  crews?:
+    | {
+        id: string;
+        name: string;
+        code: string;
+        crew_members?: Array<{ user_id?: string; active?: boolean | null }> | null;
+      }
+    | Array<{
+        id: string;
+        name: string;
+        code: string;
+        crew_members?: Array<{ user_id?: string; active?: boolean | null }> | null;
+      }>
+    | null;
+}
+
 /** Active Crew summary for the user, or null. Invite details are included for admins only. */
 export async function getCrewSummary(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<CrewSummary | null> {
-  const membership = await getActiveMembership(userId, admin);
-  if (!membership) return null;
-
-  const { data: crewRow, error } = await admin
-    .from('crews')
-    .select('id, name, code')
-    .eq('id', membership.crewId)
+  // One embedded read: viewer membership + crew + active member count.
+  const { data, error } = await admin
+    .from('crew_members')
+    .select('role, crews!inner(id, name, code, crew_members(user_id, active))')
+    .eq('user_id', userId)
+    .eq('active', true)
     .maybeSingle();
   if (error) {
     logRpcFailure('summary read', error);
     throw AppError.internal('We could not load your Crew. Please try again.');
   }
-  if (!crewRow) return null;
+  if (!data) return null;
 
-  const { count, error: countError } = await admin
-    .from('crew_members')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('crew_id', membership.crewId)
-    .eq('active', true);
-  if (countError) {
-    logRpcFailure('member count', countError);
-    throw AppError.internal('We could not load your Crew. Please try again.');
-  }
+  const row = data as CrewSummaryRow;
+  if (row.role !== 'admin' && row.role !== 'member') return null;
+  const crew = Array.isArray(row.crews) ? row.crews[0] : row.crews;
+  if (!crew) return null;
 
-  const crew = crewRow as { id: string; name: string; code: string };
-  const role: CrewRole = membership.role;
+  const members = Array.isArray(crew.crew_members) ? crew.crew_members : [];
+  const memberCount = members.filter((member) => member.active === true).length;
+  const role: CrewRole = row.role;
   return {
     id: crew.id,
     name: crew.name,
-    memberCount: count ?? 0,
+    memberCount,
     maxMembers: MAX_CREW_MEMBERS,
     role,
     invite: role === 'admin' ? buildInvite(crew.code) : null,

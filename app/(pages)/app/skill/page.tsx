@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/authz';
+import { getSessionUserId } from '@/lib/authz';
 import { PAGES, type SkillOverviewResponse } from '@/lib/contracts';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import { SkillShelfScreen } from '@/components/skill/SkillShelfScreen';
@@ -64,10 +64,10 @@ export default async function SkillPage({
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(user.id);
+  const boot = await getBootstrap(userId);
   if (!boot.crew || boot.needsOnboarding || !boot.today) redirect(PAGES.onboarding);
 
   /* Older backends omit bootstrap.skills; synthesize one summary from today so the shelf still renders. */

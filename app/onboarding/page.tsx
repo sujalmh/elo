@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PAGES } from '@/lib/contracts';
-import { getSessionUser } from '@/lib/authz';
-import { getBootstrap } from '@/lib/services/bootstrap';
+import { getSessionUserId } from '@/lib/authz';
+import { getAppGate } from '@/lib/services/bootstrap';
 import { fixtureCrew, fixtureProfile } from '@/lib/fixtures';
 import { OnboardingFlow } from '@/components/onboarding/OnboardingFlow';
 
@@ -44,16 +44,16 @@ export default async function OnboardingPage({
     );
   }
 
-  const user = await getSessionUser();
-  if (!user) redirect(PAGES.landing);
+  const userId = await getSessionUserId();
+  if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(user.id);
-  if (boot.crew && !boot.needsOnboarding) redirect(PAGES.today);
+  const gate = await getAppGate(userId);
+  if (gate.crew && !gate.needsOnboarding) redirect(PAGES.today);
 
   return (
     <OnboardingFlow
-      initialProfile={boot.profile}
-      initialCrew={boot.crew}
+      initialProfile={gate.profile}
+      initialCrew={gate.crew}
       joinCode={joinCode}
     />
   );

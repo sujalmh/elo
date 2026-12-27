@@ -2,25 +2,25 @@
 // Recomputed on every read from stored rows; no aggregates are persisted.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type {
-  AvatarColor,
-  BoardMemberBase,
-  CrewMemberView,
-  CrewOverviewResponse,
-  CrewRole,
-  CrewStreakSummary,
-  DailyBoard,
-  DailyBoardEntry,
-  FeedItem,
-  LeagueRow,
-  ProofGrid,
-  ShareCardData,
+import {
+  MAX_CREW_MEMBERS,
+  type AvatarColor,
+  type BoardMemberBase,
+  type CrewMemberView,
+  type CrewOverviewResponse,
+  type CrewRole,
+  type CrewStreakSummary,
+  type DailyBoard,
+  type DailyBoardEntry,
+  type FeedItem,
+  type LeagueRow,
+  type ProofGrid,
+  type ShareCardData,
 } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { unionDaysOfWeek } from '@/lib/domain/skills';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
-import { getCrewSummary } from '@/lib/services/crews';
+import { buildInvite } from '@/lib/services/crews';
 import {
   cutoffAt,
   eventForProofDate,
@@ -81,6 +81,26 @@ interface MemberRow {
   user_id: string;
   role: string;
   joined_at: string;
+  active?: boolean | null;
+}
+
+interface ViewerMembershipRow {
+  crew_id?: string;
+  role: string;
+  crews?:
+    | {
+        id: string;
+        name: string;
+        code: string;
+        crew_members?: MemberRow[] | null;
+      }
+    | Array<{
+        id: string;
+        name: string;
+        code: string;
+        crew_members?: MemberRow[] | null;
+      }>
+    | null;
 }
 
 interface SkillLite {
@@ -128,8 +148,26 @@ export async function getCrewOverview(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<CrewOverviewResponse> {
-  const membership = await requireActiveCrew(viewerId, admin);
-  const crewId = membership.crewId;
+  // One embedded read: viewer membership + crew + active members.
+  const { data: viewerData, error: viewerError } = await admin
+    .from('crew_members')
+    .select('crew_id, role, crews!inner(id, name, code, crew_members(user_id, role, joined_at, active))')
+    .eq('user_id', viewerId)
+    .eq('active', true)
+    .maybeSingle();
+  if (viewerError) {
+    console.error('[crewOverview] membership read failed', { code: viewerError.code });
+    throw AppError.internal('We could not load your Crew. Please try again.');
+  }
+  const viewerRow = viewerData as ViewerMembershipRow | null;
+  if (!viewerRow || (viewerRow.role !== 'admin' && viewerRow.role !== 'member')) {
+    throw new AppError('not_in_crew', 'Join or create a Crew to continue.');
+  }
+  const crewRow = Array.isArray(viewerRow.crews) ? viewerRow.crews[0] : viewerRow.crews;
+  if (!crewRow) throw new AppError('not_in_crew', 'Join or create a Crew to continue.');
+  const role: CrewRole = viewerRow.role;
+  const crewId = crewRow.id;
+
   const proofDate = proofDateFor(now);
   const issueNo = issueNoFor(proofDate);
   const seasonNo = seasonNoFor(issueNo);
@@ -140,28 +178,34 @@ export async function getCrewOverview(
   const firstDate = seasonDates[0];
   const lastDate = seasonDates[seasonDates.length - 1];
 
-  const crewSummary = await getCrewSummary(viewerId, admin);
-  if (!crewSummary) throw new AppError('not_in_crew', 'Join or create a Crew to continue.');
-
-  const { data: membersData, error: membersError } = await admin
-    .from('crew_members')
-    .select('user_id, role, joined_at')
-    .eq('crew_id', crewId)
-    .eq('active', true)
-    .order('joined_at', { ascending: true });
-  if (membersError) dbFail('members', membersError);
-  const memberRows = (membersData ?? []) as MemberRow[];
+  const memberRows = (Array.isArray(crewRow.crew_members) ? crewRow.crew_members : [])
+    .filter((row) => row.active === true && typeof row.user_id === 'string')
+    .sort((a, b) => (a.joined_at < b.joined_at ? -1 : a.joined_at > b.joined_at ? 1 : 0));
   const memberIds = memberRows.map((row) => row.user_id);
   const orderIndex = new Map(memberIds.map((id, index) => [id, index]));
   if (!memberIds.includes(viewerId)) throw new AppError('not_in_crew', 'Join or create a Crew to continue.');
 
-  const empty = { data: [], error: null };
+  const crewSummary = {
+    id: crewRow.id,
+    name: crewRow.name,
+    memberCount: memberRows.length,
+    maxMembers: MAX_CREW_MEMBERS,
+    role,
+    invite: role === 'admin' ? buildInvite(crewRow.code) : null,
+  };
+
+  interface SkillWithPlanRow extends SkillLite {
+    habit_plans?:
+      | PlanLite
+      | PlanLite[]
+      | null;
+  }
 
   const [{ data: profilesData }, { data: skillsData }] = await Promise.all([
     admin.from('profiles').select('id, display_name, avatar_color, active_skill_id').in('id', memberIds),
     admin
       .from('skills')
-      .select('id, user_id, name')
+      .select('id, user_id, name, habit_plans(skill_id, days_of_week, minutes_target)')
       .in('user_id', memberIds)
       .eq('active', true)
       .order('created_at', { ascending: true }),
@@ -169,7 +213,7 @@ export async function getCrewOverview(
   const profileById = new Map<string, ProfileLite>();
   for (const row of (profilesData ?? []) as ProfileLite[]) profileById.set(row.id, row);
 
-  const skills = (skillsData ?? []) as SkillLite[];
+  const skills = (skillsData ?? []) as SkillWithPlanRow[];
   const skillById = new Map<string, SkillLite>();
   const skillsByUser = new Map<string, SkillLite[]>();
   for (const skill of skills) {
@@ -178,24 +222,18 @@ export async function getCrewOverview(
     list.push(skill);
     skillsByUser.set(skill.user_id, list);
   }
-  const skillIds = skills.map((skill) => skill.id);
 
-  const { data: plansData } = skillIds.length
-    ? await admin
-        .from('habit_plans')
-        .select('skill_id, days_of_week, minutes_target')
-        .in('skill_id', skillIds)
-    : empty;
   const planBySkill = new Map<string, { daysOfWeek: boolean[]; minutesTarget: number }>();
   const plansByUser = new Map<string, Array<{ daysOfWeek: boolean[]; minutesTarget: number }>>();
-  for (const row of (plansData ?? []) as PlanLite[]) {
-    const skill = skillById.get(row.skill_id);
-    if (!skill) continue;
+  for (const skill of skills) {
+    const embedded = skill.habit_plans;
+    const row = Array.isArray(embedded) ? embedded[0] : embedded;
+    if (!row) continue;
     const plan = {
       daysOfWeek: Array.isArray(row.days_of_week) ? row.days_of_week.map(Boolean) : [...DEFAULT_DAYS],
       minutesTarget: Number(row.minutes_target) || 20,
     };
-    planBySkill.set(row.skill_id, plan);
+    planBySkill.set(skill.id, plan);
     const list = plansByUser.get(skill.user_id) ?? [];
     list.push(plan);
     plansByUser.set(skill.user_id, list);
@@ -531,7 +569,13 @@ export async function getCrewOverview(
 
   /* ---------------- Feed (spoiler-locked) ---------------- */
 
-  const feedLocked = !(await hasSubmittedProofOn(viewerId, proofDate, admin));
+  // Same rule as hasSubmittedProofOn(viewerId, proofDate), derived from the proofs already read.
+  const feedLocked = !allProofs.some(
+    (row) =>
+      row.user_id === viewerId &&
+      row.proof_date === proofDate &&
+      !(SUBMITTED_EXCLUDED as readonly string[]).includes(row.status),
+  );
   let feed: FeedItem[] | null = null;
 
   if (!feedLocked) {
@@ -626,7 +670,7 @@ export async function getCrewOverview(
       event,
       closed,
     },
-    myRole: membership.role,
+    myRole: role,
     members,
     todayBoard,
     league,

@@ -159,11 +159,9 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
             hitSlop={6}
             scaleTo={0.88}
           >
-            {sending ? (
-              <ActivityIndicator size="small" color={colors.ink} />
-            ) : (
-              <Text style={styles.sendGlyph}>↑</Text>
-            )}
+            {/* Static arrow while sending: the thinking state lives in the presence bar + thread
+                orbit row, not as a third spinner in the send button. */}
+            <Text style={styles.sendGlyph}>↑</Text>
           </PressBounce>
         </View>
       )}

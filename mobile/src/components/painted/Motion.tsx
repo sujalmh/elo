@@ -9,6 +9,7 @@ import {
   View,
   type AccessibilityState,
   type GestureResponderEvent,
+  type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
   type ViewStyle,
@@ -48,12 +49,15 @@ export function Reveal({
   y = 16,
   duration = 420,
   style,
+  onLayout,
 }: {
   children: React.ReactNode;
   delay?: number;
   y?: number;
   duration?: number;
   style?: StyleProp<ViewStyle>;
+  /** Optional layout callback (e.g. to record a chat bubble's y position in the thread). */
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const reduced = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(0));
@@ -74,6 +78,7 @@ export function Reveal({
   }, [reduced, delay, duration, progress]);
   return (
     <Animated.View
+      onLayout={onLayout}
       style={[
         style,
         {

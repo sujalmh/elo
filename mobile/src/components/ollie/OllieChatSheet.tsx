@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
@@ -98,15 +98,45 @@ export function OllieChatSheet() {
       ? 'Ollie is thinking…'
       : undefined;
   const hasMessages = chat.messages.length > 0;
+  /* Keyboard / focused input flips the big orb to the compact footer presence immediately, so the
+     large presence never sits half-clipped under the header while the sheet shrinks. */
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  /* y-offset of the newest Ollie reply inside the thread (content coordinates). */
+  const lastAssistantYRef = useRef<number | null>(null);
+  const lastAssistantIndex = useMemo(() => {
+    for (let i = chat.messages.length - 1; i >= 0; i -= 1) {
+      if (chat.messages[i].role === 'assistant') return i;
+    }
+    return -1;
+  }, [chat.messages]);
+  useEffect(() => {
+    if (lastAssistantIndex === -1) lastAssistantYRef.current = null;
+  }, [lastAssistantIndex]);
 
   const close = () => {
     void mic.cancel();
+    setKeyboardOpen(false);
+    lastAssistantYRef.current = null;
     chat.closeOllie();
   };
 
   const scrollToEnd = useCallback((animated = true) => {
     requestAnimationFrame(() => {
       scrollRef.current?.scrollToEnd({ animated });
+    });
+  }, []);
+
+  /* When the keyboard opens while the learner is typing their next message, keep the newest Ollie
+     reply's START in view (scrollToEnd would push its first lines off the top). ScrollView clamps
+     this offset for short threads, so a reply that fits stays fully visible. */
+  const revealLatestReply = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      const y = lastAssistantYRef.current;
+      if (y != null) {
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated });
+      } else {
+        scrollRef.current?.scrollTo({ y: 0, animated });
+      }
     });
   }, []);
 
@@ -117,26 +147,33 @@ export function OllieChatSheet() {
     return () => clearTimeout(timer);
   }, [chat.open, chat.messages.length, chat.sending, chat.transcribing, chat.suggestions.length, scrollToEnd]);
 
-  // The keyboard shrinks the sheet: scroll again once it has finished animating so the newest
-  // Ollie bubble / thinking row is never left hidden behind the composer.
+  // The keyboard shrinks the sheet: switch to the compact presence and reveal the latest reply
+  // from its top once the keyboard animation has settled.
   useEffect(() => {
     if (!chat.open) return undefined;
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const clearTimers = () => {
+      timers.forEach(clearTimeout);
+      timers.length = 0;
+    };
     const showSub = Keyboard.addListener(showEvent, () => {
-      timers.push(setTimeout(() => scrollToEnd(true), 200));
-      timers.push(setTimeout(() => scrollToEnd(true), 460));
+      setKeyboardOpen(true);
+      clearTimers();
+      timers.push(setTimeout(() => revealLatestReply(true), 200));
+      timers.push(setTimeout(() => revealLatestReply(true), 440));
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
-      timers.push(setTimeout(() => scrollToEnd(false), 120));
+      setKeyboardOpen(false);
+      clearTimers();
     });
     return () => {
       showSub.remove();
       hideSub.remove();
-      timers.forEach(clearTimeout);
+      clearTimers();
     };
-  }, [chat.open, scrollToEnd]);
+  }, [chat.open, revealLatestReply]);
 
   const focusTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const clearFocusTimers = useCallback(() => {
@@ -145,11 +182,12 @@ export function OllieChatSheet() {
   }, []);
   useEffect(() => () => clearFocusTimers(), [clearFocusTimers]);
   const handleComposerFocus = useCallback(() => {
+    setKeyboardOpen(true);
     clearFocusTimers();
-    scrollToEnd(false);
-    focusTimers.current.push(setTimeout(() => scrollToEnd(true), 260));
-    focusTimers.current.push(setTimeout(() => scrollToEnd(true), 520));
-  }, [clearFocusTimers, scrollToEnd]);
+    revealLatestReply(false);
+    focusTimers.current.push(setTimeout(() => revealLatestReply(true), 260));
+    focusTimers.current.push(setTimeout(() => revealLatestReply(true), 520));
+  }, [clearFocusTimers, revealLatestReply]);
 
   const canSuggest = !chat.sending && !chat.transcribing && !recording;
   const suggestions = chat.suggestions;
@@ -162,14 +200,16 @@ export function OllieChatSheet() {
       title="Talk to Ollie"
       scrollRef={scrollRef}
       onContentSizeChange={() => {
-        if (chat.open) scrollToEnd(true);
+        /* While the keyboard is up and the learner is reading/typing against the latest reply,
+           size changes (e.g. the big orb collapsing) must not scrollToEnd and clip the reply top. */
+        if (chat.open && (chat.sending || chat.transcribing || !keyboardOpen)) scrollToEnd(true);
       }}
       footer={
         <View>
-          {/* Once messages exist the living presence pins above the composer (always visible
-              above the keyboard) instead of scrolling half-clipped out of the thread. While
+          {/* Once messages exist — or as soon as the keyboard opens — the living presence pins
+              above the composer instead of scrolling half-clipped out of the thread. While
               recording, the composer's own red waveform pill is the single focus. */}
-          {hasMessages && !recording ? (
+          {(hasMessages || keyboardOpen) && !recording ? (
             <OlliePresenceBar state={presence} label={presenceLabel} level={liveLevel} />
           ) : null}
           <OllieComposer
@@ -187,7 +227,7 @@ export function OllieChatSheet() {
         </View>
       }
     >
-      {!hasMessages ? (
+      {!hasMessages && !keyboardOpen ? (
         <View style={styles.presenceWrap}>
           <OlliePresence
             state={presence}
@@ -217,7 +257,18 @@ export function OllieChatSheet() {
             <UserBubble text={m.content} />
           </Reveal>
         ) : (
-          <Reveal key={m.id} delay={Math.min(index, 5) * 28} y={10}>
+          <Reveal
+            key={m.id}
+            delay={Math.min(index, 5) * 28}
+            y={10}
+            onLayout={
+              index === lastAssistantIndex
+                ? (event) => {
+                    lastAssistantYRef.current = event.nativeEvent.layout.y;
+                  }
+                : undefined
+            }
+          >
             <AssistantBubble text={m.content} audioUrl={m.audioUrl ?? null} action={m.action} />
           </Reveal>
         ),
@@ -303,7 +354,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 5,
     marginTop: 8,
-    minWidth: 108,
+    width: 126,
     borderWidth: 2,
     borderColor: colors.ink,
     borderRadius: radii.pill,

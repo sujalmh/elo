@@ -14,6 +14,7 @@ import {
   Switch,
   Text,
   TextInput,
+  useWindowDimensions,
   type StyleProp,
   type TextInputProps,
   type TextProps,
@@ -896,7 +897,20 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const { height: windowHeight } = useWindowDimensions();
   const [enter] = useState(() => new Animated.Value(0));
+  /* Fit sheets need a definite ScrollView height: RN's ScrollView collapses to zero when it only
+     has flexGrow/flexShrink/auto basis. Measure the body content and set an explicit height,
+     capped to a share of the window (still scrollable + shrinkable when the keyboard is up). */
+  const [fitContentHeight, setFitContentHeight] = useState(0);
+  const fitMaxHeight = Math.max(180, Math.round(windowHeight * 0.56));
+  const measureFitHeight = (value: number) => {
+    const next = Math.ceil(value);
+    if (next > 0) setFitContentHeight((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
+  };
+  /* Keep the last measured height between opens (no collapse flash); onLayout/onContentSizeChange
+     re-measure whenever the open sheet's content changes (errors, helper text, etc.). */
+  const fitBodyHeight = Math.min(fitContentHeight > 0 ? fitContentHeight : 240, fitMaxHeight);
 
   // Spring the sheet panel up while the modal scrim fades in (collapses to a static card
   // with Reduce Motion).
@@ -952,14 +966,23 @@ export function Sheet({
           </View>
           <ScrollView
             ref={scrollRef}
-            style={[styles.sheetScroll, fit ? styles.sheetScrollFit : null]}
+            style={fit ? [styles.sheetScrollFit, { height: fitBodyHeight }] : styles.sheetScroll}
             contentContainerStyle={styles.sheetScrollContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
-            onContentSizeChange={onContentSizeChange}
+            onContentSizeChange={(width, height) => {
+              if (fit) measureFitHeight(height);
+              onContentSizeChange?.();
+            }}
             showsVerticalScrollIndicator={false}
           >
-            {children}
+            {fit ? (
+              <View onLayout={(event) => measureFitHeight(event.nativeEvent.layout.height + 26)}>
+                {children}
+              </View>
+            ) : (
+              children
+            )}
           </ScrollView>
           {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
         </Animated.View>
@@ -1193,7 +1216,7 @@ const styles = StyleSheet.create({
     maxHeight: '82%',
   },
   sheetScroll: { flex: 1 },
-  sheetScrollFit: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  sheetScrollFit: { flexGrow: 0, flexShrink: 1 },
   sheetScrollContent: { paddingBottom: 26 },
   sheetFooter: { paddingTop: 10, flexShrink: 0 },
   sheetHandle: {

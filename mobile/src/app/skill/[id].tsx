@@ -166,7 +166,10 @@ export default function SkillDetailScreen() {
     };
     const safety = setTimeout(finish, 760);
     Animated.parallel([
-      Animated.spring(morph, { toValue: 1, useNativeDriver: true, friction: 18, tension: 180 }),
+      /* JS driver: this Animated.Value shares the ghost hero view with the JS-driven
+         borderRadius (morphRadius). Mixing native + JS driven props on one Animated.View makes
+         RN move the view's nodes to the native driver and then throw when morphRadius animates. */
+      Animated.spring(morph, { toValue: 1, useNativeDriver: false, friction: 18, tension: 180 }),
       Animated.timing(morphRadius, {
         toValue: 1,
         duration: 420,
@@ -223,11 +226,12 @@ export default function SkillDetailScreen() {
     };
     const safety = setTimeout(finish, 560);
     Animated.parallel([
+      /* JS driver to match morphRadius on the same ghost hero view (see forward morph note). */
       Animated.timing(morph, {
         toValue: 0,
         duration: 300,
         easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }),
       Animated.timing(morphRadius, {
         toValue: 0,

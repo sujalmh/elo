@@ -44,10 +44,15 @@ Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo
   storage per user) and 16 orphan QA crews. Remaining 5 users: 4 demo (`*@elo.app`) + owner
   (`2022becs166@mite.ac.in`); remaining 2 crews: Hostel Crew `CREW26` and Sujis crew `AR6Z36`.
   QA owners asha/ravi/meera, `@example.com` smoke users and `user1@test.com` are gone.
-- Demo seed refreshed with `bun scripts/seed-demo.ts --apply`; `bun scripts/verify-demo-seed.ts` PASS:
-  clean unvouched state, 20 proofs (19 scored + 1 needs_witness), share card `W5N6SndzHdiBq3hR`,
-  Tanvi vouch proof `6a3a4f7e-5dcb-427f-bc22-f7b98403b749`; worked example Aisha 85.3 (Most Improved),
-  Rohan 78.5, Tanvi 75.3, Riya 69.5.
+- Demo seed refreshed for Sun 27 Dec with `bun scripts/seed-demo.ts --apply`; `bun scripts/verify-demo-seed.ts`
+  PASS: clean unvouched state, 20 proofs (19 scored + 1 needs_witness), share card `wmJ3AMATp9kJH6zV`
+  (https://elo-lyart-ten.vercel.app/share/wmJ3AMATp9kJH6zV), Tanvi vouch proof
+  `737b3269-0337-4444-a214-b914fc1b41ee` (from_memory, 2026-12-27), Riya Day-2 receipt
+  `3508fb61-9b0b-4c6d-8b9d-99a57a03a657`; worked example Aisha 85.3 (Most Improved), Rohan 78.5,
+  Tanvi 75.3, Riya 69.5. **The seed is Proof-Day-relative** (vouch proof + demo state follow the current
+  Proof Day, rolling at 04:00 IST): re-run `seed-demo.ts --apply` after rollover, then update the README
+  share-card link (each seed creates a new card ID). Old 26 Dec IDs `W5N6SndzHdiBq3hR` /
+  `6a3a4f7e-…` / `4f2fa561-…` are retired.
 - Scheduler worker + README judge path / demo account / architecture / cron docs added (P0 commits).
 - **Live voice-call test PASSED on a real phone (Sun 27 Dec, 10:27–10:45 IST, inside the 08:00–21:30 window):**
   locally set `NEXT_PUBLIC_APP_URL=https://elo-lyart-ten.vercel.app` + `SARVAM_VOICE_CALLS_ENABLED=1`
@@ -79,8 +84,12 @@ Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo
   session (12 pages, currentPage=12, pagesThisWeek=12) → privacy patch → crew reading 200 → group activity
   create 201 → list → respond `in` persisted → contact consent + callable → account delete 200 (auth user
   gone; no orphan crew). Also verified on prod: demo login, bootstrap (Hostel Crew, Guitar, 4 members),
-  crew overview (boardRanked=3, feed 4), skill overview, public share card `W5N6SndzHdiBq3hR`, leaderboard
-  (`Guitar`, myRating 1020.23, 1 entry). Reading overview without a Reading skill returns 409 by design.
+  crew overview (boardRanked=3, feed 4), skill overview, public share card (then `W5N6SndzHdiBq3hR`; now
+  `wmJ3AMATp9kJH6zV` after the 27 Dec re-seed), leaderboard (`Guitar`, myRating 1020.23, 1 entry).
+  Reading overview without a Reading skill returns 409 by design. Post-mobile-merge prod re-check 27 Dec:
+  health ok, `/api/ollie/brief` POST 405, `/api/auth/mobile/refresh` POST 400, `/api/proofs/recall-questions`
+  401 (all routes deployed), demo login/bootstrap/crew/activities/leaderboard OK, `/share` page has OG
+  meta (`og:title`), `bun run verify` now 34 files / 427 tests green on the merged main.
 - Final DB state after cleanup + smoke + first worker tick (as of 00:00 IST 27 Dec): 5 users (4 demo + owner),
   2 crews (Hostel Crew `CREW26`, Sujis crew `AR6Z36`), 5 activities (today's scheduled skills
   Guitar/Python/UPSC/Tamil/Fitness, all `call_reminder=false`), 0 call jobs, 0 witnesses. The live worker
@@ -107,12 +116,15 @@ Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo
   `NEXT_PUBLIC_APP_URL=https://elo-lyart-ten.vercel.app`; `CRON_SECRET` differs from local `.env.local`
   and the Cloudflare Worker uses the Vercel Production value (worker logs ok). Local `CRON_SECRET` only
   works against the local dev cron route.
-- QA residue appeared on prod DB after the 26 Dec cleanup (teammate runs from ~04:28 UTC 27 Dec):
-  user `sujalmh9@gmail.com` with `Test room (TAHG5S)` plus 14 empty orphan crews (`Mobile Smoke my4wlz35/
-  my4wmwgc/my4xvzq8`, `Smoke Two my4wpshz/my4xxzd8`, `Web Reading QA 7879`, `Recall QA 4050/8482`,
-  `Reading Proof 5487`, `Mobile QA Crew`, `Mobile QA R2 Crew`, `Visual QA Crew`, `Ollie Smoke 8799`,
-  `Brief Smoke 3144`). Hostel Crew still has only the 4 demo users; `verify-demo-seed` passes. Empty crews
-  + test account should be cleaned before the final demo if the teammate agrees.
+- QA residue / active teammate testing on the shared prod DB continues after the 26 Dec cleanup:
+  at 27 Dec ~10:55 IST there were 7 auth users (4 demo + owner `2022becs166@mite.ac.in` +
+  `sujalmh9@gmail.com` with `Test room (TAHG5S)` + `ollie-qa-1798348733@example.com`) and 18 crews, of
+  which 14 are empty orphan QA crews (`Web Reading QA 7879`, `Recall QA 4050/8482`, `Reading Proof 5487`,
+  `Mobile QA Crew`, `Mobile QA R2 Crew`, `Visual QA Crew`, `Ollie Smoke 8799`, `Brief Smoke 3144`,
+  `Mobile Smoke my4wlz35/my4wmwgc/my4xvzq8`, `Smoke Two my4wpshz/my4xxzd8`). Hostel Crew still has only
+  the 4 demo users; `verify-demo-seed` passes. Teammates are still testing — re-inventory and clean empty
+  crews/test accounts (with agreement) right before the final demo/README snapshot. The live worker
+  materializes daily skill activities (7 total now, all `call_reminder=false`; 0 call jobs).
 - Crew admin tools beyond invite/leave not built (out of P0).
 - Ollie asks context line shows event label only (ProofQuestionResponse has no `skillName`) — optional.
 - Photo uploads validate MIME/size only (≤4MB jpeg/png/webp); no OCR/moderation — documented.

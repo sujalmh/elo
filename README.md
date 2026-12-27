@@ -16,7 +16,7 @@ Elo is a skill-and-habit tracker for small friend groups. Everyone builds a shel
 ## Try it in 2 minutes (judges)
 
 1. Open **https://elo-lyart-ten.vercel.app**.
-2. **Fast path:** sign in as `riya.demo@elo.app` / `EloDemo!2026` → Crew **Hostel Crew** (Season 1 seeded with Riya · Aisha · Rohan · Tanvi). Look at **Today** (skills shelf, proof prompt, 2-minute plan), **Crew** (Season League, Daily board, gated proof feed, Vouch), **Skill** (ladder, focus, practice log, Elo/global ladder), and a real public **Proof Card**: https://elo-lyart-ten.vercel.app/share/W5N6SndzHdiBq3hR
+2. **Fast path:** sign in as `riya.demo@elo.app` / `EloDemo!2026` → Crew **Hostel Crew** (Season 1 seeded with Riya · Aisha · Rohan · Tanvi). Look at **Today** (skills shelf, proof prompt, 2-minute plan), **Crew** (Season League, Daily board, gated proof feed, Vouch), **Skill** (ladder, focus, practice log, Elo/global ladder), and a real public **Proof Card**: https://elo-lyart-ten.vercel.app/share/wmJ3AMATp9kJH6zV
 3. **Your own run:** create an account (email/password or **Continue with Google**, 18+ consent) → onboarding with Ollie → name a skill → **Crew** → create a Crew or join `CREW26` (Hostel Crew) → **Today → Record proof** → answer Ollie's question → **Receipt** → share the Proof Card. Reading/Books skills unlock the bookshelf, Open Library search, reading pace and Crew reads.
 4. Call-reminder notes: activities with call reminders appear on Today/Crew; live outbound calls are off by default (`SARVAM_VOICE_CALLS_ENABLED=0`) and the UI only shows real server call state.
 

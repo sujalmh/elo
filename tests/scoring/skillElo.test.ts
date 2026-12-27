@@ -3,6 +3,7 @@ import {
   ELO_BASE_RATING,
   ELO_FLOOR_RATING,
   ELO_K_FACTOR,
+  ELO_START_RATING,
   calculateEloChange,
   eloPerformance,
   expectedEloScore,
@@ -10,13 +11,39 @@ import {
 } from '@/lib/scoring/skillElo';
 
 describe('Elo-style skill rating formula', () => {
-  it('has locked base/K/floor constants', () => {
+  it('has locked start/anchor/K/floor constants', () => {
+    expect(ELO_START_RATING).toBe(400);
     expect(ELO_BASE_RATING).toBe(1000);
     expect(ELO_K_FACTOR).toBe(32);
     expect(ELO_FLOOR_RATING).toBe(100);
   });
 
-  it('base 1000: perfect proof gains 16, zero proof loses 16, half score is neutral', () => {
+  it('new players start at 400: a perfect first proof rises to 431.02', () => {
+    const first = calculateEloChange(ELO_START_RATING, 10);
+    expect(first.ratingBefore).toBe(400);
+    expect(first.performance).toBe(1);
+    expect(first.expected).toBe(0.0307);
+    expect(first.ratingAfter).toBe(431.02);
+    expect(first.delta).toBe(31.02);
+
+    const zero = calculateEloChange(ELO_START_RATING, 0);
+    expect(zero.ratingBefore).toBe(400);
+    expect(zero.ratingAfter).toBe(399.02);
+    expect(zero.ratingAfter).toBeCloseTo(400 - 32 * expectedEloScore(400), 2);
+    expect(zero.delta).toBe(-0.98);
+
+    const rescue = calculateEloChange(ELO_START_RATING, 6);
+    expect(rescue.performance).toBe(0.6);
+    expect(rescue.ratingAfter).toBe(418.22);
+    expect(rescue.delta).toBe(18.22);
+  });
+
+  it('uses the 400 starting rating when ratingBefore is not finite', () => {
+    expect(calculateEloChange(Number.NaN, 10)).toEqual(calculateEloChange(ELO_START_RATING, 10));
+    expect(calculateEloChange(Number.POSITIVE_INFINITY, 10).ratingBefore).toBe(400);
+  });
+
+  it('anchor 1000: perfect proof gains 16, zero proof loses 16, half score is neutral', () => {
     const perfect = calculateEloChange(1000, 10);
     expect(perfect.ratingBefore).toBe(1000);
     expect(perfect.expected).toBe(0.5);
@@ -74,8 +101,9 @@ describe('Elo-style skill rating formula', () => {
     expect(calculateEloChange(100, 10).ratingAfter).toBeGreaterThan(100);
   });
 
-  it('expected score is 0.5 at equal rating and matches the 400-point scale', () => {
+  it('expected score is 0.5 at the 1000 anchor and matches the 400-point scale', () => {
     expect(expectedEloScore(1000)).toBe(0.5);
+    expect(expectedEloScore(400)).toBeCloseTo(1 / (1 + 10 ** 1.5), 10);
     expect(expectedEloScore(1400)).toBeCloseTo(10 / 11, 8);
     expect(expectedEloScore(600)).toBeCloseTo(1 / 11, 8);
   });

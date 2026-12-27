@@ -33,7 +33,7 @@ import { randomUUID } from 'node:crypto';
 import { createAdminClient } from '../lib/supabase/admin';
 import { getPublicShareCard } from '../lib/services/publicCard';
 import { getGlobalLeaderboard } from '../lib/services/skillRatings';
-import { calculateEloChange, ELO_BASE_RATING, ELO_K_FACTOR } from '../lib/scoring/skillElo';
+import { calculateEloChange, ELO_K_FACTOR, ELO_START_RATING } from '../lib/scoring/skillElo';
 import { round1, showUpTile } from '../lib/scoring/proofScore';
 import { eventForProofDate, issueNoFor, proofDateFor, seasonDayFor } from '../lib/scoring/calendar';
 import type { Ladder, OnboardingPlanInput, ReceiptResponse, ShareCardData } from '../lib/contracts';
@@ -1163,12 +1163,12 @@ async function verifyScoredPath(c: ScoredContext): Promise<{ shareCardId: string
   const expectedElo = calculateEloChange(num(ledger?.rating_before) ?? Number.NaN, performanceScore);
   must(
     `${p}-C3`,
-    'Elo math matches calculateEloChange(rating_before, proofScore) (K=32, base 1000)',
+    'Elo math matches calculateEloChange(rating_before, proofScore) (starts at 400, anchor 1000, K=32)',
     near(ledger?.rating_after, expectedElo.ratingAfter) &&
       near(ledger?.delta, expectedElo.delta) &&
       near(ledger?.k_factor, ELO_K_FACTOR) &&
       near(ledger?.performance, performanceScore / 10, 0.0002) &&
-      near(num(ledger?.rating_before), ELO_BASE_RATING),
+      near(num(ledger?.rating_before), ELO_START_RATING),
     `ledger before=${ledger?.rating_before} after=${ledger?.rating_after} delta=${ledger?.delta} expected=${ledger?.expected} performance=${ledger?.performance} k=${ledger?.k_factor} | computed before=${expectedElo.ratingBefore} after=${expectedElo.ratingAfter} delta=${expectedElo.delta} expected=${expectedElo.expected} performance=${expectedElo.performance}`,
   );
 

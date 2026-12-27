@@ -466,7 +466,7 @@ export const fixtureSkillSummaries: SkillSummary[] = [
     lastProofScore: 7.5,
     todayCheckinId: null,
     todayHasProof: false,
-    elo: { rating: 1000, rank: null, delta: null, proofsRated: 0 },
+    elo: { rating: 400, rank: null, delta: null, proofsRated: 0 },
   },
   {
     id: 'fx-skill-reading',
@@ -494,7 +494,7 @@ export const fixtureSkillSummaries: SkillSummary[] = [
     lastProofScore: 6.7,
     todayCheckinId: null,
     todayHasProof: false,
-    elo: { rating: 1000, rank: null, delta: null, proofsRated: 0 },
+    elo: { rating: 400, rank: null, delta: null, proofsRated: 0 },
   },
 ];
 

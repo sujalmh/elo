@@ -11,7 +11,7 @@ import type {
 import { AppError } from '@/lib/domain/errors';
 import { normalizeSkillName } from '@/lib/domain/skillCatalogue';
 import {
-  ELO_BASE_RATING,
+  ELO_START_RATING,
   calculateEloChange,
   isRatedProof,
 } from '@/lib/scoring/skillElo';
@@ -23,7 +23,7 @@ import {
 } from '@/lib/services/skillCatalogue';
 
 export const UNRATED_SKILL_ELO: SkillElo = {
-  rating: ELO_BASE_RATING,
+  rating: ELO_START_RATING,
   rank: null,
   delta: null,
   proofsRated: 0,
@@ -162,7 +162,7 @@ export async function applyProofRating(
       throw internalDb();
     }
     const current = (ratingData as { rating: number | string; proofs_count: number } | null) ?? null;
-    const ratingBefore = current ? Number(current.rating) : ELO_BASE_RATING;
+    const ratingBefore = current ? Number(current.rating) : ELO_START_RATING;
     const change = calculateEloChange(ratingBefore, score);
 
     const { data: rpcData, error: rpcError } = await admin.rpc('record_skill_rating_change', {
@@ -264,7 +264,7 @@ function buildEloMap(
 
 /**
  * Compute Elo {rating, rank, delta, proofsRated} for a user's skills.
- * Unrated skills → {rating: 1000, rank: null, delta: null, proofsRated: 0}.
+ * Unrated skills → {rating: 400, rank: null, delta: null, proofsRated: 0}.
  */
 export async function getSkillElosForCatalogueIds(
   admin: SupabaseClient,
@@ -428,7 +428,7 @@ export async function getGlobalLeaderboard(
     skillName: catalogue.name,
     totalPlayers,
     myRank: mine ? myIndex + 1 : null,
-    myRating: mine ? mine.rating : ELO_BASE_RATING,
+    myRating: mine ? mine.rating : ELO_START_RATING,
     myDelta: mine ? mine.last_delta : null,
     entries,
   };

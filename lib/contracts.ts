@@ -630,8 +630,9 @@ export interface OnboardingCompleteResponse {
   skills?: Array<{ id: string; name: string }>;
 }
 
-/** Elo-style rating + global standing for one skill. */
+/** Elo-style rating + global standing for one skill. Unrated starts at 400 (anchor/par 1000). */
 export interface SkillElo {
+  /** Current rating; unrated skills expose the 400 starting rating. */
   rating: number;
   /** Global rank for this skill; null until the skill has a rated proof. */
   rank: number | null;
@@ -655,6 +656,7 @@ export interface GlobalLeaderboardResponse {
   skillName: string;
   totalPlayers: number;
   myRank: number | null;
+  /** Caller's rating; 400 starting rating when unrated (null only for an unknown skill). */
   myRating: number | null;
   myDelta: number | null;
   entries: GlobalLeaderboardEntry[];
@@ -684,7 +686,7 @@ export interface SkillSummary {
   lastProofScore: number | null;
   todayCheckinId: string | null;
   todayHasProof: boolean;
-  /** Elo-style rating + global rank; absent/null until the rating API is live. */
+  /** Elo-style rating + global rank; unrated skills expose the 400 starting rating. */
   elo?: SkillElo | null;
 }
 

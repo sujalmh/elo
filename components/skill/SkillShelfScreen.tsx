@@ -1482,7 +1482,7 @@ export function SkillShelfScreen({
                   <div className={styles.ladderStandingCopy}>
                     <span className={styles.ladderStandingLabel}>Unrated on this ladder</span>
                     <span className={styles.ladderNote}>
-                      Give a scored proof to earn your first rating. Everyone starts at 1000.
+                      Give a scored proof to earn your first rating. Everyone starts at 400.
                     </span>
                   </div>
                 )}
@@ -1549,9 +1549,9 @@ export function SkillShelfScreen({
               )}
 
               <p className={styles.ladderRule}>
-                Elo-style rating from scored proofs: base 1000, K=32. Baseline and Rescue (capped)
-                count; bonus practice and practice-only logs don&apos;t. Needs a Crewmate counts once
-                vouched.
+                Elo-style rating from scored proofs: everyone starts at 400, par 1000, K=32.
+                Baseline and Rescue (capped) count; bonus practice and practice-only logs
+                don&apos;t. Needs a Crewmate counts once vouched.
               </p>
             </>
           ) : null}

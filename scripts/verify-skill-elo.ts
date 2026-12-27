@@ -9,6 +9,7 @@ import { requireSupabaseAdminEnv } from '../lib/env';
 import { buildTemplateLadder } from '../lib/ai/ladder';
 import { resolveOrCreateCatalogue } from '../lib/services/skillCatalogue';
 import {
+  UNRATED_SKILL_ELO,
   applyProofRating,
   getGlobalLeaderboard,
   getSkillEloForSkill,
@@ -16,7 +17,11 @@ import {
 } from '../lib/services/skillRatings';
 import { buildSkillSummaries } from '../lib/services/profiles';
 import { getSkillOverview } from '../lib/services/skillOverview';
-import { calculateEloChange } from '../lib/scoring/skillElo';
+import {
+  ELO_BASE_RATING,
+  ELO_START_RATING,
+  calculateEloChange,
+} from '../lib/scoring/skillElo';
 import { eventForProofDate, issueNoFor } from '../lib/scoring/calendar';
 
 const { url, serviceRoleKey } = requireSupabaseAdminEnv();
@@ -70,7 +75,26 @@ async function main(): Promise<void> {
   check('shelf SkillSummary carries elo', summaries.length > 0 && summaries.every((s) => s.elo !== undefined && s.elo !== null), summaries.map((s) => ({ skill: s.name, elo: s.elo })));
   const overview = await getSkillOverview(riyaId, admin, new Date(), null);
   check('SkillOverview carries elo', Boolean(overview.elo), overview.elo);
-  check('Riya Guitar elo is rated with rank', (overview.elo?.rating ?? 0) !== 1000 || (overview.elo?.proofsRated ?? 0) > 0, overview.elo);
+  const riyaElo = overview.elo;
+  check(
+    'Riya Guitar elo is rated with rank (existing rating untouched)',
+    riyaElo != null &&
+      (riyaElo.proofsRated ?? 0) > 0 &&
+      typeof riyaElo.rank === 'number' &&
+      typeof riyaElo.rating === 'number' &&
+      Number.isFinite(riyaElo.rating),
+    riyaElo,
+  );
+  check(
+    'unrated sentinel exposes the 400 starting rating',
+    UNRATED_SKILL_ELO.rating === ELO_START_RATING &&
+      ELO_START_RATING === 400 &&
+      ELO_BASE_RATING === 1000 &&
+      UNRATED_SKILL_ELO.rank === null &&
+      UNRATED_SKILL_ELO.delta === null &&
+      UNRATED_SKILL_ELO.proofsRated === 0,
+    { unrated: UNRATED_SKILL_ELO, start: ELO_START_RATING, anchor: ELO_BASE_RATING },
+  );
 
   // 3. Leaderboard reads (known canonical/alias, unknown, limit + viewer append).
   const guitarBoard = await getGlobalLeaderboard(admin, riyaId, '  guitar  ', 50);
@@ -142,19 +166,49 @@ async function main(): Promise<void> {
       return proofId;
     };
 
+    const unratedElo = await getSkillElosForCatalogueIds(admin, userId, [catalogueRow.id]);
+    const beforeAnyProof = unratedElo.get(catalogueRow.id);
+    const unratedBoard = await getGlobalLeaderboard(admin, userId, 'Guitar', 50);
+    check(
+      'unrated skill + leaderboard expose 400 with no rank/delta',
+      beforeAnyProof != null &&
+        beforeAnyProof.rating === 400 &&
+        beforeAnyProof.proofsRated === 0 &&
+        beforeAnyProof.rank === null &&
+        beforeAnyProof.delta === null &&
+        unratedBoard.myRating === 400 &&
+        unratedBoard.myRank === null &&
+        unratedBoard.myDelta === null &&
+        unratedBoard.entries.every((e) => e.isMe !== true),
+      { elo: beforeAnyProof, myRating: unratedBoard.myRating, myRank: unratedBoard.myRank, myDelta: unratedBoard.myDelta },
+    );
+
     proof1 = await insertProof('2026-12-25', 10);
     const first = await applyProofRating(admin, proof1);
-    const expected1 = calculateEloChange(1000, 10);
-    check('first rated proof 10/10 moves 1000 → 1016', first.applied && first.ratingBefore === 1000 && first.ratingAfter === 1016 && first.delta === 16, first);
-    check('matches pure formula', first.ratingAfter === expected1.ratingAfter && first.delta === expected1.delta);
+    const expected1 = calculateEloChange(ELO_START_RATING, 10);
+    check(
+      'first rated proof 10/10 moves 400 → 431.02',
+      first.applied &&
+        first.ratingBefore === 400 &&
+        first.ratingAfter === 431.02 &&
+        first.delta === 31.02,
+      first,
+    );
+    check('matches pure formula', first.ratingAfter === expected1.ratingAfter && first.delta === expected1.delta, {
+      expected: expected1,
+    });
 
     const replay = await applyProofRating(admin, proof1);
     check('replay of same proof is idempotent (no double rating)', replay.applied === false && replay.reason === 'already_rated', replay);
 
     proof2 = await insertProof('2026-12-26', 0);
-    const expected2 = calculateEloChange(1016, 0);
+    const expected2 = calculateEloChange(expected1.ratingAfter, 0);
     const second = await applyProofRating(admin, proof2);
-    check('second proof 0/10 applies expected formula from 1016', second.applied && second.ratingBefore === 1016 && second.ratingAfter === expected2.ratingAfter, second);
+    check(
+      'second proof 0/10 applies expected formula from 431.02',
+      second.applied && second.ratingBefore === expected1.ratingAfter && second.ratingAfter === expected2.ratingAfter,
+      second,
+    );
 
     const { data: ratingRow } = await admin.from('skill_ratings').select('rating, proofs_count, last_delta').eq('user_id', userId).eq('catalogue_id', catalogueRow.id).single();
     check('skill_ratings row matches ledger', Number(ratingRow?.rating) === expected2.ratingAfter && ratingRow?.proofs_count === 2 && Number(ratingRow?.last_delta) === expected2.delta, ratingRow);

@@ -1,9 +1,10 @@
-// Elo-style skill rating formula (pure; no I/O). Base 1000, K=32, floor 100.
+// Elo-style skill rating formula (pure; no I/O). Anchor/par 1000, new start 400, K=32, floor 100.
 // Proof performance S = clamp(proofScore, 0, 10) / 10.
 // Expected E = 1 / (1 + 10^((1000 - R) / 400)); R' = max(100, R + 32 * (S - E)).
 // Rated proofs = status 'scored' AND is_bonus !== true (full, Baseline, Rescue capped, Vouched).
 
 export const ELO_BASE_RATING = 1000;
+export const ELO_START_RATING = 400;
 export const ELO_K_FACTOR = 32;
 export const ELO_FLOOR_RATING = 100;
 export const ELO_MAX_SCORE = 10;
@@ -32,7 +33,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Expected score of a player rated `rating` against the 1000 base rating. */
+/** Expected score of a player rated `rating` against the 1000 anchor/par rating. */
 export function expectedEloScore(rating: number, opponentRating: number = ELO_BASE_RATING): number {
   return 1 / (1 + 10 ** ((opponentRating - rating) / ELO_SCALE));
 }
@@ -51,7 +52,7 @@ export function calculateEloChange(
   opponentRating: number = ELO_BASE_RATING,
 ): EloChange {
   const before = clamp(
-    Number.isFinite(ratingBefore) ? roundTo(ratingBefore, 2) : ELO_BASE_RATING,
+    Number.isFinite(ratingBefore) ? roundTo(ratingBefore, 2) : ELO_START_RATING,
     ELO_FLOOR_RATING,
     Number.MAX_SAFE_INTEGER,
   );

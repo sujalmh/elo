@@ -868,12 +868,14 @@ export function Sheet({
       enter.setValue(1);
       return undefined;
     }
+    // NOTE: RN's SpringAnimation allows only one config family at a time. Mixing
+    // friction/tension with mass throws "You can define one of bounciness/speed,
+    // tension/friction, or stiffness/damping/mass, but not more than one" at runtime.
     const anim = Animated.spring(enter, {
       toValue: 1,
       useNativeDriver: true,
       friction: 8.5,
       tension: 78,
-      mass: 0.9,
     });
     anim.start();
     return () => anim.stop();

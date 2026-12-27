@@ -66,14 +66,14 @@ function CrewLoadingSkeleton({
   return (
     <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.cream}>
       <TabFocusFade>
-        <View style={styles.heroZone} testID="crew-skeleton">
-          <View style={styles.topRow}>
-            <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
-            <View style={styles.topRight}>
-              <Star4 size={15} color={colors.marigold} />
-              <Text style={styles.roleText}>{role === 'admin' ? 'You’re the admin' : 'Member'}</Text>
-            </View>
+        <View style={styles.topRow}>
+          <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
+          <View style={styles.topRight}>
+            <Star4 size={15} color={colors.marigold} />
+            <Text style={styles.roleText}>{role === 'admin' ? 'You’re the admin' : 'Member'}</Text>
           </View>
+        </View>
+        <View style={styles.heroZone} testID="crew-skeleton">
           <View style={styles.crewTitleRow}>
             <Text style={styles.crewName} numberOfLines={1}>
               {name}
@@ -94,6 +94,7 @@ function CrewLoadingSkeleton({
           <SkeletonPulse style={{ marginTop: 12, borderRadius: 16 }}>
             <View style={styles.skelTrailFrame}>
               <Image source={CREW_TRAIL} style={styles.skelTrailImage} resizeMode="cover" />
+              <View style={styles.trailWash} pointerEvents="none" />
               <View style={styles.skelTrailDim} pointerEvents="none" />
               <View style={styles.skelTrailSheen} pointerEvents="none" />
             </View>
@@ -116,7 +117,7 @@ function CrewLoadingSkeleton({
           </SkeletonPulse>
         </View>
 
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, styles.skelSheet]}>
           <SkeletonPulse delay={60}>
             <View style={[styles.skelCream, { width: 132, height: 22, borderRadius: 8 }]} />
           </SkeletonPulse>
@@ -431,17 +432,16 @@ export default function CrewScreen() {
   return (
     <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.cream}>
       <TabFocusFade>
-      <View style={styles.heroZone}>
-        <View style={styles.topRow}>
-          <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
-          <View style={styles.topRight}>
-            <Star4 size={15} color={colors.marigold} />
-            <Text style={styles.roleText}>
-              {overview.myRole === 'admin' ? 'You’re the admin' : 'Member'}
-            </Text>
-          </View>
+      <View style={styles.topRow}>
+        <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
+        <View style={styles.topRight}>
+          <Star4 size={15} color={colors.marigold} />
+          <Text style={styles.roleText}>
+            {overview.myRole === 'admin' ? 'You’re the admin' : 'Member'}
+          </Text>
         </View>
-
+      </View>
+      <View style={styles.heroZone}>
         <Reveal delay={20} y={8}>
           <View style={styles.crewTitleRow}>
             <Text
@@ -487,7 +487,7 @@ export default function CrewScreen() {
               accessibilityLiveRegion="polite"
               onPress={() => void copyInvite()}
               style={({ pressed }) => [styles.inviteInline, pressed && { opacity: 0.8 }]}
-              hitSlop={8}
+              hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
             >
               <Text style={styles.inviteCodeHero}>Code {crew.invite.code}</Text>
               {copiedInvite ? (
@@ -517,6 +517,7 @@ export default function CrewScreen() {
         <Reveal delay={80} y={16}>
           <View style={styles.trailFrame}>
             <Image source={CREW_TRAIL} style={styles.trailImage} resizeMode="cover" />
+            <View style={styles.trailWash} pointerEvents="none" />
             <View style={styles.trailShade} pointerEvents="none" />
             <View style={styles.trailRibbon}>
               <Ribbon tone="cream" textStyle={styles.trailRibbonText}>
@@ -591,7 +592,7 @@ export default function CrewScreen() {
         {/* Admin: Manage Crew */}
         {overview.myRole === 'admin' ? (
           <>
-            <View style={styles.sectionHead}>
+            <View style={[styles.sectionHead, { marginTop: 24 }]}>
               <Text style={styles.sectionTitle}>Manage Crew</Text>
               <Text style={styles.sectionCaption}>Admin</Text>
             </View>
@@ -639,7 +640,7 @@ export default function CrewScreen() {
 
         {/* Group activities */}
         <Reveal delay={60} y={10}>
-          <View style={styles.sectionHead}>
+          <View style={[styles.sectionHead, { marginTop: 24 }]}>
             <View style={styles.sectionTitleRow}>
               <Star4 size={14} color={colors.vermilion} />
               <Text style={styles.sectionTitle}>Group activities</Text>
@@ -647,7 +648,7 @@ export default function CrewScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/activity-new?kind=group' as never)}
-              hitSlop={8}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               style={styles.sectionActionPill}
             >
               <Text style={styles.sectionLink}>+ Plan</Text>
@@ -664,7 +665,7 @@ export default function CrewScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/activity-new?kind=group' as never)}
-              hitSlop={8}
+              hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
               style={styles.groupEmptyLink}
             >
               <Text style={styles.sectionLink}>Plan a Crew activity</Text>
@@ -785,7 +786,7 @@ export default function CrewScreen() {
 
         {/* Season league — painted podium banners */}
         <Reveal delay={80} y={10}>
-          <View style={[styles.sectionHead, { marginTop: 26 }]}>
+          <View style={[styles.sectionHead, { marginTop: 24 }]}>
             <View style={styles.sectionTitleRow}>
               <Star4 size={14} color={colors.vermilion} />
               <Text style={styles.sectionTitle}>Season league</Text>
@@ -877,7 +878,7 @@ export default function CrewScreen() {
 
         {/* Feed */}
         <Reveal delay={60} y={10}>
-          <View style={[styles.sectionHead, { marginTop: 26 }]}>
+          <View style={[styles.sectionHead, { marginTop: 24 }]}>
             <View style={styles.sectionTitleRow}>
               <Star4 size={14} color={colors.vermilion} />
               <Text style={styles.sectionTitle}>Crew feed</Text>
@@ -1111,13 +1112,12 @@ const styles = StyleSheet.create({
 
   /* One calm mint hero card owns the Crew page; the rest of the screen stays warm paper + white cards. */
   heroZone: {
-    marginTop: 4,
     backgroundColor: colors.mint,
     borderRadius: 24,
     padding: 16,
     ...shadows.hero,
   },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 0 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, marginBottom: 12 },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   roleText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.inkSoft },
 
@@ -1127,7 +1127,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 10,
-    marginTop: 8,
+    marginTop: 0,
   },
   crewName: {
     flex: 1,
@@ -1178,21 +1178,29 @@ const styles = StyleSheet.create({
   },
   inviteCopiedText: { fontFamily: fonts.bold, fontSize: 11.5, color: colors.leafDeep },
 
-  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: 44 },
   manageDivider: { height: 1, backgroundColor: colors.hairline, marginVertical: 2 },
 
-  /* Wide painted strip (was a tall banner that pushed the streak card below the fold). */
+  /* Softened Season League strip: lighter cream/mint wash so it supports the mint hero. */
   trailFrame: {
     marginTop: 12,
-    height: 112,
+    height: 94,
     borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(39,40,56,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(39,40,56,0.10)',
     overflow: 'hidden',
     backgroundColor: colors.leafDeep,
     ...shadows.cardSmall,
   },
   trailImage: { width: '100%', height: '100%' },
+  trailWash: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(233,245,238,0.36)',
+  },
   trailRibbon: { position: 'absolute', top: 8, left: 8 },
   trailRibbonText: { fontSize: 11.5, lineHeight: 14, paddingLeft: 8, paddingRight: 16, paddingVertical: 3 },
   trophyWrap: { position: 'absolute', right: 10, top: 8 },
@@ -1241,18 +1249,11 @@ const styles = StyleSheet.create({
   streakFill: { height: '100%', backgroundColor: colors.leaf, borderRadius: 3 },
   streakNote: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 7 },
 
-  /* White rounded panel on the warm paper field. */
+  /* Flat transparent section stack: cards sit directly on the warm paper at the 20px gutter. */
   sheet: {
-    backgroundColor: colors.white,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    marginTop: 16,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 18,
-    ...shadows.cardSmall,
+    paddingHorizontal: 0,
   },
+  skelSheet: { marginTop: 24 },
   sectionHead: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -1366,8 +1367,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 34,
-    backgroundColor: 'rgba(21,60,45,0.58)',
+    height: 30,
+    backgroundColor: 'rgba(21,60,45,0.46)',
   },
   trailStar: { position: 'absolute', right: 58, top: 14 },
   trailCaption: { position: 'absolute', left: 10, bottom: 7 },
@@ -1508,10 +1509,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   skelTrailFrame: {
-    height: 112,
+    height: 94,
     borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: 'rgba(39,40,56,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(39,40,56,0.10)',
     overflow: 'hidden',
     backgroundColor: colors.leafDeep,
   },
@@ -1522,7 +1523,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(21,92,61,0.34)',
+    backgroundColor: 'rgba(21,92,61,0.24)',
   },
   skelTrailSheen: {
     position: 'absolute',

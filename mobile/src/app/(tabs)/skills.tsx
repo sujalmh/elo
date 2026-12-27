@@ -8,7 +8,7 @@ import { LEVEL_LABELS } from '@/api/contracts';
 import { QUICK_SKILLS, skillTheme } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, Field, Screen, Sheet, Txt } from '@/components/ui';
-import { ChevronRightIcon, PlusIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, PlusIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PressBounce, Reveal, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
@@ -146,7 +146,7 @@ export default function SkillsScreen() {
               >
               <PressBounce
                 accessibilityRole="button"
-                accessibilityLabel={`Open ${skill.name} details`}
+                accessibilityLabel={`Open ${skill.name} details${isFocus ? ", Today's focus" : ''}`}
                 onPress={() => openSkill(skill.id)}
                 scaleTo={0.975}
                 style={styles.skillCard}
@@ -157,11 +157,17 @@ export default function SkillsScreen() {
                     <SkillGlyph icon={skill.icon} size={30} />
                   </View>
                   <View style={styles.flex}>
-                    <Text style={[styles.skillName, { color: v.ink }]} numberOfLines={1}>
-                      {skill.name}
-                    </Text>
-                    <Text style={[styles.skillSub, { color: v.ink }]} numberOfLines={1}>
-                      {isFocus ? '✦ Focus · ' : ''}
+                    <View style={styles.skillNameRow}>
+                      <Text style={[styles.skillName, { color: v.ink }]} numberOfLines={1}>
+                        {skill.name}
+                      </Text>
+                      {isFocus ? (
+                        <View style={styles.focusMark} testID={`skill-focus-mark-${skill.id}`}>
+                          <CheckIcon size={9} color={colors.white} strokeWidth={3.2} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.skillSub, { color: v.ink }]} numberOfLines={2}>
                       {LEVEL_LABELS[skill.declaredLevel]} · {formatScheduleSummary(skill.plan)}
                     </Text>
                   </View>
@@ -323,7 +329,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 23, lineHeight: 27 },
+  skillNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  skillName: { flexShrink: 1, fontFamily: fonts.display, fontWeight: '700', fontSize: 23, lineHeight: 27 },
+  focusMark: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   skillSub: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, opacity: 0.9, marginTop: 1 },
 
   skillBody: { paddingHorizontal: 13, paddingTop: 11, paddingBottom: 12 },

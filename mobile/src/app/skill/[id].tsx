@@ -658,7 +658,7 @@ export default function SkillDetailScreen() {
       <View style={styles.morphRoot} {...edgeSwipeProps}>
         <Screen>
           <View style={styles.topPad}>
-            <Pressable onPress={handleBack} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={handleBack} hitSlop={12} accessibilityRole="button" style={styles.backPill}>
               <Txt variant="label" color={colors.indigoDeep} style={{ textDecorationLine: 'underline' }}>
                 ‹ Back
               </Txt>
@@ -688,6 +688,8 @@ export default function SkillDetailScreen() {
   const v = skillTheme(bootstrapSkill?.themeKey);
   const skillIcon = bootstrapSkill?.icon ?? skillVisualFor(skill.name).icon;
   const canDos = skill.ladder.levels.flatMap((level) => level.canDo);
+  const hasQualityStats =
+    stats.proofQuality != null || stats.consistency != null || stats.growthIndex != null;
   const trimmedDraftFocus = draftFocus.trim().replace(/\s+/g, ' ');
   const focusUnchanged = trimmedDraftFocus === skill.focusMilestone.trim();
   const elo = overview.elo;
@@ -722,7 +724,7 @@ export default function SkillDetailScreen() {
           <View style={styles.topPad}>
             <Pressable
               onPress={handleBack}
-              hitSlop={10}
+              hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel="Back"
               style={styles.backPill}
@@ -780,7 +782,7 @@ export default function SkillDetailScreen() {
                       YOUR FOCUS
                     </Txt>
                   </View>
-                  <Pressable onPress={openFocus} hitSlop={8} accessibilityRole="button" testID="skill-focus-change">
+                  <Pressable onPress={openFocus} hitSlop={14} accessibilityRole="button" testID="skill-focus-change">
                     <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
                       Change
                     </Txt>
@@ -824,7 +826,7 @@ export default function SkillDetailScreen() {
                   })
                 }
                 style={({ pressed }) => [styles.askOllieRow, pressed && { opacity: 0.7 }]}
-                hitSlop={8}
+                hitSlop={12}
               >
                 <MicIcon size={18} color={colors.indigo} />
                 <Text style={styles.askOllieText}>Ask Ollie about this skill</Text>
@@ -841,7 +843,7 @@ export default function SkillDetailScreen() {
 
         <Animated.View style={settleMotion}>
         {/* Two-minute plan */}
-        <Card tone="marigoldSoft" style={{ marginTop: 16 }}>
+        <Card tone="mintSoft" style={{ marginTop: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <LeafCheck size={20} />
             <Txt variant="label">Short on time? {overview.twoMinPlan.minutes} minutes</Txt>
@@ -857,7 +859,7 @@ export default function SkillDetailScreen() {
               )
             }
             style={{ marginTop: 8, alignSelf: 'flex-start' }}
-            hitSlop={8}
+            hitSlop={14}
           >
             <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
               Log this short practice
@@ -865,27 +867,36 @@ export default function SkillDetailScreen() {
           </Pressable>
         </Card>
 
-        {/* Stats grid — 3 × 2 inside the gutters so no tile is half-clipped at the edge */}
+        {/* Stats grid — 3 × 2 inside the gutters; before the first proof show only the 3 real tiles */}
         <View style={styles.statsGrid} testID="skill-stats-grid">
-          <StatPill label="Proof quality" value={stats.proofQuality != null ? stats.proofQuality.toFixed(1) : '—'} />
-          <StatPill
-            label="Consistency"
-            value={stats.consistency != null ? `${Math.round(stats.consistency * 100)}%` : '—'}
-          />
-          <StatPill
-            label="Growth"
-            value={stats.growthIndex != null ? `${Math.round(stats.growthIndex * 100)}%` : '—'}
-          />
+          {hasQualityStats ? (
+            <>
+              <StatPill label="Proof quality" value={stats.proofQuality != null ? stats.proofQuality.toFixed(1) : '—'} />
+              <StatPill
+                label="Consistency"
+                value={stats.consistency != null ? `${Math.round(stats.consistency * 100)}%` : '—'}
+              />
+              <StatPill
+                label="Growth"
+                value={stats.growthIndex != null ? `${Math.round(stats.growthIndex * 100)}%` : '—'}
+              />
+            </>
+          ) : null}
           <StatPill label="Streak" value={`${stats.currentStreak}d`} />
           <StatPill label="Total time" value={formatMinutes(stats.totalMinutes)} />
           <StatPill label="Full proofs" value={`${stats.proofsFull}`} />
         </View>
+        {!hasQualityStats ? (
+          <Text style={styles.statsEmptyCaption}>
+            Quality, consistency and growth appear after your first proof.
+          </Text>
+        ) : null}
 
         {/* Plan */}
         <SectionHeader
           title="Your plan"
           right={
-            <Pressable onPress={openPlan} hitSlop={8} accessibilityRole="button">
+            <Pressable onPress={openPlan} hitSlop={14} accessibilityRole="button">
               <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
                 Edit plan
               </Txt>
@@ -1424,7 +1435,7 @@ function SkillDetailSkeleton({
     <View testID="skill-skeleton">
       <View style={styles.heroWrap}>
         <View style={styles.topPad}>
-          <Pressable onPress={onBack} hitSlop={10} accessibilityRole="button" style={styles.backPill}>
+          <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" style={styles.backPill}>
             <Txt variant="label" color={colors.ink}>
               ‹ Back
             </Txt>
@@ -1545,11 +1556,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroBandHidden: { opacity: 0 },
-  topPad: { paddingTop: 6, paddingBottom: 6 },
-  /* Back is a quiet inline control, not a bordered pill. */
+  topPad: { paddingTop: 0, paddingBottom: 0 },
+  /* Back is a quiet inline control, not a bordered pill; 13pt padding + 18pt label = 44pt tap height. */
   backPill: {
     alignSelf: 'flex-start',
-    paddingVertical: 6,
+    paddingVertical: 13,
     paddingHorizontal: 2,
     marginLeft: -2,
   },
@@ -1628,6 +1639,13 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
+  statsEmptyCaption: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.inkSoft,
+    marginTop: 8,
+  },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   eloRating: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.ink, marginTop: 1 },
   ladderCard: { marginBottom: 10, padding: 14 },

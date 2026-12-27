@@ -415,7 +415,9 @@ export default function YouScreen() {
             {bootstrap?.crew ? ` · ${bootstrap.crew.name}` : ''}
           </Text>
         </View>
-        <Avatar name={profile.displayName} color={profile.avatarColor} size={58} />
+        <View style={styles.avatarWrap}>
+          <Avatar name={profile.displayName} color={profile.avatarColor} size={58} />
+        </View>
       </View>
 
       {/* Profile */}
@@ -438,8 +440,10 @@ export default function YouScreen() {
         />
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={`Ollie's language, ${OLLIE_LANG_LABELS[ollieLang]}`}
           onPress={() => setLangOpen(true)}
           style={styles.rowBtn}
+          hitSlop={4}
         >
           <View style={styles.flex}>
             <Txt variant="label">Ollie&apos;s language</Txt>
@@ -798,7 +802,8 @@ const styles = StyleSheet.create({
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
   memberSince: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 12 },
+  avatarWrap: { marginTop: 2 },
   heroTitle: {
     fontFamily: fonts.display,
     fontWeight: '700',
@@ -808,7 +813,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   heroName: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 21, color: colors.inkSoft, marginTop: 2 },
-  rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: 44 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   callStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 2 },
 

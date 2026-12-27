@@ -445,6 +445,13 @@ export default function TodayScreen() {
   const showTwoMin = today.cta === 'start' && today.isScheduled;
   const primaryHasMic = cta.primary ? /^(log|record|continue|answer)/i.test(cta.primary.label) : false;
   const isRest = today.cta === 'rest';
+  /* The server brief often already includes the focus sentence; don't repeat it below as
+     "YOUR FOCUS". Keep the line while the brief is loading/fallback or doesn't mention it. */
+  const normalizedFocus = focusText.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const normalizedBrief = brief.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const focusAlreadyInBrief = Boolean(normalizedFocus) && normalizedBrief.includes(normalizedFocus);
+  const showFocusLine =
+    Boolean(focusText) && (brief.loading || brief.fallback || !focusAlreadyInBrief);
   const streakCurrent = streak.current;
   const activeWeekMinutes = selectedSkill?.minutesThisWeek ?? today.minutesToday ?? 0;
   const activeWeekTarget =
@@ -466,7 +473,6 @@ export default function TodayScreen() {
 
   /* Streak protections/state from the server: U-turn (repair) + Comeback (streak reset). */
   const seasonDays = streak.seasonDays ?? [];
-  const seasonStatusByDay = new Map<number, string>(seasonDays.map((d) => [d.day, d.status]));
   const repairedDay = seasonDays.find((d) => d.status === 'uturn')?.day ?? null;
   const streakBadges: { key: string; label: string; tone: 'leaf' | 'marigold' | 'neutral' }[] = [];
   if (streak.comebackEarned) {
@@ -592,7 +598,7 @@ export default function TodayScreen() {
                       accessibilityLabel={brief.speaking ? 'Stop Ollie’s brief' : 'Hear Ollie’s brief again'}
                       onPress={brief.play}
                       style={({ pressed }) => [styles.briefReplay, pressed && { opacity: 0.6 }]}
-                      hitSlop={8}
+                      hitSlop={13}
                     >
                       {brief.speaking ? (
                         <WaveBars
@@ -626,7 +632,7 @@ export default function TodayScreen() {
                     “{ifThen}”
                   </Text>
                 ) : null}
-                {focusText ? (
+                {showFocusLine ? (
                   <View style={styles.briefFocusBlock}>
                     <Text style={styles.briefFocus} numberOfLines={2} testID="today-focus-line">
                       <Text style={styles.briefFocusLabel}>YOUR FOCUS · </Text>
@@ -650,52 +656,44 @@ export default function TodayScreen() {
                 </View>
               ) : null}
 
-              <View style={styles.heroActions}>
-                {isRest ? (
-                  cta.secondary ? (
+              {!isRest ? (
+                <View style={styles.heroActions}>
+                  {cta.primary ? (
                     <Btn
-                      testID="today-log-cta"
-                      label={cta.secondary.label}
-                      variant="primary"
-                      size="lg"
-                      onPress={cta.secondary.onPress}
+                      testID={primaryTestId}
+                      label={cta.primary.label}
+                      onPress={cta.primary.onPress}
+                      icon={primaryHasMic ? <MicIcon size={20} color={colors.white} /> : undefined}
                     />
-                  ) : null
-                ) : cta.primary ? (
-                  <Btn
-                    testID={primaryTestId}
-                    label={cta.primary.label}
-                    onPress={cta.primary.onPress}
-                    icon={primaryHasMic ? <MicIcon size={20} color={colors.white} /> : undefined}
-                  />
-                ) : null}
+                  ) : null}
 
-                {showTwoMin ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => openLog('rescue=1')}
-                    style={styles.heroLink}
-                    hitSlop={10}
-                  >
-                    <Text style={styles.heroLinkText}>
-                      Short on time? Try the {today.twoMinPlan.minutes}-minute version
-                    </Text>
-                  </Pressable>
-                ) : null}
+                  {showTwoMin ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => openLog('rescue=1')}
+                      style={styles.heroLink}
+                      hitSlop={10}
+                    >
+                      <Text style={styles.heroLinkText}>
+                        Short on time? Try the {today.twoMinPlan.minutes}-minute version
+                      </Text>
+                    </Pressable>
+                  ) : null}
 
-                {!isRest && cta.secondary ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={cta.secondary.onPress}
-                    style={styles.heroLink}
-                    hitSlop={10}
-                  >
-                    <Text style={styles.heroLinkText}>{cta.secondary.label}</Text>
-                  </Pressable>
-                ) : null}
+                  {cta.secondary ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={cta.secondary.onPress}
+                      style={styles.heroLink}
+                      hitSlop={10}
+                    >
+                      <Text style={styles.heroLinkText}>{cta.secondary.label}</Text>
+                    </Pressable>
+                  ) : null}
 
-                {cta.note ? <Text style={styles.heroNote}>{cta.note}</Text> : null}
-              </View>
+                  {cta.note ? <Text style={styles.heroNote}>{cta.note}</Text> : null}
+                </View>
+              ) : null}
             </View>
           </Reveal>
 
@@ -714,6 +712,19 @@ export default function TodayScreen() {
                       {nextPractice.skillName} · {nextPractice.dayLabel}, {nextPractice.time}
                     </Text>
                   </View>
+                ) : null}
+                {cta.secondary ? (
+                  <>
+                    <Btn
+                      testID="today-log-cta"
+                      label={cta.secondary.label}
+                      variant="secondary"
+                      size="md"
+                      onPress={cta.secondary.onPress}
+                      style={styles.restBonusBtn}
+                    />
+                    {cta.note ? <Text style={styles.restBonusNote}>{cta.note}</Text> : null}
+                  </>
                 ) : null}
               </View>
             </Reveal>
@@ -760,22 +771,26 @@ export default function TodayScreen() {
             <View style={styles.statsCard} testID="today-stats">
               <View style={styles.statCell}>
                 <Text style={styles.statLabel} numberOfLines={1}>STREAK</Text>
-                <View style={styles.statValueRow}>
-                  <Flame size={13} color={colors.vermilion} inner={colors.butter} />
-                  <CountUp value={streakCurrent} decimals={0} duration={700} delay={120} style={styles.statValue} />
+                <View style={styles.statValueSlot}>
+                  <View style={styles.statValueRow}>
+                    <Flame size={13} color={colors.vermilion} inner={colors.butter} />
+                    <CountUp value={streakCurrent} decimals={0} duration={700} delay={120} style={styles.statValue} />
+                  </View>
                 </View>
               </View>
               <View style={styles.statDivider} />
-              <View style={[styles.statCell, styles.statCellWide]}>
+              <View style={styles.statCell}>
                 <Text style={styles.statLabel} numberOfLines={1}>THIS WEEK</Text>
-                <Text
-                  style={styles.statValue}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {activeWeekMinutes}/{activeWeekTarget} min
-                </Text>
+                <View style={styles.statValueSlot}>
+                  <Text
+                    style={styles.statValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {activeWeekMinutes}/{activeWeekTarget} min
+                  </Text>
+                </View>
                 <View style={styles.statTrack}>
                   <View style={[styles.statFill, { width: `${Math.round(activeWeekPct * 100)}%` }]} />
                 </View>
@@ -785,32 +800,8 @@ export default function TodayScreen() {
                 <Text style={styles.statLabel} numberOfLines={1}>
                   {activeEloRank != null ? `ELO · #${activeEloRank}` : 'ELO'}
                 </Text>
-                <CountUp value={activeEloValue} decimals={0} duration={800} delay={160} style={styles.statValue} />
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.statCell}>
-                <Text style={styles.statLabel} numberOfLines={1}>SEASON {today.seasonNo}</Text>
-                <Text style={styles.statValue} numberOfLines={1}>Day {today.seasonDay}/5</Text>
-                <View style={styles.seasonDots}>
-                  {[1, 2, 3, 4, 5].map((day) => {
-                    const status = seasonStatusByDay.get(day);
-                    const done = status
-                      ? status === 'done' || status === 'bonus'
-                      : day < today.seasonDay;
-                    const todayDot = status ? status === 'today' : day === today.seasonDay;
-                    const uturn = status === 'uturn';
-                    return (
-                      <View
-                        key={day}
-                        style={[
-                          styles.seasonDot,
-                          done && styles.seasonDotDone,
-                          uturn && styles.seasonDotUturn,
-                          todayDot && styles.seasonDotToday,
-                        ]}
-                      />
-                    );
-                  })}
+                <View style={styles.statValueSlot}>
+                  <CountUp value={activeEloValue} decimals={0} duration={800} delay={160} style={styles.statValue} />
                 </View>
               </View>
             </View>
@@ -846,7 +837,7 @@ export default function TodayScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => router.navigate('/skills')}
-              hitSlop={10}
+              hitSlop={14}
             >
               <Text style={styles.shelfLink}>All skills</Text>
             </Pressable>
@@ -969,7 +960,7 @@ export default function TodayScreen() {
                   `/activity-new?kind=skill${selectedId ? `&skillId=${encodeURIComponent(selectedId)}` : ''}`,
                 )
               }
-              hitSlop={10}
+              hitSlop={14}
             >
               <Text style={styles.sectionLink}>+ Plan</Text>
             </Pressable>
@@ -1229,6 +1220,15 @@ const styles = StyleSheet.create({
   nextRow: { marginTop: 10, paddingTop: 9, borderTopWidth: 1, borderTopColor: colors.hairline },
   nextKicker: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, letterSpacing: 0.7, color: colors.inkMuted },
   nextText: { fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 18, color: colors.ink, marginTop: 2 },
+  restBonusBtn: { marginTop: 12 },
+  restBonusNote: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.inkSoft,
+    textAlign: 'center',
+    marginTop: 6,
+  },
 
   infoCard: {
     backgroundColor: colors.white,
@@ -1256,19 +1256,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     ...shadows.cardSmall,
   },
-  statCell: { flex: 1, minWidth: 0, paddingHorizontal: 6, justifyContent: 'center' },
-  statCellWide: { flex: 1.3 },
+  statCell: { flex: 1, minWidth: 0, paddingHorizontal: 8 },
   statDivider: { width: 1, backgroundColor: colors.hairline, marginVertical: 5 },
-  statLabel: { fontFamily: fonts.semibold, fontSize: 9, lineHeight: 12, letterSpacing: 0.7, color: colors.inkMuted },
-  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 3 },
-  statValue: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink, marginTop: 2 },
-  statTrack: { height: 5, borderRadius: 3, backgroundColor: colors.paperDeep, overflow: 'hidden', marginTop: 4 },
+  statLabel: { fontFamily: fonts.semibold, fontSize: 9, lineHeight: 12, letterSpacing: 0.7, color: colors.inkMuted, minHeight: 12 },
+  statValueSlot: { height: 24, justifyContent: 'center', marginTop: 4 },
+  statValueRow: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 24 },
+  statValue: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
+  statTrack: { height: 5, borderRadius: 3, backgroundColor: colors.paperDeep, overflow: 'hidden', marginTop: 2 },
   statFill: { height: '100%', backgroundColor: colors.indigo, borderRadius: 3 },
-  seasonDots: { flexDirection: 'row', gap: 2, marginTop: 5, alignItems: 'center' },
-  seasonDot: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.paperDeep },
-  seasonDotDone: { backgroundColor: colors.leaf },
-  seasonDotUturn: { backgroundColor: colors.leafDeep },
-  seasonDotToday: { backgroundColor: colors.indigo },
 
   streakStateRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 8, marginLeft: 4 },
   streakStateItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },

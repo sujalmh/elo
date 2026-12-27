@@ -6,6 +6,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, fontAssets } from '@/theme/tokens';
 import { AuthProvider, useAuth } from '@/state/auth';
+import { OllieVoiceProvider } from '@/state/ollieVoice';
+import { OllieChatProvider } from '@/state/ollieChat';
+import { OllieChatSheet } from '@/components/ollie/OllieChatSheet';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Splash control is best-effort (e.g. Fast Refresh / web).
@@ -54,6 +57,26 @@ function RootNavigator() {
   );
 }
 
+/**
+ * Ollie (Sarvam) providers live above the navigator so the chat sheet, voice playback and
+ * thread state are shared by Today, Skills, Receipt and onboarding. Keyed by the signed-in
+ * profile so a sign-out / different account starts with a clean thread and audio player.
+ */
+function AppShell() {
+  const { phase } = useAuth();
+  /* Sign-out moves through `signedOut`, so the next signed-in user gets a fresh thread + player
+     without remounting mid-session when the profile finishes loading after sign-in. */
+  const shellKey = phase === 'signedIn' ? 'signed-in' : 'signed-out';
+  return (
+    <OllieVoiceProvider key={shellKey}>
+      <OllieChatProvider>
+        <RootNavigator />
+        <OllieChatSheet />
+      </OllieChatProvider>
+    </OllieVoiceProvider>
+  );
+}
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(fontAssets);
 
@@ -68,7 +91,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <RootNavigator />
+        <AppShell />
       </AuthProvider>
     </SafeAreaProvider>
   );

@@ -159,6 +159,10 @@ export const API = {
   ollie: {
     chat: '/api/ollie/chat',
     speak: '/api/ollie/speak',
+    brief: '/api/ollie/brief',
+  },
+  voice: {
+    transcribe: '/api/voice/transcribe',
   },
   checkins: '/api/checkins',
   checkin: (checkinId: string) => `/api/checkins/${encodeURIComponent(checkinId)}`,
@@ -464,9 +468,28 @@ export interface OllieChatMessage {
   role: 'user' | 'assistant';
   content: string;
 }
+export type OllieSurface = 'onboarding' | 'coach' | 'progress';
+
+/** Cumulative onboarding proposal Ollie builds with the learner (same shape as the web seam). */
+export interface OnboardingProposal {
+  skills: {
+    name: string;
+    declaredLevel: DeclaredLevel;
+    focus?: string | null;
+  }[];
+  plan: {
+    minutesTarget: number;
+    daysOfWeek: boolean[];
+    preferredTime: string;
+    cueAfter?: string;
+    cuePlace?: string;
+  };
+}
+
 export interface OllieChatRequest {
-  surface: 'onboarding' | 'coach' | 'progress';
+  surface: OllieSurface;
   messages: OllieChatMessage[];
+  proposal?: OnboardingProposal;
   skillId?: string;
 }
 export interface OllieActionSummary {
@@ -475,10 +498,15 @@ export interface OllieActionSummary {
 }
 export interface OllieChatResponse {
   reply: string;
+  /** Bulbul MP3 signed URL for Ollie's voice; null when TTS failed (show text). */
   audioUrl: string | null;
   languageCode: OllieLang;
   suggestions: string[];
+  /** Onboarding: true when a concrete proposal with >= 1 skill is ready to start. */
   ready?: boolean;
+  /** Onboarding: cumulative extracted proposal. */
+  proposal?: OnboardingProposal;
+  /** Coach/progress: actions applied on this turn (UI refreshes bootstrap when non-empty). */
   actions?: OllieActionSummary[];
 }
 export interface OllieSpeakRequest {
@@ -488,6 +516,20 @@ export interface OllieSpeakRequest {
 export interface OllieSpeakResponse {
   audioUrl: string | null;
   languageCode: OllieLang;
+}
+/**
+ * GET /api/ollie/brief - Ollie's spoken daily line for Today (Bulbul voice, 30/min per user).
+ * `text` is English (<=220 chars); `textNative` is the same brief in the user's ollieLang
+ * native script (omitted for en-IN); `audioUrl` is the Bulbul MP3 in the native text when
+ * present, else English (null on TTS failure - still 200, show text).
+ */
+export interface OllieBriefResponse {
+  text: string;
+  textNative?: string;
+  audioUrl: string | null;
+  languageCode: OllieLang;
+  /** Proof Day YYYY-MM-DD (IST) the brief was built for. */
+  date?: string;
 }
 export interface VoiceTranscribeResponse {
   text: string;

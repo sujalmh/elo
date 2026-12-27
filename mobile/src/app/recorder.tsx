@@ -13,7 +13,7 @@ import {
 } from 'expo-audio';
 import { useAuth } from '@/state/auth';
 import { errorMessage, isApiError } from '@/api/client';
-import { getCheckinContext, getRecallQuestions, submitProof } from '@/api/endpoints';
+import { getCheckinContext, getRecallQuestions, speakOllie, submitProof } from '@/api/endpoints';
 import {
   TYPED_PROOF_MIN_WORDS,
   type CheckinContextResponse,
@@ -29,9 +29,34 @@ import { Btn, Card, ErrorBanner, ErrorState, Field, NoticeBanner, Ribbon, Screen
 import { CheckIcon, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { VintageMic, SkillGlyph } from '@/components/painted/Glyphs';
+import { OllieStamp } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { PulseRings, WaveBars } from '@/components/painted/Motion';
+import { useOllieVoice } from '@/state/ollieVoice';
+import { recorderPromptFor } from '@/lib/ollie';
 import { countWords, eventLabel } from '@/lib/format';
+
+/* Bulbul voice cache for the recorder prompt, keyed per event + mode + Ollie language. */
+const promptAudioCache = new Map<string, string | null>();
+const promptAudioPending = new Map<string, Promise<string | null>>();
+function getRecorderPromptAudio(key: string, text: string, languageCode: string): Promise<string | null> {
+  if (promptAudioCache.has(key)) return Promise.resolve(promptAudioCache.get(key) ?? null);
+  const pending = promptAudioPending.get(key);
+  if (pending) return pending;
+  const request = speakOllie(text, languageCode)
+    .then((res) => {
+      const url = res?.audioUrl ?? null;
+      promptAudioCache.set(key, url);
+      promptAudioPending.delete(key);
+      return url;
+    })
+    .catch(() => {
+      promptAudioPending.delete(key);
+      return null;
+    });
+  promptAudioPending.set(key, request);
+  return request;
+}
 
 type Phase =
   | 'idle'
@@ -201,6 +226,7 @@ export default function RecorderScreen() {
     params.mode === 'rescue' ? 'rescue' : params.mode === 'bonus' ? 'bonus' : 'full';
 
   const { bootstrap } = useAuth();
+  const voice = useOllieVoice();
   const [context, setContext] = useState<CheckinContextResponse | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(checkinId ? 'loading' : 'error');
   const [loadError, setLoadError] = useState<string | null>(
@@ -222,6 +248,9 @@ export default function RecorderScreen() {
   const [recallError, setRecallError] = useState<string | null>(null);
   const [recallNotice, setRecallNotice] = useState<string | null>(null);
   const [recallAcked, setRecallAcked] = useState(false);
+  // Ollie's spoken prompt for this event (Bulbul, cached per event + mode + language).
+  const [promptAudioUrl, setPromptAudioUrl] = useState<string | null>(null);
+  const promptPlayedRef = useRef(false);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 100);
@@ -342,6 +371,30 @@ export default function RecorderScreen() {
     }
     setSubmitError(friendlySubmitError(err));
   };
+
+  /* Ollie speaks the event prompt aloud (via /api/ollie/speak, cached per event + mode + lang). */
+  const ollieLang = bootstrap?.profile.ollieLang ?? 'en-IN';
+  const promptCacheKey = context ? `${context.event}|${mode}|${ollieLang}` : '';
+  useEffect(() => {
+    if (loadState !== 'ready' || !context || !promptCacheKey) return undefined;
+    let alive = true;
+    const text = recorderPromptFor(context.event, mode, context.skill.name);
+    getRecorderPromptAudio(promptCacheKey, text, ollieLang).then((url) => {
+      if (alive) setPromptAudioUrl(url);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadState, promptCacheKey]);
+
+  // Auto-play the prompt once when the recorder is actually on screen (not behind the recall pre-step).
+  useEffect(() => {
+    if (!promptAudioUrl || showRecall || loadState !== 'ready' || promptPlayedRef.current) return;
+    promptPlayedRef.current = true;
+    voice.play(promptAudioUrl);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promptAudioUrl, showRecall, loadState]);
 
   const stopTake = useCallback(async () => {
     if (stoppingRef.current) return;
@@ -533,6 +586,8 @@ export default function RecorderScreen() {
     mode === 'rescue' ? 'Rescue proof · scores up to 6.0' : mode === 'bonus' ? 'Bonus proof' : 'Full proof';
   const elapsedSec = Math.floor(elapsedMs / 1000);
   const remainingToMin = Math.max(0, bounds.min - elapsedSec);
+  const olliePromptText = recorderPromptFor(event, mode, context.skill.name);
+  const promptSpeaking = Boolean(promptAudioUrl && voice.currentUrl === promptAudioUrl && voice.speaking);
 
   const totalText = formatClock(bounds.max * 1000);
   const statusText = requesting
@@ -604,6 +659,40 @@ export default function RecorderScreen() {
               ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
               : 'Tell Ollie what you practised and one concrete example.'}
       </Text>
+
+      {/* Ollie speaks the event prompt aloud; the owl shows when he is speaking or listening */}
+      {!showRecall ? (
+        <View style={styles.olliePromptCard} testID="recorder-ollie-prompt">
+          <View style={styles.olliePromptOwl}>
+            <OllieStamp size={36} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.olliePromptKicker}>
+              {recording ? 'OLLIE IS LISTENING…' : promptSpeaking ? 'OLLIE IS SPEAKING…' : 'OLLIE SAYS…'}
+            </Text>
+            <Text style={styles.olliePromptText}>{olliePromptText}</Text>
+          </View>
+          {promptAudioUrl ? (
+            <Pressable
+              testID="recorder-ollie-prompt-hear"
+              accessibilityRole="button"
+              accessibilityLabel={promptSpeaking ? 'Stop Ollie’s prompt' : 'Hear Ollie’s prompt again'}
+              onPress={() => {
+                if (promptSpeaking) voice.stop();
+                else voice.play(promptAudioUrl);
+              }}
+              style={styles.ollieHearBtn}
+              hitSlop={6}
+            >
+              {promptSpeaking ? (
+                <WaveBars active bars={4} height={14} barWidth={2.5} gap={2} color={colors.ink} activeColor={colors.vermilion} />
+              ) : (
+                <VolumeIcon size={18} />
+              )}
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {photoWarning ? (
         <View style={{ marginTop: 12 }}>
@@ -1204,5 +1293,52 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.cream,
     textDecorationLine: 'underline',
+  },
+  olliePromptCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 14,
+    backgroundColor: colors.cream,
+    borderWidth: 2.4,
+    borderColor: colors.ink,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    ...shadows.cardSmall,
+  },
+  olliePromptOwl: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.butter,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  olliePromptKicker: {
+    fontFamily: fonts.bold,
+    fontSize: 10.5,
+    letterSpacing: 1.1,
+    color: colors.vermilionDeep,
+  },
+  olliePromptText: {
+    fontFamily: fonts.medium,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: colors.ink,
+    marginTop: 2,
+  },
+  ollieHearBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigoldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

@@ -23,6 +23,7 @@ import type {
   TodayState,
 } from './contracts';
 import type { RequestOptions } from './client';
+import { extractProposalLocally, fallbackSuggestions, normalizeProposal } from '@/lib/ollie';
 
 function istDate(offsetDays = 0): string {
   const now = new Date(Date.now() + offsetDays * 86_400_000);
@@ -531,6 +532,50 @@ async function route(path: string, method: string, body: Record<string, unknown>
     if (body.cancel === true) activities = activities.filter((a) => a.id !== id);
     else activities = activities.map((a) => (a.id === id ? { ...a, ...(typeof body.title === 'string' ? { title: body.title } : {}) } : a));
     return { activity: activities.find((a) => a.id === id) ?? null };
+  }
+
+  /* ---------------- Ollie (Sarvam) previews ---------------- */
+  if (path === '/api/ollie/chat' && method === 'POST') {
+    const surface = String(body.surface ?? 'coach');
+    const chatMessages = Array.isArray(body.messages)
+      ? (body.messages as { role?: string; content?: string }[])
+      : [];
+    const last = [...chatMessages].reverse().find((m) => m.role === 'user')?.content ?? '';
+    if (surface === 'onboarding') {
+      const current = normalizeProposal(body.proposal);
+      const result = extractProposalLocally(current, last);
+      return {
+        reply: result.reply,
+        audioUrl: null,
+        languageCode: mockProfile.ollieLang,
+        suggestions: fallbackSuggestions(result.added, result.proposal.skills.length),
+        ready: result.proposal.skills.length >= 1,
+        proposal: result.proposal,
+      };
+    }
+    return {
+      reply: `Here's my take: keep it small and specific. You said “${last.slice(0, 80)}”. Log what you did today and I'll ask one quick question.`,
+      audioUrl: null,
+      languageCode: mockProfile.ollieLang,
+      suggestions:
+        surface === 'progress'
+          ? ["Hear Ollie's take", 'What should I focus on?', 'How did my week go?']
+          : ['Log 20 minutes of practice', 'Change my practice days', 'Add a new skill'],
+      actions: [],
+    };
+  }
+  if (path === '/api/ollie/speak' && method === 'POST') {
+    return { audioUrl: null, languageCode: mockProfile.ollieLang };
+  }
+  if (path === '/api/ollie/brief' && method === 'GET') {
+    return {
+      text: 'Hi! One small proof today is enough — I am listening whenever you are ready.',
+      audioUrl: null,
+      languageCode: mockProfile.ollieLang,
+    };
+  }
+  if (path === '/api/voice/transcribe' && method === 'POST') {
+    return { text: 'Guitar', languageCode: 'en-IN' };
   }
 
   if (path === '/api/contact' && method === 'GET') return { contact } satisfies ContactSettingsResponse;

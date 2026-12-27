@@ -19,15 +19,21 @@ import {
   Txt,
 } from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
-import { CheckIcon, LeafCheck, MicIcon, PlusIcon } from '@/components/icons';
+import { CheckIcon, LeafCheck, MicIcon, PlusIcon, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
-import { OwlArch } from '@/components/painted/Ollie';
+import { OllieStamp, OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor, SeasonTrail } from '@/components/painted/Scenes';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { PopIn, PressBounce, Reveal } from '@/components/painted/Motion';
+import { PopIn, PressBounce, PulseRings, Reveal, WaveBars } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { useOllieChat } from '@/state/ollieChat';
+import { useOllieVoice } from '@/state/ollieVoice';
+import { useOllieBrief } from '@/components/ollie/useOllieBrief';
+import { buildBriefFallback } from '@/lib/ollie';
 import { formatMinutes, formatRelativeTime } from '@/lib/format';
+
+const PROOF_PROCESSING_STATUSES = ['draft', 'uploaded', 'transcribing', 'phase_a', 'scoring'] as const;
 
 const EVENT_TITLES: Record<EventType, string> = {
   teach_it: 'Practice Update.',
@@ -46,6 +52,8 @@ interface CtaPlan {
 
 export default function TodayScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
+  const { openOllie } = useOllieChat();
+  const voice = useOllieVoice();
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
   const [callReady, setCallReady] = useState<boolean | undefined>(undefined);
   const [actLoading, setActLoading] = useState(true);
@@ -63,6 +71,47 @@ export default function TodayScreen() {
   const selectedSkill =
     skills.find((s) => s.id === today?.skillId) ?? skills.find((s) => s.isSelected) ?? skills[0] ?? null;
   const selectedId = selectedSkill?.id ?? today?.skillId ?? '';
+
+  /* Ollie's spoken daily brief: GET /api/ollie/brief (Bulbul voice), deterministic fallback line
+     voiced via /api/ollie/speak when the endpoint is unavailable, auto-played once per day. */
+  const proofDayKey = today?.proofDate ?? '';
+  const briefFirstName = (profile?.displayName ?? '').trim().split(/\s+/)[0] || 'there';
+  const briefSkillName = selectedSkill?.name ?? today?.skillName ?? 'your skill';
+  const briefEvent = today?.event;
+  const briefCta = today?.cta ?? 'start';
+  const briefStreak = today?.streak?.current ?? 0;
+  const briefFallbackText = useMemo(
+    () =>
+      briefEvent
+        ? buildBriefFallback({
+            firstName: briefFirstName,
+            event: briefEvent,
+            skillName: briefSkillName,
+            cta: briefCta,
+            streak: briefStreak,
+          })
+        : '',
+    [briefFirstName, briefEvent, briefSkillName, briefCta, briefStreak],
+  );
+  /* Re-fetch the brief whenever the day's state moves (check-in, proof, plan, focus, language). */
+  const briefRefreshKey = [
+    today?.cta ?? '',
+    today?.proof?.id ?? '',
+    today?.proof?.status ?? '',
+    today?.checkin?.id ?? '',
+    today?.seasonDay ?? 0,
+    today?.streak?.current ?? 0,
+    today?.skillId ?? '',
+    selectedSkill?.focusMilestone ?? '',
+    profile?.displayName ?? '',
+    profile?.ollieLang ?? '',
+  ].join('|');
+  const brief = useOllieBrief({
+    dayKey: proofDayKey,
+    refreshKey: briefRefreshKey,
+    fallbackText: briefFallbackText,
+    languageCode: profile?.ollieLang,
+  });
 
   const loadActivities = useCallback(async () => {
     if (!proofDate) {
@@ -287,6 +336,18 @@ export default function TodayScreen() {
 
   const streak = today.streak;
   const recent = today.recentSessions ?? [];
+  /* Ollie's tone label on the hero: speaking > reading a proof > thinking > listening. */
+  const proofIsProcessing = Boolean(
+    today.proof && (PROOF_PROCESSING_STATUSES as readonly string[]).includes(today.proof.status),
+  );
+  const ollieTone = voice.speaking
+    ? 'Ollie is speaking…'
+    : proofIsProcessing
+      ? 'Ollie is reading your proof…'
+      : brief.loading
+        ? 'Ollie is thinking…'
+        : 'Ollie is listening…';
+  const heroPulsing = voice.speaking || proofIsProcessing;
   const showTwoMin = today.cta === 'start' && today.isScheduled;
   const primaryHasMic = cta.primary ? /^(log|record|continue|answer)/i.test(cta.primary.label) : false;
 
@@ -326,8 +387,25 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
-        {/* Hero: painted Owl arch, ribbon + issue tag */}
+        {/* Hero: Ollie, the main character — animated painted owl, live tone label */}
         <View style={styles.archWrap}>
+          <Reveal delay={60} y={8}>
+            <Pressable
+              testID="today-ollie-tone"
+              accessibilityRole="button"
+              accessibilityLabel={`${ollieTone} Talk to Ollie`}
+              onPress={() => openOllie({ surface: 'coach' })}
+              style={({ pressed }) => [styles.tonePill, pressed && { opacity: 0.88 }]}
+              hitSlop={8}
+            >
+              <View style={[styles.toneDot, (voice.speaking || proofIsProcessing) && styles.toneDotLive]} />
+              <Text style={styles.toneText}>{ollieTone}</Text>
+              <MicIcon size={14} color={colors.cream} />
+            </Pressable>
+          </Reveal>
+          <View pointerEvents="none" style={styles.archRings}>
+            <PulseRings active={heroPulsing} size={306} color={colors.marigoldLight} />
+          </View>
           <PopIn delay={40} from={0.86}>
             <OwlArch width={264} />
           </PopIn>
@@ -373,6 +451,70 @@ export default function TodayScreen() {
           ) : null}
         </Reveal>
 
+        {/* Ollie's spoken daily brief (auto-plays once per day, replayable, text always visible) */}
+        <Reveal delay={160} y={10}>
+          <View style={styles.briefCard} testID="today-ollie-brief">
+            <View style={styles.briefHead}>
+              <View style={styles.briefOwl}>
+                <OllieStamp size={34} />
+              </View>
+              <View style={styles.flex}>
+                <Text style={styles.briefKicker}>OLLIE SAYS…</Text>
+                <Text style={styles.briefSub} numberOfLines={1}>
+                  {brief.speaking
+                    ? 'Ollie is speaking…'
+                    : brief.loading
+                      ? 'Ollie is thinking…'
+                      : 'Your daily brief · Bulbul voice'}
+                </Text>
+              </View>
+              {brief.audioUrl ? (
+                <Pressable
+                  testID="today-ollie-brief-replay"
+                  accessibilityRole="button"
+                  accessibilityLabel={brief.speaking ? 'Stop Ollie’s brief' : 'Hear Ollie’s brief again'}
+                  onPress={brief.play}
+                  style={({ pressed }) => [
+                    styles.briefReplay,
+                    brief.speaking && styles.briefReplayOn,
+                    pressed && { opacity: 0.85 },
+                  ]}
+                  hitSlop={6}
+                >
+                  {brief.speaking ? (
+                    <WaveBars
+                      active
+                      bars={5}
+                      height={14}
+                      barWidth={2.5}
+                      gap={2}
+                      color={colors.ink}
+                      activeColor={colors.vermilion}
+                    />
+                  ) : (
+                    <VolumeIcon size={16} />
+                  )}
+                  <Text style={styles.briefReplayText}>{brief.speaking ? 'Stop' : 'Replay'}</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            <Text style={styles.briefText}>{brief.text}</Text>
+            {brief.textAlt ? (
+              <Text style={styles.briefAlt} numberOfLines={3}>
+                {brief.textAlt}
+              </Text>
+            ) : null}
+            {brief.loading ? (
+              <View style={styles.briefLoading}>
+                <ActivityIndicator size="small" color={colors.indigo} />
+                <Text style={styles.briefLoadingText}>Ollie is thinking…</Text>
+              </View>
+            ) : !brief.audioUrl ? (
+              <Text style={styles.briefNoVoice}>Ollie’s voice is unavailable right now — his line is above.</Text>
+            ) : null}
+          </View>
+        </Reveal>
+
         {/* Season Trail */}
         <Reveal delay={200} y={10}>
           <SeasonTrail seasonDay={today.seasonDay} days={streak.seasonDays} onDark style={{ marginTop: 18 }} />
@@ -392,6 +534,17 @@ export default function TodayScreen() {
               />
             </Reveal>
           ) : null}
+
+          <Reveal delay={300} y={12}>
+            <Btn
+              testID="today-talk-ollie"
+              label="Talk to Ollie"
+              variant="secondary"
+              onPress={() => openOllie({ surface: 'coach' })}
+              icon={<MicIcon size={22} color={colors.ink} />}
+              style={{ marginTop: 10 }}
+            />
+          </Reveal>
 
           {showTwoMin ? (
             <Pressable
@@ -729,6 +882,74 @@ const styles = StyleSheet.create({
   streakBubbleText: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 14, color: colors.ink },
 
   archWrap: { alignItems: 'center', marginTop: 10 },
+  archRings: {
+    position: 'absolute',
+    top: -24,
+    left: '50%',
+    marginLeft: -153,
+    width: 306,
+    height: 306,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tonePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    alignSelf: 'center',
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.indigoDeep,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 6,
+  },
+  toneDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.leaf },
+  toneDotLive: { backgroundColor: colors.marigold },
+  toneText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.cream, letterSpacing: 0.2 },
+  briefCard: {
+    marginTop: 14,
+    borderWidth: 2.4,
+    borderColor: colors.ink,
+    borderRadius: 18,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    ...shadows.card,
+  },
+  briefHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  briefOwl: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.butter,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  briefKicker: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.2, color: colors.vermilionDeep },
+  briefSub: { fontFamily: fonts.semibold, fontSize: 11.5, color: colors.inkSoft, marginTop: 1 },
+  briefReplay: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.marigoldSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  briefReplayOn: { backgroundColor: colors.marigold },
+  briefReplayText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
+  briefText: { fontFamily: fonts.medium, fontSize: 14.5, lineHeight: 20, color: colors.ink, marginTop: 8 },
+  briefAlt: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 4 },
+  briefNoVoice: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.inkSoft, marginTop: 6 },
+  briefLoading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  briefLoadingText: { fontFamily: fonts.semibold, fontSize: 12, color: colors.inkSoft },
   ribbonWrap: { position: 'absolute', left: 2, bottom: 6 },
   ribbonRow: { flexDirection: 'row', alignItems: 'flex-end' },
   issueTag: {

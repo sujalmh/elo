@@ -10,8 +10,10 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useAuth } from '@/state/auth';
+import { useOllieChat } from '@/state/ollieChat';
+import { useOllieVoice } from '@/state/ollieVoice';
+import { SarvamLine } from '@/components/ollie/SarvamLine';
 import { errorMessage, isApiError } from '@/api/client';
 import { createShareCard, getReceipt, speakOllie } from '@/api/endpoints';
 import {
@@ -39,7 +41,7 @@ import {
   Txt,
   TopBar,
 } from '@/components/ui';
-import { CheckIcon, LeafCheck, OwlMark, VolumeIcon } from '@/components/icons';
+import { CheckIcon, LeafCheck, MicIcon, OwlMark, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { Barcode, Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
@@ -69,85 +71,80 @@ const CHECK_LABELS: Record<CheckKey, string> = {
 /* Ollie voice                                                          */
 /* ------------------------------------------------------------------ */
 
-function AutoPlayButton({ url, onUnavailable }: { url: string; onUnavailable: () => void }) {
-  const player = useAudioPlayer({ uri: url });
-  const status = useAudioPlayerStatus(player);
-  const startedRef = useRef(false);
+/**
+ * Ollie's take, spoken by Bulbul: fetches /api/ollie/speak once, auto-plays once when the
+ * voice arrives, and stays replayable ("Hear Ollie again" / "Stop Ollie").
+ */
+function HearOllieButton({ text }: { text: string }) {
+  const voice = useOllieVoice();
+  const [url, setUrl] = useState<string | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const autoRef = useRef(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-    try {
-      player.play();
-    } catch {
-      onUnavailable();
-    }
-  }, [player, onUnavailable]);
-
-  const toggle = async () => {
-    try {
-      if (status.playing) {
-        player.pause();
-        return;
+    let alive = true;
+    (async () => {
+      try {
+        const res = await speakOllie(text);
+        if (!alive) return;
+        const next = res?.audioUrl ?? null;
+        if (!next) {
+          setState('unavailable');
+          return;
+        }
+        setUrl(next);
+        setState('ready');
+      } catch {
+        if (alive) setState('unavailable');
       }
-      if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration - 0.05)) {
-        await player.seekTo(0);
-      }
-      player.play();
-    } catch {
-      onUnavailable();
-    }
-  };
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [text, retryNonce]);
 
-  return (
-    <Btn
-      label={status.playing ? 'Stop Ollie' : 'Play Ollie again'}
-      variant="secondary"
-      size="md"
-      onPress={() => void toggle()}
-      icon={<VolumeIcon size={18} />}
-    />
-  );
-}
+  // Auto-play Ollie's take once, as soon as his voice is ready.
+  useEffect(() => {
+    if (!url || autoRef.current) return;
+    autoRef.current = true;
+    voice.play(url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url]);
 
-function HearOllieButton({ text }: { text: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
-
-  const findVoice = async () => {
-    if (state === 'loading' || state === 'ready') return;
-    setState('loading');
-    try {
-      const res = await speakOllie(text);
-      if (!res?.audioUrl) {
-        setState('unavailable');
-        return;
-      }
-      setUrl(res.audioUrl);
-      setState('ready');
-    } catch {
-      setState('unavailable');
-    }
-  };
-
-  if (state === 'ready' && url) {
-    return <AutoPlayButton url={url} onUnavailable={() => setState('unavailable')} />;
-  }
+  const speaking = Boolean(url && voice.currentUrl === url && voice.speaking);
 
   return (
     <View>
       <Btn
         testID="receipt-hear-ollie"
-        label={state === 'loading' ? 'Finding Ollie’s voice…' : 'Hear Ollie'}
+        label={
+          state === 'loading'
+            ? 'Finding Ollie’s voice…'
+            : state === 'unavailable'
+              ? 'Hear Ollie'
+              : speaking
+                ? 'Stop Ollie'
+                : 'Hear Ollie again'
+        }
         variant="secondary"
         size="md"
-        onPress={() => void findVoice()}
         loading={state === 'loading'}
+        onPress={() => {
+          if (state === 'unavailable') {
+            setState('loading');
+            setRetryNonce((n) => n + 1);
+            return;
+          }
+          if (state !== 'ready' || !url) return;
+          if (speaking) voice.stop();
+          else voice.play(url);
+        }}
         icon={<VolumeIcon size={18} />}
       />
       {state === 'unavailable' ? (
         <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6 }}>
-          Ollie&apos;s voice isn&apos;t available right now. You can still read the note above.
+          Ollie&apos;s voice isn&apos;t available right now. You can still read his take above.
         </Txt>
       ) : null}
     </View>
@@ -370,6 +367,7 @@ export default function ReceiptScreen() {
   const params = useLocalSearchParams<{ proofId?: string }>();
   const proofId = typeof params.proofId === 'string' ? params.proofId : '';
   const { bootstrap } = useAuth();
+  const { openOllie } = useOllieChat();
   const profileName = bootstrap?.profile.displayName?.trim() || 'You';
 
   const [receipt, setReceipt] = useState<ReceiptResponse | null>(null);
@@ -649,13 +647,28 @@ export default function ReceiptScreen() {
         ) : null}
 
         <Btn
+          testID="receipt-ask-ollie"
+          label="Ask Ollie about this proof"
+          variant="secondary"
+          size="md"
+          icon={<MicIcon size={20} color={colors.ink} />}
+          onPress={() =>
+            openOllie({
+              surface: 'coach',
+              skillName: skillName ?? undefined,
+              intro: 'Ask Ollie about this proof',
+            })
+          }
+          style={{ marginTop: 16 }}
+        />
+        <Btn
           label="Refresh card"
           onPress={() => {
             setLoadState('loading');
             setLoadError(null);
             setReloadKey((k) => k + 1);
           }}
-          style={{ marginTop: 20 }}
+          style={{ marginTop: 10 }}
         />
         <Btn
           label="Back to Today"
@@ -663,6 +676,7 @@ export default function ReceiptScreen() {
           onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 10 }}
         />
+        <SarvamLine dark testID="receipt-sarvam-line" />
       </Screen>
     );
   }
@@ -774,7 +788,7 @@ export default function ReceiptScreen() {
           <View style={styles.ollieRow}>
             <OllieStamp size={46} />
             <View style={styles.flex}>
-              <Text style={styles.kicker}>Ollie&apos;s note</Text>
+              <Text style={styles.kicker}>Ollie&apos;s take</Text>
               <Txt variant="bodyMedium" style={{ marginTop: 3 }}>
                 {feedback.ollieLine}
               </Txt>
@@ -814,6 +828,24 @@ export default function ReceiptScreen() {
             <HearOllieButton text={feedback.ollieLine} />
           </View>
         </Card>
+      ) : null}
+
+      {feedback ? (
+        <Btn
+          testID="receipt-ask-ollie"
+          label="Ask Ollie about this score"
+          variant="secondary"
+          size="md"
+          icon={<MicIcon size={20} color={colors.ink} />}
+          onPress={() =>
+            openOllie({
+              surface: 'progress',
+              skillName: skillName ?? undefined,
+              intro: 'Ask Ollie about this score',
+            })
+          }
+          style={{ marginTop: 12 }}
+        />
       ) : null}
 
       {proof.transcript?.trim() ? (
@@ -890,6 +922,7 @@ export default function ReceiptScreen() {
           <Text style={styles.backLink}>Back to Today</Text>
         </Pressable>
       ) : null}
+      <SarvamLine dark testID="receipt-sarvam-line" />
 
       {/* Share sheet */}
       <Sheet

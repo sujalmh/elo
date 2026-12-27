@@ -835,12 +835,15 @@ export function Sheet({
   title,
   children,
   footer,
+  scrollRef,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  /** Optional ref to the body ScrollView (e.g. to keep a chat thread scrolled to the newest turn). */
+  scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }) {
   const insets = useSafeAreaInsets();
   return (
@@ -858,6 +861,7 @@ export function Sheet({
             </IconButton>
           </View>
           <ScrollView
+            ref={scrollRef}
             style={styles.sheetScroll}
             contentContainerStyle={styles.sheetScrollContent}
             keyboardShouldPersistTaps="handled"

@@ -27,7 +27,11 @@ import {
   type MobileSignupRequest,
   type OnboardingCompleteRequest,
   type OnboardingCompleteResponse,
+  type OllieBriefResponse,
+  type OllieChatRequest,
+  type OllieChatResponse,
   type OllieSpeakResponse,
+  type VoiceTranscribeResponse,
   type ReadingEntryResponse,
   type ReadingOverviewResponse,
   type ReadingPrivacyRequest,
@@ -267,8 +271,37 @@ export function retryProof(proofId: string): Promise<unknown> {
   return apiRequest<unknown>(API.proofs.retry(proofId), { method: 'POST', body: {} });
 }
 
-export function speakOllie(text: string): Promise<OllieSpeakResponse> {
-  return apiRequest<OllieSpeakResponse>(API.ollie.speak, { method: 'POST', body: { text } });
+export function speakOllie(text: string, languageCode?: string): Promise<OllieSpeakResponse> {
+  return apiRequest<OllieSpeakResponse>(API.ollie.speak, {
+    method: 'POST',
+    body: languageCode ? { text, languageCode } : { text },
+    timeoutMs: 40_000,
+  });
+}
+
+/** POST /api/ollie/chat - one Ollie turn (onboarding / coach / progress). Text always works; audio may be null. */
+export function ollieChat(body: OllieChatRequest): Promise<OllieChatResponse> {
+  return apiRequest<OllieChatResponse>(API.ollie.chat, {
+    method: 'POST',
+    body,
+    timeoutMs: 50_000,
+  });
+}
+
+/** GET /api/ollie/brief - Ollie's daily spoken line for Today (falls back client-side when unavailable). */
+export function getOllieBrief(): Promise<OllieBriefResponse> {
+  return apiRequest<OllieBriefResponse>(API.ollie.brief, { timeoutMs: 25_000 });
+}
+
+/** POST /api/voice/transcribe - Saaras STT for a short Ollie voice message (multipart `audio`). */
+export function transcribeVoice(audio: RecordedAudio): Promise<VoiceTranscribeResponse> {
+  const form = new FormData();
+  form.append('audio', audioPart(audio));
+  return apiRequest<VoiceTranscribeResponse>(API.voice.transcribe, {
+    method: 'POST',
+    form,
+    timeoutMs: 45_000,
+  });
 }
 
 /* ------------------------------------------------------------------ */

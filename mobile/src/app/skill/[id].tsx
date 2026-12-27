@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
+import { useOllieChat } from '@/state/ollieChat';
 import { errorMessage } from '@/api/client';
 import {
   getLeaderboard,
@@ -33,7 +34,7 @@ import {
   Sheet,
   Txt,
 } from '@/components/ui';
-import { CheckIcon, LeafCheck } from '@/components/icons';
+import { CheckIcon, LeafCheck, MicIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PlanEditorFields } from '@/components/PlanEditor';
 import {
@@ -59,6 +60,7 @@ export default function SkillDetailScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const skillId = typeof params.id === 'string' ? params.id : '';
   const { bootstrap, refreshBootstrap } = useAuth();
+  const { openOllie } = useOllieChat();
 
   const [overview, setOverview] = useState<SkillOverviewResponse | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
@@ -360,6 +362,23 @@ export default function SkillDetailScreen() {
                   />
                 )}
               </View>
+              {/* Ollie is the coach for this skill: talk to him about the log, plan or focus. */}
+              <Btn
+                testID="skill-ask-ollie"
+                label="Ask Ollie about this skill"
+                variant="secondary"
+                size="md"
+                icon={<MicIcon size={20} color={colors.ink} />}
+                onPress={() =>
+                  openOllie({
+                    surface: 'progress',
+                    skillId: skill.id,
+                    skillName: skill.name,
+                    intro: `Ask Ollie about ${skill.name}`,
+                  })
+                }
+                style={{ marginTop: 10 }}
+              />
               {actionError ? (
                 <View style={{ marginTop: 10 }}>
                   <ErrorBanner message={actionError} />

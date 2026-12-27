@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
@@ -45,6 +45,7 @@ import { SkillGlyph } from '@/components/painted/Glyphs';
 import { FluidBars, Reveal, SkeletonPulse, ThinkingOrbit, useReducedMotion } from '@/components/painted/Motion';
 import { PlanEditorFields } from '@/components/PlanEditor';
 import { extractFocusIdeas, focusIdeasPrompt } from '@/lib/ollie';
+import { rebaseTwoMinPlan } from '@/lib/twoMinPlan';
 import { ELO_PAR_RATING, ELO_START_RATING, eloRatingOrStart } from '@/lib/elo';
 import {
   buildIfThenText,
@@ -75,15 +76,19 @@ export default function SkillDetailScreen() {
   const { openOllie } = useOllieChat();
   const reducedMotion = useReducedMotion();
 
-  const cachedOverview = skillId ? (overviewCache.get(skillId) ?? null) : null;
-  const [overview, setOverview] = useState<SkillOverviewResponse | null>(cachedOverview);
-  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(
-    skillId ? (cachedOverview ? 'ready' : 'loading') : 'error',
+  /* Freeze the cache lookup at mount: later renders must NOT re-read overviewCache (load() writes
+     to it, which used to flip the reveal guard and leave first-open content stuck at opacity 0). */
+  const [hadCachedOnMount] = useState(() => Boolean(skillId && overviewCache.has(skillId)));
+  const [overview, setOverview] = useState<SkillOverviewResponse | null>(() =>
+    skillId ? (overviewCache.get(skillId) ?? null) : null,
+  );
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(() =>
+    skillId ? (hadCachedOnMount ? 'ready' : 'loading') : 'error',
   );
   const [loadError, setLoadError] = useState<string | null>(
     skillId ? null : 'We could not find that skill.',
   );
-  const [contentOpacity] = useState(() => new Animated.Value(cachedOverview ? 1 : 0));
+  const [contentOpacity] = useState(() => new Animated.Value(hadCachedOnMount ? 1 : 0));
   const shelfSkill = useMemo(
     () => bootstrap?.skills?.find((s) => s.id === skillId) ?? null,
     [bootstrap, skillId],
@@ -139,10 +144,13 @@ export default function SkillDetailScreen() {
     }, [load, refreshBootstrap]),
   );
 
-  // Smooth reveal once the first overview lands (cached re-opens are already visible).
+  // Smooth reveal once the first overview lands (cached re-opens start already visible).
   const hasOverview = overview !== null;
+  const revealedRef = useRef(false);
   useEffect(() => {
-    if (loadState !== 'ready' || !hasOverview || cachedOverview) return undefined;
+    if (hadCachedOnMount || revealedRef.current) return undefined;
+    if (loadState !== 'ready' || !hasOverview) return undefined;
+    revealedRef.current = true;
     if (reducedMotion) {
       contentOpacity.setValue(1);
       return undefined;
@@ -155,7 +163,7 @@ export default function SkillDetailScreen() {
     });
     anim.start();
     return () => anim.stop();
-  }, [loadState, hasOverview, cachedOverview, reducedMotion, contentOpacity]);
+  }, [loadState, hasOverview, hadCachedOnMount, reducedMotion, contentOpacity]);
 
   const skillName = overview?.skill.name;
   const isReading = isReadingSkillName(skillName);
@@ -275,12 +283,19 @@ export default function SkillDetailScreen() {
     }
     setFocusSaving(true);
     setFocusError(null);
+    const previousFocus = overview.skill.focusMilestone;
     try {
       const updated = await updateSkillFocus({ skillId: overview.skill.id, focusMilestone: nextFocus });
       const savedFocus = updated?.skill?.focusMilestone?.trim() || nextFocus;
       setOverview((prev) => {
         if (!prev || prev.skill.id !== overview.skill.id) return prev;
-        const next = { ...prev, skill: { ...prev.skill, focusMilestone: savedFocus } };
+        /* Optimistically refresh YOUR FOCUS and the "Short on time? 2 minutes" card together so
+           the card never shows the old focus while the follow-up load() is in flight. */
+        const next = {
+          ...prev,
+          skill: { ...prev.skill, focusMilestone: savedFocus },
+          twoMinPlan: rebaseTwoMinPlan(prev.twoMinPlan, previousFocus, savedFocus),
+        };
         overviewCache.set(skillId, next);
         return next;
       });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -854,11 +854,49 @@ export function Sheet({
   scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
 }) {
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const [enter] = useState(() => new Animated.Value(0));
+
+  // Spring the sheet panel up while the modal scrim fades in (collapses to a static card
+  // with Reduce Motion).
+  useEffect(() => {
+    if (!visible) {
+      enter.setValue(0);
+      return undefined;
+    }
+    if (reduced) {
+      enter.setValue(1);
+      return undefined;
+    }
+    const anim = Animated.spring(enter, {
+      toValue: 1,
+      useNativeDriver: true,
+      friction: 8.5,
+      tension: 78,
+      mass: 0.9,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [visible, reduced, enter]);
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView style={styles.sheetRoot} behavior="padding">
         <Pressable style={styles.sheetScrim} onPress={onClose} accessibilityLabel="Close sheet" />
-        <View style={[styles.sheetPanel, { paddingBottom: Math.max(insets.bottom, 18) }]}>
+        <Animated.View
+          style={[
+            styles.sheetPanel,
+            { paddingBottom: Math.max(insets.bottom, 18) },
+            reduced
+              ? null
+              : {
+                  transform: [
+                    { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [64, 0] }) },
+                    { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.975, 1] }) },
+                  ],
+                },
+          ]}
+        >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHead}>
             <Txt variant="heading" style={styles.flex}>
@@ -878,7 +916,7 @@ export function Sheet({
             {children}
           </ScrollView>
           {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );

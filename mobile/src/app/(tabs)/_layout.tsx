@@ -38,7 +38,7 @@ export default function TabsLayout() {
   return (
     <Tabs
       tabBar={(props) => <Dock {...props} />}
-      screenOptions={{ headerShown: false }}
+      screenOptions={{ headerShown: false, animation: 'shift' }}
       backBehavior="history"
     >
       <Tabs.Screen name="index" options={{ title: 'Today' }} />

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { ollieChat, transcribeVoice, type RecordedAudio } from '@/api/endpoints';
 import { errorMessage, isApiError } from '@/api/client';
-import type { OllieChatMessage, OllieSurface } from '@/api/contracts';
+import type { OllieActionSummary, OllieChatMessage, OllieSurface } from '@/api/contracts';
 import {
   OLLIE_ERROR_LINE,
   OLLIE_GREETINGS,
@@ -13,12 +13,25 @@ import { useOllieVoice } from '@/state/ollieVoice';
 
 export type ChatSurface = Extract<OllieSurface, 'coach' | 'progress'>;
 
+/** A server action Ollie applied from chat (plan updated, skill added, focus set…). */
+export interface OllieChatActionState {
+  type: string;
+  /** Short present-tense label while working, e.g. "Updating plan". */
+  label: string;
+  /** Server detail line, e.g. "Updated Guitar's plan." */
+  detail: string;
+  state: 'working' | 'done';
+  error?: boolean;
+}
+
 export interface OllieChatItem {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   /** Bulbul MP3 for assistant turns (null when TTS was unavailable). */
   audioUrl?: string | null;
+  /** Optional action chip rendered under an assistant reply. */
+  action?: OllieChatActionState;
 }
 
 interface SurfaceThread {
@@ -90,6 +103,30 @@ function nextId(prefix: string): string {
   idCounter += 1;
   return `${prefix}-${Date.now()}-${idCounter}`;
 }
+
+const ACTION_COPY: Record<string, { working: string; done: string }> = {
+  add_skill: { working: 'Adding skill to your shelf', done: 'Skill added' },
+  update_plan: { working: 'Updating your plan', done: 'Plan updated' },
+  select_skill: { working: 'Switching Today’s skill', done: 'Today switched' },
+  set_focus: { working: 'Updating your focus', done: 'Focus updated' },
+  error: { working: "Couldn't apply that change", done: "Couldn't apply that change" },
+};
+
+function describeAction(action: OllieActionSummary): OllieChatActionState {
+  const detail = typeof action.detail === 'string' && action.detail.trim() ? action.detail.trim() : '';
+  const copy = ACTION_COPY[action.type] ?? { working: 'Applying change', done: 'Change applied' };
+  const failed = action.type === 'error';
+  return {
+    type: action.type,
+    label: failed ? copy.done : copy.working,
+    detail: detail || copy.done,
+    state: failed ? 'done' : 'working',
+    ...(failed ? { error: true } : {}),
+  };
+}
+
+/* Wait a beat so the working → done transition is visible (instead of an instant chip). */
+const ACTION_SETTLE_MS = 680;
 
 function surfaceGreeting(surface: ChatSurface, opts: OpenOllieOptions): string {
   if (opts.skillName && surface === 'progress') {
@@ -198,7 +235,15 @@ export function OllieChatProvider({ children }: { children: React.ReactNode }) {
         });
         const reply = (res.reply ?? '').trim() || OLLIE_ERROR_LINE;
         const audioUrl = typeof res.audioUrl === 'string' && res.audioUrl ? res.audioUrl : null;
-        const assistant: OllieChatItem = { id: nextId('a'), role: 'assistant', content: reply, audioUrl };
+        const appliedActions = Array.isArray(res.actions) ? res.actions : [];
+        const action = appliedActions.length > 0 ? describeAction(appliedActions[0]) : undefined;
+        const assistant: OllieChatItem = {
+          id: nextId('a'),
+          role: 'assistant',
+          content: reply,
+          audioUrl,
+          ...(action ? { action } : {}),
+        };
         patchThread(surface, (prev) => ({
           messages: [...prev.messages, assistant],
           suggestions: Array.isArray(res.suggestions) ? res.suggestions.slice(0, 4) : [],
@@ -207,8 +252,26 @@ export function OllieChatProvider({ children }: { children: React.ReactNode }) {
           // Only speak if this surface is still the one on screen.
           if (sessionRef.current.surface === surface && openRef.current) voice.play(audioUrl);
         }
-        if (Array.isArray(res.actions) && res.actions.length > 0) {
-          void refreshBootstrap();
+        if (action && !action.error) {
+          // Let the chip visibly work, then softly refresh bootstrap and pop it to Done.
+          const actionId = assistant.id;
+          setTimeout(() => {
+            void (async () => {
+              try {
+                await refreshBootstrap();
+              } catch {
+                // The chip still resolves; Today/Skills retry on focus.
+              }
+              patchThread(surface, (prev) => ({
+                ...prev,
+                messages: prev.messages.map((m) =>
+                  m.id === actionId && m.action
+                    ? { ...m, action: { ...m.action, state: 'done' as const } }
+                    : m,
+                ),
+              }));
+            })();
+          }, ACTION_SETTLE_MS);
         }
       } catch (err) {
         const message = ollieErrorReply(isApiError(err) ? err.message : errorMessage(err));

@@ -489,6 +489,7 @@ export default function OnboardingScreen() {
           <View style={styles.hero}>
             <OlliePresence
               state={presenceState}
+              level={mic.phase === 'recording' ? mic.level : null}
               size={112}
               caption={skills.length > 0 ? `Building ${skills.length === 1 ? skills[0].name : `${skills.length} skills`} with you` : 'Your practice coach'}
             />

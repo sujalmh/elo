@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
@@ -8,6 +8,7 @@ import {
   getLeaderboard,
   getReadingOverview,
   getSkillOverview,
+  ollieChat,
   selectSkill,
   updatePlan,
   updateSkillFocus,
@@ -26,6 +27,7 @@ import {
   Card,
   ErrorBanner,
   ErrorState,
+  Field,
   NoticeBanner,
   ProgressBar,
   Screen,
@@ -35,8 +37,12 @@ import {
   Txt,
 } from '@/components/ui';
 import { CheckIcon, LeafCheck, MicIcon } from '@/components/icons';
+import { OllieStamp } from '@/components/painted/Ollie';
 import { SkillGlyph } from '@/components/painted/Glyphs';
+import { Reveal, ThinkingOrbit } from '@/components/painted/Motion';
 import { PlanEditorFields } from '@/components/PlanEditor';
+import { extractFocusIdeas } from '@/lib/ollie';
+import { ELO_PAR_RATING, ELO_START_RATING, eloRatingOrStart } from '@/lib/elo';
 import {
   buildIfThenText,
   cleanPlan,
@@ -82,6 +88,9 @@ export default function SkillDetailScreen() {
   const [draftFocus, setDraftFocus] = useState('');
   const [focusSaving, setFocusSaving] = useState(false);
   const [focusError, setFocusError] = useState<string | null>(null);
+  const [focusIdeas, setFocusIdeas] = useState<string[]>([]);
+  const [focusIdeasBusy, setFocusIdeasBusy] = useState(false);
+  const [focusIdeasError, setFocusIdeasError] = useState<string | null>(null);
 
   const [lbOpen, setLbOpen] = useState(false);
   const [lbData, setLbData] = useState<GlobalLeaderboardResponse | null>(null);
@@ -214,19 +223,34 @@ export default function SkillDetailScreen() {
     if (!overview) return;
     setDraftFocus(overview.skill.focusMilestone);
     setFocusError(null);
+    setFocusIdeas([]);
+    setFocusIdeasError(null);
+    setFocusIdeasBusy(false);
     setFocusOpen(true);
   };
 
   const saveFocus = async () => {
     if (!overview || focusSaving) return;
-    if (!draftFocus.trim()) {
-      setFocusError('Pick a focus from your ladder.');
+    const nextFocus = draftFocus.trim().replace(/\s+/g, ' ');
+    if (nextFocus.length < 1) {
+      setFocusError('Write your focus — even a few words is enough.');
+      return;
+    }
+    if (nextFocus.length > 300) {
+      setFocusError('Keep your focus to 300 characters or fewer.');
       return;
     }
     setFocusSaving(true);
     setFocusError(null);
     try {
-      await updateSkillFocus({ skillId: overview.skill.id, focusMilestone: draftFocus });
+      const updated = await updateSkillFocus({ skillId: overview.skill.id, focusMilestone: nextFocus });
+      const savedFocus = updated?.skill?.focusMilestone?.trim() || nextFocus;
+      setOverview((prev) =>
+        prev && prev.skill.id === overview.skill.id
+          ? { ...prev, skill: { ...prev.skill, focusMilestone: savedFocus } }
+          : prev,
+      );
+      setDraftFocus(savedFocus);
       setFocusOpen(false);
       setFocusSaving(false);
       await load();
@@ -234,6 +258,42 @@ export default function SkillDetailScreen() {
     } catch (err) {
       setFocusError(errorMessage(err));
       setFocusSaving(false);
+    }
+  };
+
+  const askOllieForFocusIdeas = async () => {
+    if (!overview || focusIdeasBusy) return;
+    setFocusIdeasError(null);
+    setFocusIdeasBusy(true);
+    const skillForIdeas = overview.skill;
+    const canDos = skillForIdeas.ladder.levels.flatMap((level) => level.canDo);
+    try {
+      const res = await ollieChat({
+        surface: 'coach',
+        skillId: skillForIdeas.id,
+        messages: [
+          {
+            role: 'user',
+            content: `Give me 3 different focus ideas for ${skillForIdeas.name} that feel personal and doable this week. Reply with exactly 3 short lines, each starting with a number (1. 2. 3.).`,
+          },
+        ],
+      });
+      const ideas = extractFocusIdeas(res.reply, res.suggestions, canDos);
+      setFocusIdeas(ideas);
+      if (ideas.length === 0) {
+        setFocusIdeasError("Ollie didn't share ideas just now — try again, or write your own.");
+      }
+    } catch (err) {
+      // Keep the sheet useful offline: varied ladder picks instead of a dead end.
+      const fallback = extractFocusIdeas('', [], canDos);
+      setFocusIdeas(fallback);
+      setFocusIdeasError(
+        fallback.length > 0
+          ? `Ollie couldn't reach the coach just now — here are some varied picks instead. (${errorMessage(err)})`
+          : errorMessage(err),
+      );
+    } finally {
+      setFocusIdeasBusy(false);
     }
   };
 
@@ -305,8 +365,10 @@ export default function SkillDetailScreen() {
   const v = skillTheme(bootstrapSkill?.themeKey);
   const skillIcon = bootstrapSkill?.icon ?? skillVisualFor(skill.name).icon;
   const canDos = skill.ladder.levels.flatMap((level) => level.canDo);
-  const focusUnchanged = draftFocus === skill.focusMilestone;
+  const trimmedDraftFocus = draftFocus.trim().replace(/\s+/g, ' ');
+  const focusUnchanged = trimmedDraftFocus === skill.focusMilestone.trim();
   const elo = overview.elo;
+  const eloValue = eloRatingOrStart(elo?.rating);
 
   return (
     <Screen bottomPad={48}>
@@ -343,17 +405,26 @@ export default function SkillDetailScreen() {
               </View>
             </View>
             <View style={styles.heroBody}>
-              <View style={styles.rowBetween}>
-                <Txt variant="eyebrow">Current focus</Txt>
-                <Pressable onPress={openFocus} hitSlop={8} accessibilityRole="button">
-                  <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-                    Change
-                  </Txt>
-                </Pressable>
+              <View style={styles.focusPanel} testID="skill-focus-panel">
+                <View style={styles.rowBetween}>
+                  <View style={styles.focusEyebrowRow}>
+                    <Text style={styles.focusStar}>✦</Text>
+                    <Txt variant="eyebrow" style={styles.focusEyebrow}>
+                      YOUR FOCUS
+                    </Txt>
+                  </View>
+                  <Pressable onPress={openFocus} hitSlop={8} accessibilityRole="button" testID="skill-focus-change">
+                    <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
+                      Change
+                    </Txt>
+                  </Pressable>
+                </View>
+                <Reveal key={skill.focusMilestone || 'empty-focus'} y={6} duration={300}>
+                  <Text style={styles.focusStatement}>
+                    {skill.focusMilestone || 'Write your own focus or pick one from your ladder.'}
+                  </Text>
+                </Reveal>
               </View>
-              <Txt variant="bodyMedium" style={{ marginTop: 4 }}>
-                {skill.focusMilestone || 'Pick a focus from your ladder.'}
-              </Txt>
 
               <View style={styles.focusRow}>
                 {isSelected ? (
@@ -471,15 +542,19 @@ export default function SkillDetailScreen() {
           <View style={styles.eloRow}>
             <View style={styles.flex}>
               <Txt variant="eyebrow">Rating</Txt>
-              <Txt style={styles.eloRating}>{elo?.rating != null ? Math.round(elo.rating) : '—'}</Txt>
+              <Txt style={styles.eloRating}>{eloValue}</Txt>
               <Txt variant="small" color={colors.inkSoft}>
-                {elo?.rating != null
-                  ? `${elo.rank != null ? `#${elo.rank} globally` : 'Unranked'}${elo.delta != null ? ` · ${elo.delta >= 0 ? '+' : ''}${elo.delta} last proof` : ''}`
-                  : 'Submit a rated proof to join the ladder.'}
+                {elo?.rank != null
+                  ? `#${elo.rank} globally${elo.delta != null ? ` · ${elo.delta >= 0 ? '+' : ''}${elo.delta} last proof` : ''}`
+                  : `Unranked · starts at ${ELO_START_RATING}. Submit a scored proof to join the ladder.`}
               </Txt>
             </View>
             <Seal label="Elo" tone="indigo" size={46} />
           </View>
+          <Txt variant="tiny" style={{ marginTop: 8 }}>
+            Everyone starts at {ELO_START_RATING} Elo · par {ELO_PAR_RATING} · K=32. Baseline and Rescue
+            count; bonus practice doesn&apos;t.
+          </Txt>
           <Btn
             label="View global ladder"
             variant="secondary"
@@ -698,7 +773,7 @@ export default function SkillDetailScreen() {
         </Txt>
       </Sheet>
 
-      {/* Focus sheet */}
+      {/* Focus sheet — free-text focus + Ollie ideas + ladder quick picks */}
       <Sheet
         visible={focusOpen}
         onClose={() => {
@@ -709,17 +784,103 @@ export default function SkillDetailScreen() {
           <>
             {focusError ? <ErrorBanner message={focusError} /> : null}
             <Btn
+              testID="skill-focus-save"
               label={focusSaving ? 'Saving focus…' : 'Save focus'}
               onPress={() => void saveFocus()}
               loading={focusSaving}
-              disabled={!draftFocus.trim() || focusUnchanged}
+              disabled={!trimmedDraftFocus || trimmedDraftFocus.length > 300 || focusUnchanged}
             />
           </>
         }
       >
-        <Txt variant="small" style={{ marginBottom: 12 }}>
-          Pick one can-do statement from your ladder. Today&apos;s prompt and 2-minute version use it.
+        <Txt variant="small" style={{ marginBottom: 10 }}>
+          Make it personal — write your own focus, ask Ollie for ideas, or pick a quick option from
+          your ladder. Today&apos;s prompt, brief and 2-minute version use it.
         </Txt>
+        <Field
+          testID="skill-focus-input"
+          label="Write my own focus"
+          value={draftFocus}
+          onChangeText={(text) => {
+            setDraftFocus(text);
+            if (focusError) setFocusError(null);
+          }}
+          placeholder="e.g. Play one full song without stopping"
+          multiline
+          maxLength={300}
+          hint={`${draftFocus.trim().length}/300 characters`}
+          editable={!focusSaving}
+          inputStyle={styles.focusInput}
+        />
+
+        <Pressable
+          testID="skill-focus-ideas"
+          accessibilityRole="button"
+          accessibilityLabel="Ask Ollie for focus ideas"
+          onPress={() => void askOllieForFocusIdeas()}
+          disabled={focusIdeasBusy}
+          style={({ pressed }) => [styles.ideasBtn, pressed && { opacity: 0.88 }]}
+        >
+          <View style={styles.ideasOrb}>
+            <OllieStamp size={27} />
+          </View>
+          <View style={styles.flex}>
+            <Text style={styles.ideasBtnTitle}>
+              {focusIdeasBusy ? 'Ollie is thinking of ideas…' : 'Ask Ollie for ideas'}
+            </Text>
+            <Text style={styles.ideasBtnSub} numberOfLines={1}>
+              Three varied ideas for {skill.name} — tap one to use it
+            </Text>
+          </View>
+          {focusIdeasBusy ? (
+            <ThinkingOrbit size={24} color={colors.vermilion} accent={colors.marigold} />
+          ) : (
+            <Text style={styles.ideasSpark}>✦</Text>
+          )}
+        </Pressable>
+        {focusIdeasError ? (
+          <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
+            {focusIdeasError}
+          </Txt>
+        ) : null}
+        {focusIdeas.length > 0 ? (
+          <View style={styles.ideasList} testID="skill-focus-ideas-list">
+            <Txt variant="eyebrow" style={{ marginBottom: 6 }}>
+              Ollie&apos;s ideas · tap to use
+            </Txt>
+            {focusIdeas.map((idea, index) => {
+              const selected = trimmedDraftFocus === idea;
+              return (
+                <Reveal key={`${idea}-${index}`} delay={index * 70} y={8}>
+                  <Pressable
+                    testID={`skill-focus-idea-${index}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      setDraftFocus(idea);
+                      if (focusError) setFocusError(null);
+                    }}
+                    style={[styles.ideaCard, selected && styles.ideaCardOn]}
+                  >
+                    <View style={styles.ideaNum}>
+                      <Text style={styles.ideaNumText}>{index + 1}</Text>
+                    </View>
+                    <Txt variant={selected ? 'bodyMedium' : 'small'} style={styles.flex}>
+                      {idea}
+                    </Txt>
+                    {selected ? <CheckIcon size={16} /> : <Text style={styles.ideaPlus}>+</Text>}
+                  </Pressable>
+                </Reveal>
+              );
+            })}
+          </View>
+        ) : null}
+
+        <View style={styles.ladderDivider}>
+          <View style={styles.ladderLine} />
+          <Txt variant="eyebrow">From your ladder · quick picks</Txt>
+          <View style={styles.ladderLine} />
+        </View>
         {skill.ladder.levels.map((level) => (
           <View key={level.n} style={{ marginBottom: 12 }}>
             <Txt variant="eyebrow" style={{ marginBottom: 6 }}>
@@ -778,14 +939,15 @@ export default function SkillDetailScreen() {
             <Txt variant="small" style={{ marginBottom: 10 }}>
               {lbData.totalPlayers} {lbData.totalPlayers === 1 ? 'player' : 'players'} rated in {lbData.skillName}.
               {lbData.myRank != null
-                ? ` You are #${lbData.myRank} with ${Math.round(lbData.myRating ?? 0)} Elo.`
-                : ' You are not on the board yet.'}
+                ? ` You are #${lbData.myRank} with ${eloRatingOrStart(lbData.myRating)} Elo.`
+                : ` You are not on the board yet — you start at ${eloRatingOrStart(lbData.myRating)} Elo.`}
             </Txt>
             {lbData.entries.length === 0 ? (
               <Card tone="paper">
                 <Txt variant="bodyMedium">No ranked proofs yet.</Txt>
                 <Txt variant="small" style={{ marginTop: 3 }}>
-                  Be the first on the {lbData.skillName} ladder with a scored proof.
+                  Everyone starts at {ELO_START_RATING} Elo. Be the first on the {lbData.skillName} ladder
+                  with a scored proof.
                 </Txt>
               </Card>
             ) : (
@@ -818,6 +980,11 @@ export default function SkillDetailScreen() {
                 </View>
               ))
             )}
+            <Txt variant="tiny" style={{ marginTop: 12 }}>
+              Elo-style rating from scored proofs: everyone starts at {ELO_START_RATING}, par{' '}
+              {ELO_PAR_RATING}, K=32. Baseline and Rescue (capped) count; bonus practice and
+              practice-only logs don&apos;t.
+            </Txt>
           </>
         ) : null}
       </Sheet>
@@ -875,6 +1042,26 @@ const styles = StyleSheet.create({
   heroEmoji: { fontSize: 26, lineHeight: 31 },
   heroBody: { padding: 14 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  focusPanel: {
+    backgroundColor: colors.paper,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    ...shadows.cardSmall,
+  },
+  focusEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  focusStar: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 14, color: colors.vermilionDeep },
+  focusEyebrow: { letterSpacing: 1.1 },
+  focusStatement: {
+    fontFamily: fonts.display,
+    fontWeight: '700',
+    fontSize: 19,
+    lineHeight: 25,
+    color: colors.ink,
+    marginTop: 5,
+  },
   focusRow: { flexDirection: 'row', marginTop: 12, alignItems: 'center' },
   statsStrip: { paddingHorizontal: space.xl, gap: 10, paddingBottom: 4 },
   statPill: {
@@ -917,6 +1104,61 @@ const styles = StyleSheet.create({
   logRowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.10)' },
   logDate: { width: 78, gap: 1 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  focusInput: { minHeight: 78, backgroundColor: '#FFF9EE' },
+  ideasBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 16,
+    backgroundColor: colors.marigoldSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    ...shadows.cardSmall,
+  },
+  ideasOrb: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.butter,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  ideasBtnTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
+  ideasBtnSub: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
+  ideasSpark: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 24, color: colors.vermilionDeep },
+  ideasList: { marginTop: 10, marginBottom: 2, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2.5, borderLeftColor: colors.marigold },
+  ideaCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 12,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 6,
+  },
+  ideaCardOn: { backgroundColor: colors.leafSoft },
+  ideaNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    backgroundColor: colors.indigo,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ideaNumText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.cream },
+  ideaPlus: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 20, color: colors.indigo },
+  ladderDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, marginBottom: 10 },
+  ladderLine: { flex: 1, height: 1.5, backgroundColor: 'rgba(27,26,47,0.14)' },
   focusOption: {
     flexDirection: 'row',
     alignItems: 'center',

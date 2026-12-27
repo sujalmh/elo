@@ -14,6 +14,7 @@ import { Star4 } from '@/components/painted/Motifs';
 import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { formatMinutes, formatScheduleSummary } from '@/lib/format';
+import { eloRatingOrStart } from '@/lib/elo';
 
 export default function SkillsScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
@@ -166,14 +167,10 @@ export default function SkillsScreen() {
                   <View style={styles.statRow}>
                     <View style={styles.stat}>
                       <Text style={styles.statValue} numberOfLines={1}>
-                        {skill.elo?.rating != null ? String(Math.round(skill.elo.rating)) : '—'}
+                        {eloRatingOrStart(skill.elo?.rating)}
                       </Text>
                       <Text style={styles.statLabel} numberOfLines={1}>
-                        {skill.elo?.rating != null
-                          ? skill.elo.rank != null
-                            ? `Elo · #${skill.elo.rank}`
-                            : 'Elo · Unranked'
-                          : 'Elo · Unranked'}
+                        {skill.elo?.rank != null ? `Elo · #${skill.elo.rank}` : 'Elo · Unranked'}
                       </Text>
                     </View>
                     <View style={styles.statDivider} />

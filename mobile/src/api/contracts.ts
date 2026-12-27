@@ -418,7 +418,9 @@ export interface OnboardingCompleteResponse {
 /* ------------------------------------------------------------------ */
 
 export interface SkillElo {
+  /** Current rating; unrated skills expose the 400 starting rating. */
   rating: number;
+  /** Global rank for this skill; null until the skill has a rated proof. */
   rank: number | null;
   delta: number | null;
   proofsRated?: number;
@@ -437,6 +439,7 @@ export interface GlobalLeaderboardResponse {
   skillName: string;
   totalPlayers: number;
   myRank: number | null;
+  /** Caller's rating; 400 starting rating when unrated (null only for an unknown skill). */
   myRating: number | null;
   myDelta: number | null;
   entries: GlobalLeaderboardEntry[];

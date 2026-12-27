@@ -3,7 +3,6 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'rea
 import Svg, { Circle } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioPlayer,
@@ -25,8 +24,9 @@ import { MicIcon, OwlMark, VolumeIcon } from '@/components/icons';
 import { OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { Star4 } from '@/components/painted/Motifs';
-import { PopIn, PulseRings, Reveal } from '@/components/painted/Motion';
+import { FluidBars, PopIn, PulseRings, Reveal } from '@/components/painted/Motion';
 import { countWords } from '@/lib/format';
+import { METERED_RECORDING_OPTIONS, normaliseMicLevel } from '@/lib/micLevel';
 
 const MIN_MS = ANSWER_MIN_SECONDS * 1000;
 const MAX_MS = ANSWER_MAX_SECONDS * 1000;
@@ -136,8 +136,8 @@ export default function OllieAsksScreen() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [recError, setRecError] = useState<string | null>(null);
 
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 100);
+  const recorder = useAudioRecorder(METERED_RECORDING_OPTIONS);
+  const recorderState = useAudioRecorderState(recorder, 80);
   const stoppingRef = useRef(false);
 
   useEffect(() => {
@@ -356,6 +356,7 @@ export default function OllieAsksScreen() {
   const question = data.question;
   const showNative = question.textNative && question.textNative.trim() !== question.text.trim();
   const recording = phase === 'recording';
+  const micLevel = recording ? normaliseMicLevel(recorderState.metering) : null;
   const stopping = phase === 'stopping';
   const requesting = phase === 'requesting';
   const canStop = recording && elapsedMs >= MIN_MS;
@@ -578,6 +579,21 @@ export default function OllieAsksScreen() {
               </Text>
               <Text style={styles.statusLine}>{statusLine}</Text>
 
+              {recording ? (
+                <View style={styles.liveWave} testID="ollie-answer-wave">
+                  <FluidBars
+                    active
+                    level={micLevel}
+                    bars={18}
+                    height={22}
+                    barWidth={3}
+                    gap={3}
+                    color={colors.inkMuted}
+                    activeColor={colors.indigo}
+                  />
+                </View>
+              ) : null}
+
               {recError ? (
                 <View style={{ marginTop: 10, alignSelf: 'stretch' }}>
                   <ErrorBanner message={recError} />
@@ -715,6 +731,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     maxWidth: 300,
   },
+  liveWave: { marginTop: 8, height: 24, alignItems: 'center', justifyContent: 'center' },
   tokenWrap: { width: 136, height: 136, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   token: {
     width: 96,

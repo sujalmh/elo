@@ -34,6 +34,7 @@ import {
   Txt,
 } from '@/components/ui';
 import { LeafCheck } from '@/components/icons';
+import { Reveal } from '@/components/painted/Motion';
 import { formatMinutes, formatProofDate } from '@/lib/format';
 
 const STATUS_LABEL: Record<ReadingStatus, string> = {
@@ -581,7 +582,8 @@ export default function ReadingScreen() {
                 overview.current?.bookId === rec.bookId;
               const busy = recBusyId === rec.bookId;
               return (
-                <Card key={rec.bookId} tone="cream" style={styles.recCard}>
+                <Reveal key={rec.bookId} delay={index * 70} y={12}>
+                <Card tone="cream" style={styles.recCard}>
                   <View style={styles.recRow} testID={`reading-rec-${index}`}>
                     {rec.coverUrl ? (
                       <Image source={{ uri: rec.coverUrl }} style={styles.recCover} resizeMode="cover" />
@@ -616,6 +618,7 @@ export default function ReadingScreen() {
                     </View>
                   </View>
                 </Card>
+                </Reveal>
               );
             })}
           </View>

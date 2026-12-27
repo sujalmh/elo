@@ -452,6 +452,84 @@ export function recorderPromptFor(event: EventType, mode: ProofMode, skillName: 
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Focus ideas (Change-focus sheet: Ask Ollie for ideas)                */
+/* ------------------------------------------------------------------ */
+
+const FOCUS_META_PREFIX =
+  /^(here are|here's|sure|absolutely|great|of course|try these|three ideas|focus ideas|ideas|some ideas|a few ideas)\b/i;
+
+function cleanFocusIdea(raw: string): string {
+  return String(raw ?? '')
+    .replace(/\r/g, '')
+    .replace(/^[\s>*-]+/, '')
+    .replace(/^\d+\s*[.)]\s*/, '')
+    .replace(/^["“]|["”]$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function acceptFocusIdea(raw: string, maxLen: number): string {
+  const idea = cleanFocusIdea(raw);
+  if (!idea || idea.length < 3 || idea.length > maxLen) return '';
+  if (/[:：?]$/.test(idea)) return '';
+  if (FOCUS_META_PREFIX.test(idea)) return '';
+  return idea;
+}
+
+/**
+ * Turns an Ollie chat reply + suggestions into up to 3 varied, tappable focus ideas.
+ * Numbered/bulleted lines in the reply win; otherwise short suggestions; if Ollie is
+ * unavailable or terse, spreads picks across the ladder so there are always 3 choices.
+ */
+export function extractFocusIdeas(
+  reply: string | null | undefined,
+  suggestions: string[] | null | undefined,
+  ladderCanDos: string[],
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string, maxLen = 300) => {
+    const idea = acceptFocusIdea(raw, maxLen);
+    if (!idea) return;
+    const key = idea.toLowerCase().replace(/[.!?]+$/, '');
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(idea);
+  };
+
+  const text = String(reply ?? '').replace(/\r/g, '');
+  const parts: string[] = [];
+  for (const line of text.split(/\n+/)) {
+    for (const chunk of line.split(/\s+(?=(?:\d+[.)])\s+)/)) parts.push(chunk);
+  }
+  const explicit = parts.filter((part) => /^\s*(?:[-*•]|\d+[.)])\s+/.test(part));
+  for (const part of [...explicit, ...parts]) {
+    if (out.length >= 3) break;
+    push(part);
+  }
+  if (out.length < 3 && Array.isArray(suggestions)) {
+    for (const suggestion of suggestions) {
+      if (out.length >= 3) break;
+      push(suggestion, 300);
+    }
+  }
+  if (out.length < 3) {
+    const ladder = Array.from(
+      new Set((Array.isArray(ladderCanDos) ? ladderCanDos : []).map(cleanFocusIdea).filter(Boolean)),
+    );
+    const spread =
+      ladder.length <= 3
+        ? ladder
+        : [ladder[0], ladder[Math.floor(ladder.length / 2)], ladder[ladder.length - 1]];
+    for (const item of [...spread, ...ladder]) {
+      if (out.length >= 3) break;
+      push(item, 300);
+    }
+  }
+  return out.slice(0, 3);
+}
+
 /** Slightly warmer copy for a chat error, keeping rate-limit guidance from the server. */
 export function ollieErrorReply(message?: string | null): string {
   const clean = (message ?? '').trim();

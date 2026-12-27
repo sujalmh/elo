@@ -1,0 +1,191 @@
+import React, { useEffect, useId, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { colors, fonts, shadows } from '@/theme/tokens';
+import { MicIcon } from '@/components/icons';
+import { OllieStamp } from '@/components/painted/Ollie';
+import { PulseRings, useReducedMotion } from '@/components/painted/Motion';
+
+/**
+ * Inviting Ollie assistant entry pill (Today hero): painted radial-gradient owl orb with a
+ * living breathing halo + slowly breathing orb, a soft glow behind the pill, spring press and
+ * a mic badge that lights up while Ollie is listening/speaking/reading a proof.
+ */
+export function OllieAssistantPill({
+  tone,
+  onPress,
+  pulsing = false,
+  testID = 'today-ollie-tone',
+  accessibilityLabel,
+}: {
+  tone: string;
+  onPress: () => void;
+  pulsing?: boolean;
+  testID?: string;
+  accessibilityLabel?: string;
+}) {
+  const reduced = useReducedMotion();
+  const rawId = useId();
+  const gradId = `olliePill${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const [scale] = useState(() => new Animated.Value(1));
+  const [breath] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (reduced) {
+      breath.setValue(0);
+      return undefined;
+    }
+    const half = pulsing ? 760 : 2000;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breath, {
+          toValue: 1,
+          duration: half,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(breath, {
+          toValue: 0,
+          duration: half,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduced, pulsing, breath]);
+
+  const pressTo = (value: number) => {
+    if (reduced) return;
+    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 42, bounciness: 7 }).start();
+  };
+
+  const glowOpacity = breath.interpolate({
+    inputRange: [0, 1],
+    outputRange: pulsing ? [0.42, 0.8] : [0.18, 0.48],
+  });
+  const glowScale = breath.interpolate({ inputRange: [0, 1], outputRange: [1.01, 1.07] });
+  const orbScale = breath.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1.08] });
+  const orbSize = 24;
+  const owlSize = 14;
+
+  return (
+    <Animated.View style={[styles.wrap, { transform: [{ scale }] }]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.glow,
+          {
+            opacity: reduced ? 0.32 : glowOpacity,
+            transform: reduced ? [] : [{ scale: glowScale }],
+          },
+        ]}
+      />
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? `${tone} Talk to Ollie`}
+        onPress={onPress}
+        onPressIn={() => pressTo(0.95)}
+        onPressOut={() => pressTo(1)}
+        hitSlop={8}
+        style={styles.pill}
+      >
+        <View style={styles.orbWrap}>
+          {pulsing && !reduced ? (
+            <View style={styles.orbRings} pointerEvents="none">
+              <PulseRings active size={42} color={colors.marigoldLight} />
+            </View>
+          ) : null}
+          <Animated.View
+            style={[
+              styles.orb,
+              {
+                width: orbSize,
+                height: orbSize,
+                borderRadius: orbSize / 2,
+                transform: reduced ? [] : [{ scale: orbScale }],
+              },
+            ]}
+          >
+            <Svg width={orbSize} height={orbSize} style={StyleSheet.absoluteFill}>
+              <Defs>
+                <RadialGradient id={gradId} cx="34%" cy="28%" r="84%">
+                  <Stop offset="0" stopColor="#FFE9A8" />
+                  <Stop offset="0.5" stopColor={colors.butter} />
+                  <Stop offset="1" stopColor={colors.marigold} />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={orbSize / 2} cy={orbSize / 2} r={orbSize / 2 - 1.2} fill={`url(#${gradId})`} />
+            </Svg>
+            <View style={[styles.orbOwl, { width: owlSize, height: owlSize }]}>
+              <OllieStamp size={owlSize} />
+            </View>
+          </Animated.View>
+        </View>
+        <Text style={styles.toneText} numberOfLines={1}>
+          {tone}
+        </Text>
+        <View style={[styles.micBadge, pulsing && styles.micBadgeLive]}>
+          <MicIcon size={10} color={pulsing ? colors.ink : colors.cream} />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { alignSelf: 'flex-start', maxWidth: '100%', marginBottom: 2 },
+  glow: {
+    position: 'absolute',
+    left: 1,
+    right: 1,
+    top: 1,
+    bottom: 1,
+    borderRadius: 999,
+    backgroundColor: colors.marigoldLight,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 32,
+    maxWidth: '100%',
+    paddingLeft: 3,
+    paddingRight: 4,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.cream,
+    ...shadows.cardSmall,
+  },
+  orbWrap: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  orbRings: { position: 'absolute', left: -9, top: -9, width: 42, height: 42 },
+  orb: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+  },
+  orbOwl: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 8 },
+  toneText: {
+    flexShrink: 1,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    color: colors.ink,
+    letterSpacing: 0.1,
+  },
+  micBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    backgroundColor: colors.vermilion,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micBadgeLive: { backgroundColor: colors.marigold },
+});

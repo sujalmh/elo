@@ -1,17 +1,27 @@
 import React, { useEffect, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
 import { VolumeIcon } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
-import { useOllieChat } from '@/state/ollieChat';
+import { PressBounce, Reveal, ThinkingOrbit } from '@/components/painted/Motion';
+import { useOllieChat, type OllieChatActionState } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
+import { OllieActionChip } from './OllieActionChip';
 import { OlliePresence, type OllieState } from './OlliePresence';
 import { OllieComposer } from './OllieComposer';
 import { SarvamLine } from './SarvamLine';
 import { useOllieMic, type OllieMicClip } from './useOllieMic';
 
-function AssistantBubble({ text, audioUrl }: { text: string; audioUrl: string | null }) {
+function AssistantBubble({
+  text,
+  audioUrl,
+  action,
+}: {
+  text: string;
+  audioUrl: string | null;
+  action?: OllieChatActionState;
+}) {
   const voice = useOllieVoice();
   const isCurrent = Boolean(audioUrl && voice.currentUrl === audioUrl);
   const playing = isCurrent && voice.speaking;
@@ -24,20 +34,22 @@ function AssistantBubble({ text, audioUrl }: { text: string; audioUrl: string | 
         <Text style={styles.aLabel}>OLLIE SAYS…</Text>
         <Text style={styles.aText}>{text}</Text>
         {audioUrl ? (
-          <Pressable
+          <PressBounce
             accessibilityRole="button"
             accessibilityLabel={playing ? 'Stop Ollie' : 'Hear Ollie again'}
             onPress={() => {
               if (playing) voice.stop();
               else voice.play(audioUrl);
             }}
-            style={({ pressed }) => [styles.hearBtn, pressed && { opacity: 0.8 }]}
+            style={styles.hearBtn}
             hitSlop={6}
+            scaleTo={0.94}
           >
             <VolumeIcon size={15} />
             <Text style={styles.hearText}>{playing ? 'Stop' : 'Hear again'}</Text>
-          </Pressable>
+          </PressBounce>
         ) : null}
+        {action ? <OllieActionChip action={action} /> : null}
       </View>
     </View>
   );
@@ -120,53 +132,62 @@ export function OllieChatSheet() {
       <View style={styles.presenceWrap}>
         <OlliePresence
           state={presence}
+          level={mic.phase === 'recording' ? mic.level : null}
           caption={chat.session.skillName ? `About ${chat.session.skillName}` : undefined}
         />
       </View>
 
       {chat.session.intro ? (
-        <View style={styles.intro} testID="ollie-intro">
-          <Text style={styles.introKicker}>OLLIE&apos;S FOCUS</Text>
-          <Text style={styles.introText}>{chat.session.intro}</Text>
-        </View>
+        <Reveal delay={60} y={8}>
+          <View style={styles.intro} testID="ollie-intro">
+            <Text style={styles.introKicker}>OLLIE&apos;S FOCUS</Text>
+            <Text style={styles.introText}>{chat.session.intro}</Text>
+          </View>
+        </Reveal>
       ) : null}
 
-      <AssistantBubble text={chat.session.greeting} audioUrl={null} />
+      <Reveal delay={90} y={10}>
+        <AssistantBubble text={chat.session.greeting} audioUrl={null} />
+      </Reveal>
 
-      {chat.messages.map((m) =>
+      {chat.messages.map((m, index) =>
         m.role === 'user' ? (
-          <UserBubble key={m.id} text={m.content} />
+          <Reveal key={m.id} delay={Math.min(index, 5) * 28} y={10}>
+            <UserBubble text={m.content} />
+          </Reveal>
         ) : (
-          <AssistantBubble key={m.id} text={m.content} audioUrl={m.audioUrl ?? null} />
+          <Reveal key={m.id} delay={Math.min(index, 5) * 28} y={10}>
+            <AssistantBubble text={m.content} audioUrl={m.audioUrl ?? null} action={m.action} />
+          </Reveal>
         ),
       )}
 
       {chat.sending ? (
-        <View style={styles.thinkingRow} testID="ollie-thinking">
-          <View style={styles.typingDots}>
-            <View style={styles.typingDot} />
-            <View style={[styles.typingDot, { opacity: 0.55 }]} />
-            <View style={[styles.typingDot, { opacity: 0.3 }]} />
+        <Reveal y={8}>
+          <View style={styles.thinkingRow} testID="ollie-thinking">
+            <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
+            <Text style={styles.thinkingText}>Ollie is thinking…</Text>
           </View>
-          <Text style={styles.thinkingText}>Ollie is thinking…</Text>
-        </View>
+        </Reveal>
       ) : null}
 
       {canSuggest && suggestions.length > 0 ? (
         <View style={styles.suggestWrap} testID="ollie-suggestions">
           {suggestions.map((suggestion, index) => (
-            <Pressable
-              key={`${suggestion}-${index}`}
-              testID={`ollie-suggestion-${index}`}
-              accessibilityRole="button"
-              onPress={() => {
-                chat.clearVoiceError();
-                chat.sendMessage(suggestion);
-              }}
-              style={({ pressed }) => [styles.suggestChip, pressed && { opacity: 0.8 }]}
-            >
-              <Text style={styles.suggestText}>{suggestion}</Text>
-            </Pressable>
+            <Reveal key={`${suggestion}-${index}`} delay={index * 45} y={8}>
+              <PressBounce
+                testID={`ollie-suggestion-${index}`}
+                accessibilityRole="button"
+                onPress={() => {
+                  chat.clearVoiceError();
+                  chat.sendMessage(suggestion);
+                }}
+                style={styles.suggestChip}
+                scaleTo={0.95}
+              >
+                <Text style={styles.suggestText}>{suggestion}</Text>
+              </PressBounce>
+            </Reveal>
           ))}
         </View>
       ) : null}
@@ -239,9 +260,7 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.cream },
-  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 44, marginBottom: 10 },
-  typingDots: { flexDirection: 'row', gap: 4 },
-  typingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.vermilion },
+  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 44, marginBottom: 10, minHeight: 26 },
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 8 },
   suggestChip: {

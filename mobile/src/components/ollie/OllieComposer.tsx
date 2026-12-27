@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { CheckIcon, CloseIcon, MicIcon } from '@/components/icons';
-import { WaveBars } from '@/components/painted/Motion';
+import { FluidBars, PressBounce, PulseRings } from '@/components/painted/Motion';
 import type { useOllieMic } from './useOllieMic';
 
 function formatClock(ms: number): string {
@@ -50,48 +50,58 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
 
       {recording ? (
         <View style={styles.row} testID="ollie-composer-recording">
-          <Pressable
+          <PressBounce
             accessibilityRole="button"
             accessibilityLabel="Cancel voice note"
             onPress={() => void mic.cancel()}
             disabled={mic.phase === 'stopping'}
             style={styles.cancelBtn}
             hitSlop={6}
+            scaleTo={0.9}
           >
             <CloseIcon size={18} color={colors.ink} />
-          </Pressable>
+          </PressBounce>
           <View style={styles.recPill}>
             <View style={styles.recDot} />
             <Text style={styles.recTime}>{formatClock(mic.elapsedMs)}</Text>
-            <WaveBars
-              active={mic.phase === 'recording'}
+            <FluidBars
+              active
+              level={mic.phase === 'recording' ? mic.level : null}
               bars={14}
-              height={22}
+              height={24}
               barWidth={3}
               gap={2.5}
               color={colors.inkMuted}
               activeColor={colors.vermilion}
             />
           </View>
-          <Pressable
-            testID="ollie-mic-send"
-            accessibilityRole="button"
-            accessibilityLabel="Send voice note to Ollie"
-            onPress={() => void mic.stop()}
-            disabled={mic.phase === 'stopping'}
-            style={[styles.micBtn, styles.micBtnActive]}
-            hitSlop={6}
-          >
+          <View style={styles.sendWrap}>
             {mic.phase === 'stopping' ? (
-              <ActivityIndicator size="small" color={colors.cream} />
-            ) : (
-              <CheckIcon size={22} color={colors.cream} strokeWidth={3.2} />
-            )}
-          </Pressable>
+              <View style={styles.ringOverlay} pointerEvents="none">
+                <PulseRings active size={62} color={colors.vermilion} />
+              </View>
+            ) : null}
+            <PressBounce
+              testID="ollie-mic-send"
+              accessibilityRole="button"
+              accessibilityLabel="Send voice note to Ollie"
+              onPress={() => void mic.stop()}
+              disabled={mic.phase === 'stopping'}
+              style={[styles.micBtn, styles.micBtnActive]}
+              hitSlop={6}
+              scaleTo={0.9}
+            >
+              {mic.phase === 'stopping' ? (
+                <ActivityIndicator size="small" color={colors.cream} />
+              ) : (
+                <CheckIcon size={22} color={colors.cream} strokeWidth={3.2} />
+              )}
+            </PressBounce>
+          </View>
         </View>
       ) : (
         <View style={styles.row}>
-          <Pressable
+          <PressBounce
             testID="ollie-chat-mic"
             accessibilityRole="button"
             accessibilityLabel={
@@ -107,19 +117,16 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
               void mic.start();
             }}
             disabled={busy || requesting}
-            style={({ pressed }) => [
-              styles.micBtn,
-              (busy || requesting) && { opacity: 0.55 },
-              pressed && styles.pressed,
-            ]}
+            style={[styles.micBtn, (busy || requesting) && { opacity: 0.55 }]}
             hitSlop={6}
+            scaleTo={0.88}
           >
             {requesting || transcribing ? (
               <ActivityIndicator size="small" color={colors.cream} />
             ) : (
               <MicIcon size={24} color={colors.cream} />
             )}
-          </Pressable>
+          </PressBounce>
 
           <TextInput
             testID="ollie-chat-input"
@@ -143,26 +150,23 @@ export function OllieComposer({ sending, transcribing, mic, error, onSend, onFoc
             style={styles.input}
           />
 
-          <Pressable
+          <PressBounce
             testID="ollie-chat-send"
             accessibilityRole="button"
             accessibilityLabel="Send to Ollie"
             accessibilityState={{ disabled: busy || text.trim().length === 0 }}
             onPress={submit}
             disabled={busy || text.trim().length === 0}
-            style={({ pressed }) => [
-              styles.sendBtn,
-              (busy || text.trim().length === 0) && { opacity: 0.4 },
-              pressed && styles.pressed,
-            ]}
+            style={[styles.sendBtn, (busy || text.trim().length === 0) && { opacity: 0.4 }]}
             hitSlop={6}
+            scaleTo={0.88}
           >
             {sending ? (
               <ActivityIndicator size="small" color={colors.ink} />
             ) : (
               <Text style={styles.sendGlyph}>↑</Text>
             )}
-          </Pressable>
+          </PressBounce>
         </View>
       )}
 
@@ -198,11 +202,11 @@ const styles = StyleSheet.create({
   cancelBtn: {
     width: 40,
     height: 48,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    ...shadows.none,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  pressed: { transform: [{ translateX: 1 }, { translateY: 1 }], opacity: 0.9 },
+  sendWrap: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  ringOverlay: { position: 'absolute', left: -7, top: -7, width: 62, height: 62 },
   input: {
     flex: 1,
     minHeight: 48,

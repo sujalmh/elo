@@ -41,11 +41,11 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
-        <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
-        <Stack.Screen name="sign-up" options={{ animation: 'fade' }} />
+        <Stack.Screen name="sign-in" options={{ animation: 'fade_from_bottom' }} />
+        <Stack.Screen name="sign-up" options={{ animation: 'fade_from_bottom' }} />
         <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
-        <Stack.Screen name="gate" />
-        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="gate" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="recorder" />
         <Stack.Screen name="ollie/[proofId]" />

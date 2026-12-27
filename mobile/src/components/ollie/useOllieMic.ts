@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
+import { METERED_RECORDING_OPTIONS, normaliseMicLevel } from '@/lib/micLevel';
 
 export type OllieMicPhase = 'idle' | 'requesting' | 'recording' | 'stopping';
 
@@ -22,8 +22,8 @@ const MIN_CLIP_MS = 500;
  * The clip is transcribed by Saaras via POST /api/voice/transcribe by the chat provider.
  */
 export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) => void }) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 100);
+  const recorder = useAudioRecorder(METERED_RECORDING_OPTIONS);
+  const recorderState = useAudioRecorderState(recorder, 80);
   const [phase, setPhase] = useState<OllieMicPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const phaseRef = useRef<OllieMicPhase>('idle');
@@ -126,6 +126,8 @@ export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) =
 
   const elapsedMs =
     phase === 'recording' || phase === 'stopping' ? Math.min(MAX_CLIP_MS, Math.max(0, recorderState.durationMillis)) : 0;
+  /* Real microphone level (0..1) while recording; null when metering isn't available. */
+  const level = phase === 'recording' ? normaliseMicLevel(recorderState.metering) : null;
 
-  return { phase, elapsedMs, maxMs: MAX_CLIP_MS, error, start, stop, cancel, clearError };
+  return { phase, elapsedMs, level, maxMs: MAX_CLIP_MS, error, start, stop, cancel, clearError };
 }

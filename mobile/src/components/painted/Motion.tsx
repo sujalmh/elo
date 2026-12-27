@@ -402,6 +402,278 @@ export function WaveBars({
 }
 
 /* ------------------------------------------------------------------ */
+/* Fluid bars — live mic meter or organic voice wave                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Fluid waveform bars.
+ * - `level` 0..1 (from expo-audio metering): bars smoothly chase the live voice level with
+ *   per-bar shape + phase offsets (native-driver scaleY timing).
+ * - `level == null` while active: gentle organic wave loops (for Bulbul speech / transcribing).
+ * - inactive or Reduce Motion: calm static bars.
+ */
+export function FluidBars({
+  active = false,
+  level = null,
+  bars = 20,
+  height = 30,
+  barWidth = 3,
+  gap = 3,
+  color = '#1B1A2F',
+  activeColor,
+  seed = 5,
+}: {
+  active?: boolean;
+  level?: number | null;
+  bars?: number;
+  height?: number;
+  barWidth?: number;
+  gap?: number;
+  color?: string;
+  activeColor?: string;
+  seed?: number;
+}) {
+  const reduced = useReducedMotion();
+  const values = useMemo(() => Array.from({ length: bars }, () => new Animated.Value(0.24)), [bars]);
+  const [loops] = useState(() => [
+    new Animated.Value(0),
+    new Animated.Value(0),
+    new Animated.Value(0),
+    new Animated.Value(0),
+  ]);
+
+  const items = useMemo(
+    () =>
+      Array.from({ length: bars }).map((_, i) => {
+        const p = pseudo(seed + i * 1.37);
+        const p2 = pseudo(seed * 2.1 + i * 2.61);
+        const centerBias = bars > 1 ? 1 - Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2) : 1;
+        const shape = 0.34 + 0.66 * centerBias;
+        return {
+          h: Math.max(4, Math.round(height * shape * (0.72 + 0.28 * p2))),
+          shape,
+          p,
+          p2,
+          loop: i % 4,
+        };
+      }),
+    [bars, height, seed],
+  );
+
+  // Meter-driven mode: smoothly chase the latest mic level (native driver).
+  useEffect(() => {
+    if (!active || reduced || level == null) return;
+    const clamped = Math.max(0, Math.min(1, level));
+    const anims = values.map((value, i) => {
+      const item = items[i];
+      if (!item) return null;
+      const wobble = 0.72 + 0.42 * pseudo(seed + i * 3.1 + clamped * 9.2);
+      const target = Math.max(0.14, Math.min(1, 0.12 + clamped * item.shape * wobble + item.p2 * 0.12));
+      return Animated.timing(value, {
+        toValue: target,
+        duration: 170 + (i % 4) * 35,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      });
+    }).filter((anim): anim is Animated.CompositeAnimation => Boolean(anim));
+    Animated.parallel(anims).start();
+    return () => {
+      anims.forEach((anim) => anim.stop());
+    };
+  }, [active, reduced, level, values, items, seed]);
+
+  // Quiet/reset when inactive or reduced.
+  useEffect(() => {
+    if (active && !reduced) return;
+    values.forEach((value, i) => {
+      value.stopAnimation();
+      value.setValue(0.26 + (items[i]?.p2 ?? 0.3) * 0.24);
+    });
+  }, [active, reduced, values, items]);
+
+  // Organic loop mode when active without a meter (speaking / transcribing).
+  useEffect(() => {
+    if (!active || reduced || level != null) {
+      loops.forEach((l) => l.setValue(0));
+      return;
+    }
+    const anims = loops.map((value, i) => {
+      const up = 420 + i * 90;
+      const down = 520 + (3 - i) * 80;
+      return Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 110),
+          Animated.timing(value, { toValue: 1, duration: up, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(value, { toValue: 0, duration: down, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        ]),
+      );
+    });
+    anims.forEach((a) => a.start());
+    return () => anims.forEach((a) => a.stop());
+  }, [active, reduced, level, loops]);
+
+  const meterMode = active && !reduced && level != null;
+  const organicMode = active && !reduced && level == null;
+  const fill = active && activeColor ? activeColor : color;
+
+  return (
+    <View style={[styles.fluidRow, { height, gap }]} testID="fluid-bars">
+      {items.map((item, i) => {
+        if (meterMode) {
+          return (
+            <Animated.View
+              key={i}
+              style={{
+                width: barWidth,
+                height: item.h,
+                borderRadius: barWidth / 2,
+                backgroundColor: fill,
+                opacity: 0.92,
+                transform: [{ scaleY: values[i] }],
+              }}
+            />
+          );
+        }
+        if (organicMode) {
+          const loop = loops[item.loop];
+          const scaleY = loop.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0.22 + item.p2 * 0.14, 0.72 + item.p * 0.34],
+          });
+          return (
+            <Animated.View
+              key={i}
+              style={{
+                width: barWidth,
+                height: item.h,
+                borderRadius: barWidth / 2,
+                backgroundColor: i % 5 === 0 ? activeColor ?? color : fill,
+                opacity: 0.92,
+                transform: [{ scaleY }],
+              }}
+            />
+          );
+        }
+        return (
+          <View
+            key={i}
+            style={{
+              width: barWidth,
+              height: Math.max(3, Math.round(item.h * (active ? 0.78 : 0.5))),
+              borderRadius: barWidth / 2,
+              backgroundColor: fill,
+              opacity: active ? 0.9 : 0.42,
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Thinking orbit                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Orbit of painted dots around a breathing centre — used while Ollie is thinking. */
+export function ThinkingOrbit({
+  size = 24,
+  color = '#E4472B',
+  accent = '#F6A723',
+  style,
+}: {
+  size?: number;
+  color?: string;
+  accent?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const reduced = useReducedMotion();
+  const [spin] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) {
+      spin.setValue(0);
+      pulse.setValue(0);
+      return undefined;
+    }
+    const a = Animated.loop(
+      Animated.timing(spin, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }),
+    );
+    const b = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ]),
+    );
+    a.start();
+    b.start();
+    return () => {
+      a.stop();
+      b.stop();
+    };
+  }, [reduced, spin, pulse]);
+
+  const r = size / 2 - 3;
+  const dotSize = Math.max(3.5, size * 0.18);
+  const dots = [0, 120, 240].map((deg, i) => {
+    const rad = (deg * Math.PI) / 180;
+    return {
+      key: deg,
+      x: size / 2 + Math.cos(rad) * r - dotSize / 2,
+      y: size / 2 + Math.sin(rad) * r - dotSize / 2,
+      bg: i === 0 ? color : i === 1 ? accent : '#1E2A78',
+    };
+  });
+  if (reduced) {
+    return (
+      <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <View style={{ width: size * 0.36, height: size * 0.36, borderRadius: size * 0.18, backgroundColor: accent, borderWidth: 1.5, borderColor: '#1B1A2F' }} />
+      </View>
+    );
+  }
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  const centerScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1.14] });
+  const centerOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.62, 1] });
+  return (
+    <View style={[{ width: size, height: size }, style]}>
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: size / 2 - size * 0.17,
+          top: size / 2 - size * 0.17,
+          width: size * 0.34,
+          height: size * 0.34,
+          borderRadius: size * 0.17,
+          backgroundColor: accent,
+          borderWidth: 1.6,
+          borderColor: '#1B1A2F',
+          opacity: centerOpacity,
+          transform: [{ scale: centerScale }],
+        }}
+      />
+      <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate }] }]}>
+        {dots.map((dot) => (
+          <View
+            key={dot.key}
+            style={{
+              position: 'absolute',
+              left: dot.x,
+              top: dot.y,
+              width: dotSize,
+              height: dotSize,
+              borderRadius: dotSize / 2,
+              backgroundColor: dot.bg,
+              borderWidth: 1,
+              borderColor: '#1B1A2F',
+            }}
+          />
+        ))}
+      </Animated.View>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Pulse ring (recording halo)                                          */
 /* ------------------------------------------------------------------ */
 
@@ -546,6 +818,7 @@ export function ConfettiBurst({
 
 const styles = StyleSheet.create({
   waveRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  fluidRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   pulseWrap: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   pulseRing: { position: 'absolute', borderWidth: 2.5 },
   confettiWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },

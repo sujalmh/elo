@@ -110,7 +110,8 @@ function makeSkill(name: string, index: number): SkillSummary {
     lastProofScore: 6.7,
     todayCheckinId: null,
     todayHasProof: false,
-    elo: { rating: 1042, rank: 318, delta: 12, proofsRated: 2 },
+    /* Fresh skills start at 400 Elo (par 1000) and stay unranked until a rated proof lands. */
+    elo: { rating: 400, rank: null, delta: null, proofsRated: 0 },
   };
 }
 
@@ -662,12 +663,12 @@ async function route(path: string, method: string, body: Record<string, unknown>
     return {
       skillName: skill?.name ?? 'Guitar',
       totalPlayers: 482,
-      myRank: 318,
-      myRating: 1042,
-      myDelta: 12,
+      myRank: null,
+      myRating: 400,
+      myDelta: null,
       entries: [
         { rank: 1, displayName: 'Meera', rating: 1320, delta: 18, proofsRated: 12 },
-        { rank: 318, displayName: mockProfile.displayName, rating: 1042, delta: 12, proofsRated: 2, isMe: true },
+        { rank: 2, displayName: 'Dev', rating: 1104, delta: 9, proofsRated: 7 },
       ],
     };
   }

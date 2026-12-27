@@ -3,7 +3,6 @@ import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, V
 import Svg, { Line } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
-  RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioPlayer,
@@ -31,9 +30,10 @@ import { LaunchScreen } from '@/components/LaunchScreen';
 import { VintageMic, SkillGlyph } from '@/components/painted/Glyphs';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
-import { PulseRings, WaveBars } from '@/components/painted/Motion';
+import { FluidBars, PulseRings, WaveBars } from '@/components/painted/Motion';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { recorderPromptFor } from '@/lib/ollie';
+import { METERED_RECORDING_OPTIONS, normaliseMicLevel } from '@/lib/micLevel';
 import { countWords, eventLabel } from '@/lib/format';
 
 /* Bulbul voice cache for the recorder prompt, keyed per event + mode + Ollie language. */
@@ -253,8 +253,8 @@ export default function RecorderScreen() {
   const promptPlayedRef = useRef(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder, 100);
+  const recorder = useAudioRecorder(METERED_RECORDING_OPTIONS);
+  const recorderState = useAudioRecorderState(recorder, 80);
   const stoppingRef = useRef(false);
 
   const mode = context?.mode ?? paramMode;
@@ -593,6 +593,7 @@ export default function RecorderScreen() {
   const showCueProgress = phase === 'recording' || phase === 'stopping' || phase === 'take';
   const activeCue = showCueProgress ? Math.min(2, Math.floor(progress * 3)) : 0;
   const recording = phase === 'recording';
+  const micLevel = recording ? normaliseMicLevel(recorderState.metering) : null;
   const stopping = phase === 'stopping';
   const requesting = phase === 'requesting';
   const canStop = recording && elapsedMs >= minMs;
@@ -996,15 +997,15 @@ export default function RecorderScreen() {
           </View>
 
           <View style={styles.waveWrap}>
-            <WaveBars
+            <FluidBars
               active={recording}
+              level={recording ? micLevel : null}
               bars={26}
               height={36}
               barWidth={4}
               gap={4}
               color="rgba(251,241,222,0.78)"
               activeColor={colors.marigoldLight}
-              progress={recording ? progress : undefined}
               seed={5}
             />
           </View>

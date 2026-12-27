@@ -29,10 +29,12 @@ import { PopIn, PressBounce, PulseRings, Reveal, WaveBars } from '@/components/p
 import { Wordmark } from '@/components/painted/Wordmark';
 import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
+import { OllieAssistantPill } from '@/components/ollie/OllieAssistantPill';
 import { useOllieBrief } from '@/components/ollie/useOllieBrief';
 import { buildBriefFallback } from '@/lib/ollie';
 import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore';
 import { formatMinutes, formatRelativeTime, formatTimeLabel } from '@/lib/format';
+import { eloRatingOrStart } from '@/lib/elo';
 
 const PROOF_PROCESSING_STATUSES = ['draft', 'uploaded', 'transcribing', 'phase_a', 'scoring'] as const;
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -251,6 +253,7 @@ export default function TodayScreen() {
 
   const visual = skillTheme(selectedSkill?.themeKey ?? today.skillThemeKey);
   const ifThen = selectedSkill?.plan.ifThenText?.trim() || today.plan.ifThenText?.trim() || '';
+  const focusText = selectedSkill?.focusMilestone?.trim() || today.focusMilestone?.trim() || '';
   const displayName = profile.displayName.trim() || 'Friend';
   const otherProofNote =
     today.proofAlreadySubmitted && today.dayProofSkillName && today.dayProofSkillName !== selectedSkill?.name
@@ -418,7 +421,8 @@ export default function TodayScreen() {
       : Math.max(1, today.plan.minutesTarget * Math.max(1, today.plan.daysOfWeek.filter(Boolean).length));
   const activeWeekPct = Math.min(1, activeWeekMinutes / activeWeekTarget);
   const activeElo = selectedSkill?.elo ?? null;
-  const activeEloValue = activeElo?.rating != null ? Math.round(activeElo.rating) : null;
+  /* Unrated skills start at 400 Elo (par 1000); never show an empty rating. */
+  const activeEloValue = eloRatingOrStart(activeElo?.rating);
   const activeEloRank = activeElo?.rank ?? null;
   const nextPractice = nextScheduledPractice(skills, selectedId, today.proofDate);
   const showReminder = today.reminderDue && !isRest && dismissedDay !== today.proofDate;
@@ -513,20 +517,13 @@ export default function TodayScreen() {
           </View>
           <View style={styles.heroCopy}>
             <Reveal delay={40} y={6}>
-              <Pressable
-                testID="today-ollie-tone"
-                accessibilityRole="button"
-                accessibilityLabel={`${ollieTone} Talk to Ollie`}
+              <OllieAssistantPill
+                tone={ollieTone}
                 onPress={() => openOllie({ surface: 'coach' })}
-                style={({ pressed }) => [styles.tonePill, pressed && { opacity: 0.88 }]}
-                hitSlop={8}
-              >
-                <View style={[styles.toneDot, (voice.speaking || proofIsProcessing) && styles.toneDotLive]} />
-                <Text style={styles.toneText} numberOfLines={1}>
-                  {ollieTone}
-                </Text>
-                <MicIcon size={12} color={colors.cream} />
-              </Pressable>
+                pulsing={heroPulsing}
+                testID="today-ollie-tone"
+                accessibilityLabel={`${ollieTone} Talk to Ollie`}
+              />
             </Reveal>
             <View style={styles.skillLine}>
               <View style={styles.skillLineGlyph}>
@@ -601,13 +598,19 @@ export default function TodayScreen() {
             </View>
             <Text style={styles.briefText}>{brief.text}</Text>
             {brief.textAlt ? (
-              <Text style={styles.briefAlt} numberOfLines={3}>
+              <Text style={styles.briefAlt} numberOfLines={2}>
                 {brief.textAlt}
               </Text>
             ) : null}
             {ifThen ? (
               <Text style={styles.briefCue} numberOfLines={2}>
                 “{ifThen}”
+              </Text>
+            ) : null}
+            {focusText ? (
+              <Text style={styles.briefFocus} numberOfLines={2} testID="today-focus-line">
+                <Text style={styles.briefFocusLabel}>YOUR FOCUS · </Text>
+                {focusText}
               </Text>
             ) : null}
             {brief.loading ? (
@@ -647,7 +650,7 @@ export default function TodayScreen() {
                 {activeEloRank != null ? `ELO · #${activeEloRank}` : 'ELO'}
               </Text>
               <Text style={styles.statValue} numberOfLines={1}>
-                {activeEloValue != null ? activeEloValue : '—'}
+                {activeEloValue}
               </Text>
             </View>
             <View style={styles.statDivider} />
@@ -788,7 +791,7 @@ export default function TodayScreen() {
                 </View>
                 <View style={styles.skillTileBottom}>
                   <Text style={[styles.skillElo, { color: inkColor }]} numberOfLines={1}>
-                    {skill.elo?.rating != null ? `Elo ${Math.round(skill.elo.rating)}` : 'New'}
+                    Elo {eloRatingOrStart(skill.elo?.rating)}
                   </Text>
                   <Text style={[styles.skillToday, { color: inkColor }]} numberOfLines={1}>
                     {todayLabel}
@@ -1132,7 +1135,7 @@ const styles = StyleSheet.create({
   reminderStrong: { fontFamily: fonts.display, fontWeight: '700', fontSize: 13.5, color: colors.ink },
   reminderClose: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
 
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   heroOwl: { width: 80, height: 78, alignItems: 'center', justifyContent: 'center' },
   archRings: {
     position: 'absolute',
@@ -1168,7 +1171,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     backgroundColor: colors.cream,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 5,
     ...shadows.card,
   },
   briefHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -1198,14 +1201,27 @@ const styles = StyleSheet.create({
   },
   briefReplayOn: { backgroundColor: colors.marigold },
   briefReplayText: { fontFamily: fonts.bold, fontSize: 11, color: colors.ink },
-  briefText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17, color: colors.ink, marginTop: 5 },
-  briefAlt: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 3 },
+  briefText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 16.5, color: colors.ink, marginTop: 4 },
+  briefAlt: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 14.5, color: colors.inkSoft, marginTop: 2 },
   briefCue: {
     fontFamily: fonts.displayItalic,
     fontSize: 12,
-    lineHeight: 15.5,
+    lineHeight: 15,
     color: colors.indigo,
-    marginTop: 4,
+    marginTop: 3,
+  },
+  briefFocus: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.ink,
+    marginTop: 3,
+  },
+  briefFocusLabel: {
+    fontFamily: fonts.bold,
+    fontSize: 9.5,
+    letterSpacing: 0.8,
+    color: colors.vermilionDeep,
   },
   briefNoVoice: { fontFamily: fonts.medium, fontSize: 10.5, color: colors.inkSoft, marginTop: 3 },
   briefLoading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
@@ -1214,12 +1230,12 @@ const styles = StyleSheet.create({
   statsCard: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    marginTop: 8,
+    marginTop: 6,
     backgroundColor: colors.cream,
     borderWidth: 2.2,
     borderColor: colors.ink,
     borderRadius: 15,
-    paddingVertical: 5,
+    paddingVertical: 4,
     paddingHorizontal: 4,
     ...shadows.cardSmall,
   },
@@ -1263,7 +1279,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
-    marginTop: 5,
+    marginTop: 4,
   },
   streakStatePill: {
     borderWidth: 1.8,
@@ -1312,7 +1328,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.display,
     fontWeight: '700',
     fontSize: 26,
-    lineHeight: 30,
+    lineHeight: 28,
     letterSpacing: -0.5,
     color: colors.cream,
     marginTop: 2,
@@ -1369,11 +1385,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 8,
-    marginBottom: 5,
+    marginTop: 6,
+    marginBottom: 4,
   },
   shelfTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 },
-  shelfTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 17, lineHeight: 21, color: colors.cream },
+  shelfTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 17, lineHeight: 20, color: colors.cream },
   shelfLink: {
     fontFamily: fonts.semibold,
     fontSize: 12.5,

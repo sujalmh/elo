@@ -1,7 +1,7 @@
 # Elo — Mistakes & Known Issues Log
 
 Maintained by the boss thread (acting for the user). Note first, fix next.
-Snapshot: 2026-12-27 ~10:55 IST. Main at time of writing: `c7aa18f` (+ call-test results docs commit).
+Snapshot: 2026-12-27 ~11:05 IST. Main at time of writing: `7a03be2` (mobile Expo P0 merged) + this voice-call results commit.
 
 ## A. OPEN — verify / fix now
 
@@ -30,7 +30,9 @@ Snapshot: 2026-12-27 ~10:55 IST. Main at time of writing: `c7aa18f` (+ call-test
    - Incognito check of the final production build; Discord final submission by ~16:30 IST Tue 29 (team
      form Dec 28–29, Track T4); leaderboard runbook (Building → Shipped, daily posts, Tally, commits
      on 27/28/29, same Luma email); screenshot confirmation.
-   - Decide Sun 28 09:00 GMT on Expo (recommended: skip; README already states web only).
+   - Expo mobile app has landed on main (`mobile/`, Expo SDK 58, Expo Go preview, own README) with
+     bearer auth, Ollie daily brief, Cold Recall pre-step and Reading; Round 2 mobile QA bugs are tracked
+     in section G. No skip decision needed; fix only high-severity mobile bugs before submission.
    - Recruit real testers for fresh signup → Crew → onboarding → proof → receipt → Proof Card; collect
      raw feedback/quotes; fix only high-severity findings.
 
@@ -132,7 +134,8 @@ Snapshot: 2026-12-27 ~10:55 IST. Main at time of writing: `c7aa18f` (+ call-test
 
 ## E. Paused / out of scope (as of 26 Dec)
 
-- Mobile Expo app — paused pending the Sun 28 09:00 GMT decision (recommended skip: web stays final product).
+- ~~Mobile Expo app — paused pending decision~~ → landed on main 27 Dec (`mobile/` Expo SDK 58 app with
+  Painted League P0 flows, bearer auth, Ollie brief, Cold Recall pre-step; Round 2 QA notes in section G).
 - Reading recommendations — P1, currently returns `[]` (`lib/services/reading.ts`) and the UI hides the row.
 - Live smoke scripts for activities / reading / account — not added yet (unit tests cover services/domain;
   `verify-proofs`, `verify-ollie`, `verify-multiskill`, `verify-skill-elo`, `verify-social`,

@@ -136,3 +136,17 @@ Snapshot: 2026-12-26 ~23:59 IST. Main at time of writing: `eecd8dc` (prod deploy
   `verify-proofs`, `verify-ollie`, `verify-multiskill`, `verify-skill-elo`, `verify-social`,
   `verify-google-auth`, `verify-demo-seed` exist).
 - Savings / screen time / health sync, app-store releases — parked.
+
+## G. Mobile QA — Round 2 bugs (2026-12-27, Mac iOS Simulator, build `3fa4914`, Expo Go 58.0.9)
+
+Round 2 passed all fixed flows (Cold Recall pre-step, photo persistence, Sheet layout, Today activity feedback, Reading add/log, Crew) — real bugs/nits found:
+
+1. **[OPEN] Reading: marking a book Finished leaves progress at the last page %** — status updates and the book moves to "Your shelf", but shows e.g. `4% · Page 12 of 323`. Setting status `finished` should push progress to 100% / `currentPage = totalPages` (or not show the % on finished books). Mobile Reading detail / Edit progress sheet (`mobile/src/app/reading/[skillId].tsx`).
+2. **[OPEN] Plan-activity form call switch still toggleable without phone/consent** — the activity-card toggle is correctly disabled ("Call reminders need a phone number in You"), but the "Plan an activity" form's "Call me before this activity" switch turns ON (reveals At start / 10 min before / 30 min before) with no phone/consent. Disable the form switch until phone + consent exist (or prompt to add in You).
+3. **[OPEN][minor] Edit plan stale summary** — right after Save the skill detail summary briefly reads "Mon, Tue, Wed, Thu, Fri, Sun" (missing the newly enabled day) until the sheet closes/refetches, then "Every day · …". Update local plan state from the PATCH response / optimistic summary.
+4. **[OPEN][minor] Global ladder grammar** — "1 rated proofs" should be "1 rated proof" (singular/plural).
+5. **[OPEN][P2] Public share page has no OG/Twitter meta** — `/share/<cardId>` returns 200 and renders fine, but `og:title` / `og:description` / `og:image` are absent so pasted links unfurl plain. Add metadata + OG tags (optional/P2).
+6. **[TEST GAP] "Needs a Crewmate" → Vouch path not exercised in round 2** — both solo proofs auto-scored as Baseline 6.7 on fresh accounts; the Needs-a-Crewmate/Vouch visual flow needs a non-baseline proof or a low-confidence scoring run to verify on device.
+7. **[NOTE] Simulator harness limits (not app bugs)** — `fill` on non-empty fields can fail on this simulator (HID text-clear), so the Reading current-page text edit wasn't typed (status edit verified); switch refs need coordinate taps. The Sheet fix only appears after a hard relaunch (`open host.exp.Exponent exp://… --relaunch`); plain `open exp://…` / metro reload kept the previous bundle.
+
+Round-2 evidence screenshots (Mac `/tmp/elo-mobile-qa/`): `round2-01` … `round2-46` (signup, gate, onboarding, Today, log+photo, recall pre-step, typed keyboard, receipt scored Baseline 6.7, share card + public `/share` 200, B join/vouch-not-offered/cheer, Skills sheets, Reading add/log, Crew, delete account). Accounts A/B + old QA user deleted; orphan Crew "Mobile QA R2 Crew" remains (no crew-delete API).

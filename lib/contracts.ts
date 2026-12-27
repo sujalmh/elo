@@ -206,6 +206,8 @@ export const API = {
     mobile: {
       refresh: '/api/auth/mobile/refresh',
       logout: '/api/auth/mobile/logout',
+      /** POST /api/auth/mobile/exchange — browser cookie session → mobile bearer tokens (Google handoff). */
+      exchange: '/api/auth/mobile/exchange',
     },
   },
   bootstrap: '/api/app/bootstrap',
@@ -482,6 +484,14 @@ export interface MobileRefreshRequest {
 }
 
 export type MobileRefreshResponse = MobileSessionTokens;
+
+/**
+ * POST /api/auth/mobile/exchange — browser-handoff Google sign-in. Authenticated by the normal
+ * browser session cookie (same-origin, never a bearer token); mints fresh mobile tokens for the
+ * signed-in account so the native app can continue with `Authorization: Bearer <accessToken>`.
+ * No request body.
+ */
+export type MobileExchangeResponse = MobileSessionTokens;
 
 /** POST /api/auth/mobile/logout — best-effort revoke; always answers `{ ok: true }`. */
 export interface MobileLogoutRequest {

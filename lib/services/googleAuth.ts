@@ -194,25 +194,27 @@ export async function ensureSupabaseUser(
 /* ------------------------------------------------------------------ */
 
 type VerifyOtpResult = Awaited<ReturnType<SupabaseClient['auth']['verifyOtp']>>;
+type SupabaseSession = NonNullable<NonNullable<VerifyOtpResult['data']>['session']>;
 
-function sessionUserIdOf(result: VerifyOtpResult): string | null {
+function sessionResultOf(result: VerifyOtpResult): { userId: string; session: SupabaseSession } | null {
   const data = result.data;
   if (result.error || !data || !data.session || !data.user) return null;
-  return data.user.id;
+  return { userId: data.user.id, session: data.session };
 }
 
 /**
- * Mint a Supabase session on the cookie-scoped client (`supabase`) for an existing, confirmed
- * user, without sending any email. `generateLink({ type: 'magiclink' })` only returns the
- * token hash; `verifyOtp({ token_hash })` exchanges it for a session and the SSR client's
- * `setAll` writes the auth cookies onto the current route response.
+ * Mint a fresh Supabase session for an existing, confirmed user without sending any email.
+ * `generateLink({ type: 'magiclink' })` only returns the token hash; `verifyOtp({ token_hash })`
+ * on the supplied anon client exchanges it for a real access + refresh session. The caller decides
+ * whether that client writes cookies (SSR cookie client) or stays stateless (mobile exchange).
  */
-export async function issueSupabaseCookieSession(
+export async function mintSupabaseSessionFromMagicLink(
   admin: SupabaseClient,
-  supabase: SupabaseClient,
+  client: SupabaseClient,
   email: string,
   expectedUserId: string,
-): Promise<{ userId: string }> {
+  scope: 'auth/google' | 'auth/mobile' = 'auth/google',
+): Promise<{ userId: string; session: SupabaseSession }> {
   const normalizedEmail = normalizeEmail(email);
 
   const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
@@ -222,31 +224,46 @@ export async function issueSupabaseCookieSession(
   const tokenHash = linkData?.properties?.hashed_token;
   if (linkError || !tokenHash) {
     const info = errorInfo(linkError);
-    console.error('[auth/google] generateLink failed', { code: info.code, status: info.status });
+    console.error(`[${scope}] generateLink failed`, { code: info.code, status: info.status });
     throw internalSignInError();
   }
 
   // Primary: `magiclink` token hash. Fallback: `email` token hash (same endpoint, alias type).
-  const primary = await supabase.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash });
-  let sessionUserId = sessionUserIdOf(primary);
-  if (!sessionUserId) {
+  const primary = await client.auth.verifyOtp({ type: 'magiclink', token_hash: tokenHash });
+  let result = sessionResultOf(primary);
+  if (!result) {
     const firstCode = errorInfo(primary.error).code;
-    const fallback = await supabase.auth.verifyOtp({ type: 'email', token_hash: tokenHash });
-    sessionUserId = sessionUserIdOf(fallback);
-    if (!sessionUserId) {
-      console.error('[auth/google] verifyOtp failed', {
+    const fallback = await client.auth.verifyOtp({ type: 'email', token_hash: tokenHash });
+    result = sessionResultOf(fallback);
+    if (!result) {
+      console.error(`[${scope}] verifyOtp failed`, {
         code: errorInfo(fallback.error).code ?? firstCode,
       });
       throw internalSignInError();
     }
   }
 
-  if (sessionUserId !== expectedUserId) {
-    console.error('[auth/google] session user mismatch');
+  if (result.userId !== expectedUserId) {
+    console.error(`[${scope}] session user mismatch`);
     throw internalSignInError();
   }
 
-  return { userId: sessionUserId };
+  return { userId: result.userId, session: result.session };
+}
+
+/**
+ * Mint a Supabase session on the cookie-scoped client (`supabase`) for an existing, confirmed
+ * user, without sending any email. `generateLink` only returns the token hash; `verifyOtp`
+ * exchanges it for a session and the SSR client's `setAll` writes auth cookies onto the response.
+ */
+export async function issueSupabaseCookieSession(
+  admin: SupabaseClient,
+  supabase: SupabaseClient,
+  email: string,
+  expectedUserId: string,
+): Promise<{ userId: string }> {
+  const { userId } = await mintSupabaseSessionFromMagicLink(admin, supabase, email, expectedUserId);
+  return { userId };
 }
 
 /* ------------------------------------------------------------------ */

@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { MobileSessionTokens } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { requireSupabaseAuthEnv } from '@/lib/env';
+import { mintSupabaseSessionFromMagicLink } from '@/lib/services/googleAuth';
 
 const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.';
 
@@ -73,6 +74,22 @@ export interface MobileAuthDeps {
   client?: SupabaseClient;
   /** Test seam for `expiresAt`; defaults to `Date.now()`. */
   nowMs?: number;
+}
+
+/**
+ * Mint fresh mobile bearer tokens for an already signed-in browser (cookie) user, without sending
+ * any email. Reuses the same magic-link token-hash → verifyOtp exchange as the web Google bridge,
+ * but on a stateless anon client so no cookies are written. Failures surface as safe 500 errors.
+ */
+export async function issueMobileTokensForUser(
+  admin: SupabaseClient,
+  email: string,
+  expectedUserId: string,
+  deps: MobileAuthDeps = {},
+): Promise<MobileSessionTokens> {
+  const client = deps.client ?? createStatelessAuthClient();
+  const { session } = await mintSupabaseSessionFromMagicLink(admin, client, email, expectedUserId, 'auth/mobile');
+  return sessionToMobileTokens(session, deps.nowMs);
 }
 
 /**

@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { API } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import {
+  issueMobileTokensForUser,
   refreshMobileSession,
   revokeMobileSession,
   sessionToMobileTokens,
@@ -49,9 +50,10 @@ async function expectAppError(promise: Promise<unknown>, code: string, status: n
 }
 
 describe('mobile session contract paths', () => {
-  it('exposes refresh and logout routes under API.auth.mobile', () => {
+  it('exposes refresh, logout and exchange routes under API.auth.mobile', () => {
     expect(API.auth.mobile.refresh).toBe('/api/auth/mobile/refresh');
     expect(API.auth.mobile.logout).toBe('/api/auth/mobile/logout');
+    expect(API.auth.mobile.exchange).toBe('/api/auth/mobile/exchange');
   });
 });
 
@@ -136,6 +138,127 @@ describe('refreshMobileSession', () => {
     const refreshSession = vi.fn();
     await expectAppError(refreshMobileSession('   ', { client: fakeClient({ refreshSession }) }), 'unauthorized', 401);
     expect(refreshSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('issueMobileTokensForUser (browser cookie → mobile tokens)', () => {
+  function fakeAdmin(options: { linkError?: { code: string; status: number }; calls?: Array<Record<string, unknown>> } = {}) {
+    const calls = options.calls ?? [];
+    const admin = {
+      auth: {
+        admin: {
+          generateLink: vi.fn(async (payload: Record<string, unknown>) => {
+            calls.push(payload);
+            if (options.linkError) return { data: { properties: null, user: null }, error: options.linkError };
+            return {
+              data: { properties: { hashed_token: 'hash-user-1', email_otp: '123456' }, user: null },
+              error: null,
+            };
+          }),
+        },
+      },
+    } as unknown as SupabaseClient;
+    return { admin, calls };
+  }
+
+  function fakeVerifyClient(options: {
+    failMagic?: boolean;
+    failEmail?: boolean;
+    userId?: string;
+    session?: MobileSessionLike;
+  } = {}) {
+    const calls: Array<{ type?: string; token_hash?: string }> = [];
+    const verifyOtp = vi.fn(async (params: { type?: string; token_hash?: string }) => {
+      calls.push({ ...params });
+      const fails = (params.type === 'magiclink' && options.failMagic) || (params.type === 'email' && options.failEmail);
+      if (fails) return { data: { user: null, session: null }, error: { code: 'otp_expired', status: 403 } };
+      return {
+        data: { user: { id: options.userId ?? 'user-1' }, session: options.session ?? session() },
+        error: null,
+      };
+    });
+    return { client: { auth: { verifyOtp } } as unknown as SupabaseClient, calls, verifyOtp };
+  }
+
+  it('mints fresh tokens from a magic-link token hash on a stateless client (no cookie mutations)', async () => {
+    const { admin, calls } = fakeAdmin();
+    const verify = fakeVerifyClient();
+    const tokens = await issueMobileTokensForUser(admin, ' Ada@Example.COM ', 'user-1', {
+      client: verify.client,
+      nowMs: NOW_MS,
+    });
+    expect(calls).toEqual([{ type: 'magiclink', email: 'ada@example.com' }]);
+    expect(verify.verifyOtp).toHaveBeenCalledTimes(1);
+    expect(verify.calls[0]).toEqual({ type: 'magiclink', token_hash: 'hash-user-1' });
+    expect(tokens).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      expiresIn: 3600,
+      expiresAt: NOW_MS + 3600 * 1000,
+    });
+  });
+
+  it('falls back to the email token-hash type when magiclink verification fails', async () => {
+    const { admin } = fakeAdmin();
+    const verify = fakeVerifyClient({ failMagic: true });
+    const tokens = await issueMobileTokensForUser(admin, 'ada@example.com', 'user-1', {
+      client: verify.client,
+      nowMs: NOW_MS,
+    });
+    expect(verify.verifyOtp).toHaveBeenCalledTimes(2);
+    expect(verify.calls.map((c) => c.type)).toEqual(['magiclink', 'email']);
+    expect(tokens.accessToken).toBe('access-1');
+  });
+
+  it('maps generateLink failures to a safe 500 without touching verifyOtp or logging secrets', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { admin } = fakeAdmin({ linkError: { code: 'unexpected_failure', status: 500 } });
+      const verify = fakeVerifyClient();
+      const error = await expectAppError(
+        issueMobileTokensForUser(admin, 'ada@example.com', 'user-1', { client: verify.client }),
+        'internal_error',
+        500,
+      );
+      expect(error.message).not.toContain('ada@example.com');
+      expect(verify.verifyOtp).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.mock.calls)).not.toContain('access-1');
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('maps failed token verification (both types) to a safe 500', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { admin } = fakeAdmin();
+      const verify = fakeVerifyClient({ failMagic: true, failEmail: true });
+      await expectAppError(
+        issueMobileTokensForUser(admin, 'ada@example.com', 'user-1', { client: verify.client }),
+        'internal_error',
+        500,
+      );
+      expect(verify.verifyOtp).toHaveBeenCalledTimes(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('rejects a session that belongs to a different user than the signed-in caller', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { admin } = fakeAdmin();
+      const verify = fakeVerifyClient({ userId: 'someone-else' });
+      await expectAppError(
+        issueMobileTokensForUser(admin, 'ada@example.com', 'user-1', { client: verify.client }),
+        'internal_error',
+        500,
+      );
+      expect(JSON.stringify(log.mock.calls)).not.toContain('refresh-1');
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 

@@ -1786,12 +1786,13 @@ try {
 
   const now = new Date();
   const proofDay = proofDateFor(now);
-  const issueNo = issueNoFor(proofDay);
+  // New accounts are anchored on the Proof Day they join → Issue #1 / Season 1 / Day 1 (Teach It).
+  const issueNo = issueNoFor(proofDay, proofDay);
   const ctx: EventContext = {
     proofDate: proofDay,
     issueNo,
     seasonDay: seasonDayFor(issueNo),
-    event: eventForProofDate(proofDay),
+    event: eventForProofDate(proofDay, proofDay),
   };
   info(
     'S0',

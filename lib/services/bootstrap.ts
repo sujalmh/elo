@@ -44,6 +44,7 @@ import {
   type SkillWithPlan,
 } from '@/lib/services/profiles';
 import { signPracticePhotos } from '@/lib/services/photos';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import {
   addDays,
   cutoffAt,
@@ -52,6 +53,7 @@ import {
   isScheduledOn,
   issueNoFor,
   proofDateFor,
+  seasonClockFor,
   seasonDayFor,
   seasonNoFor,
   seasonProofDatesFor,
@@ -339,11 +341,11 @@ function buildTwoMinPlan(skill: Skill, plan: HabitPlan): TwoMinPlan {
   };
 }
 
-function dayBase(date: string): Pick<SeasonDayState, 'day' | 'proofDate' | 'event'> {
+function dayBase(date: string, anchor: string): Pick<SeasonDayState, 'day' | 'proofDate' | 'event'> {
   return {
-    day: seasonDayFor(issueNoFor(date)),
+    day: seasonDayFor(issueNoFor(anchor, date)),
     proofDate: date,
-    event: eventForProofDate(date),
+    event: eventForProofDate(anchor, date),
   };
 }
 
@@ -357,8 +359,9 @@ function buildSeasonDays(
   allProofs: ProofRow[],
   streakState: 'active' | 'paused' | 'none',
   uTurnChargedThisSeason: boolean,
+  anchor: string,
 ): SeasonDayState[] {
-  const seasonDates = seasonProofDatesFor(proofDate);
+  const seasonDates = seasonProofDatesFor(anchor, proofDate);
   const seasonSet = new Set(seasonDates);
   const rowsByDate = new Map<string, ProofRow[]>();
   for (const row of allProofs) {
@@ -374,7 +377,7 @@ function buildSeasonDays(
   let streakStarted = false;
 
   for (const date of seasonDates) {
-    const base = dayBase(date);
+    const base = dayBase(date, anchor);
     const rows = rowsByDate.get(date) ?? [];
     const scored = rows.find((row) => row.is_bonus !== true && row.status === 'scored') ?? null;
     const provisional = rows.find((row) => row.is_bonus !== true && row.status === 'needs_witness') ?? null;
@@ -447,6 +450,7 @@ function buildStreakSummary(
   proofDate: string,
   now: Date,
   seasonNo: number,
+  anchor: string,
 ): StreakSummary {
   const days: StreakDayInput[] = allProofs.map((row) => ({
     proofDate: row.proof_date,
@@ -454,7 +458,7 @@ function buildStreakSummary(
     technicalPending: row.status === 'failed' && row.error_code !== 'discarded_take',
   }));
 
-  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: combinedDaysOfWeek }, days });
+  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: combinedDaysOfWeek }, days, anchor });
   const scheduledToday = isScheduledOn(proofDate, combinedDaysOfWeek);
   const todayHasValidProof = allProofs.some(
     (row) => row.proof_date === proofDate && countsForStreak(row.status as ProofStatus, proofModeOf(row)),
@@ -473,7 +477,7 @@ function buildStreakSummary(
     uTurnUsed: uTurnCharged,
     uTurnAvailable: !uTurnCharged,
     comebackEarned: result.comeback === true,
-    seasonDays: buildSeasonDays(proofDate, combinedDaysOfWeek, allProofs, result.state, uTurnCharged),
+    seasonDays: buildSeasonDays(proofDate, combinedDaysOfWeek, allProofs, result.state, uTurnCharged, anchor),
   };
 }
 
@@ -520,13 +524,11 @@ async function buildToday(
   shelf: SkillWithPlan[],
   now: Date,
   admin: SupabaseClient,
+  anchor: string,
 ): Promise<BuildTodayResult> {
   const { skill, plan } = selected;
   const proofDate = proofDateFor(now);
-  const issueNo = issueNoFor(proofDate);
-  const seasonNo = seasonNoFor(issueNo);
-  const seasonDay = seasonDayFor(issueNo);
-  const event = eventForProofDate(proofDate);
+  const { issueNo, seasonNo, seasonDay, event } = seasonClockFor(anchor, proofDate);
   const isScheduled = isScheduledOn(proofDate, plan.daysOfWeek);
   const cutoff = cutoffAt(proofDate);
 
@@ -605,7 +607,7 @@ async function buildToday(
   );
 
   const combinedDays = unionDaysOfWeek(shelf.map((entry) => entry.plan));
-  const streak = buildStreakSummary(allProofs, combinedDays, proofDate, now, seasonNo);
+  const streak = buildStreakSummary(allProofs, combinedDays, proofDate, now, seasonNo, anchor);
 
   /* ---- Recent sessions for the selected skill (newest first) ---- */
 
@@ -654,7 +656,7 @@ async function buildToday(
       photoUrl: row.photo_path ? signedPhotos.get(row.photo_path) ?? null : null,
       proofId: picked?.id ?? null,
       proofScore: picked?.status === 'scored' ? numericScore(picked.performance_score) : null,
-      event: eventForProofDate(row.proof_date),
+      event: eventForProofDate(anchor, row.proof_date),
       isBonus: row.is_bonus === true,
       isRescue: row.mode === 'rescue',
       status,
@@ -702,7 +704,7 @@ async function buildToday(
     streak,
     twoMinPlan: buildTwoMinPlan(skill, plan),
     focusMilestone: skill.focusMilestone,
-    nextEvent: eventForProofDate(addDays(proofDate, 1)),
+    nextEvent: eventForProofDate(anchor, addDays(proofDate, 1)),
     uploadsUsed,
     uploadsRemaining: Math.max(0, PROOF_UPLOAD_CAP - uploadsUsed),
     minutesToday: selectedCheckin ? Number(selectedCheckin.logged_minutes) : 0,
@@ -749,10 +751,11 @@ export async function getBootstrap(
   now: Date = new Date(),
   admin: SupabaseClient = createAdminClient(),
 ): Promise<BootstrapResponse> {
-  const [onboarding, crew, creditsExhausted] = await Promise.all([
+  const [onboarding, crew, creditsExhausted, anchor] = await Promise.all([
     getOnboardingStatus(userId, admin),
     getCrewSummary(userId, admin),
     isCreditsExhausted(admin, now),
+    getSeasonAnchor(userId, admin),
   ]);
   const { profile, skill, plan, skills: shelf, needsOnboarding } = onboarding;
 
@@ -761,7 +764,7 @@ export async function getBootstrap(
   if (!needsOnboarding && skill && plan) {
     if (crew) {
       const selected = shelf.find((entry) => entry.skill.id === skill.id) ?? shelf[0] ?? { skill, plan };
-      const built = await buildToday(userId, profile, selected, shelf, now, admin);
+      const built = await buildToday(userId, profile, selected, shelf, now, admin, anchor);
       today = built.today;
       skills = built.skills;
     } else {

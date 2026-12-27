@@ -1064,6 +1064,7 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
           ollie_lang: OLLIE_LANG,
           consent_at: nowIso,
           onboarded_at: nowIso,
+          season_anchor_date: SEASON_START,
         },
         { onConflict: 'id' },
       ),

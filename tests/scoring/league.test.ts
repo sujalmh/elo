@@ -6,6 +6,7 @@ import {
   type LeagueMemberInput,
   type LeagueProofInput,
 } from '@/lib/scoring/league';
+import { issueNoFor, seasonNoFor } from '@/lib/scoring/calendar';
 import {
   EVERY_DAY,
   MON_FRI,
@@ -656,4 +657,72 @@ describe('Monotonicity: raising any proof score never lowers League Score', () =
     expect(violations).toBe(0);
     expect(comparisons).toBeGreaterThan(0);
   }, 30_000);
+});
+
+describe('per-user Season anchors', () => {
+  it("scores each member inside their own 5-day Season while today's Daily board stays by proofDate", () => {
+    const asOf = '2027-01-14';
+    const aisha: LeagueMemberInput = {
+      id: 'aisha',
+      anchor: '2027-01-10', // asOf = her Season 1 Day 5
+      plan: { daysOfWeek: EVERY_DAY, minutesTarget: 30 },
+      proofs: [
+        makeProof({ id: 'a1', proofDate: '2027-01-10', score: 5 }),
+        makeProof({ id: 'a2', proofDate: '2027-01-11', score: 8.3 }),
+        makeProof({ id: 'a3', proofDate: '2027-01-12', score: 8.3 }),
+        makeProof({ id: 'a4', proofDate: '2027-01-14', score: 10 }),
+      ],
+    };
+    const rohan: LeagueMemberInput = {
+      id: 'rohan',
+      anchor: '2027-01-13', // asOf = his Season 1 Day 2; Day 1 was his Baseline
+      plan: { daysOfWeek: EVERY_DAY, minutesTarget: 30 },
+      proofs: [
+        makeProof({ id: 'r1', proofDate: '2027-01-13', score: 6.7 }),
+        makeProof({ id: 'r2', proofDate: '2027-01-14', score: 8.3 }),
+      ],
+    };
+
+    const result = computeSeasonLeague({
+      asOf,
+      includeAsOfDay: true,
+      anchor: '2027-01-10',
+      members: [aisha, rohan],
+    });
+    expect(result.seasonNo).toBe(1);
+    expect(result.seasonProofDates).toEqual(['2027-01-10', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14']);
+
+    const a = memberResult(result, 'aisha');
+    const r = memberResult(result, 'rohan');
+    expect(a.status).toBe('ranked');
+    expect(a.baselineProofId).toBe('a1');
+    expect(a.proofCount).toBe(4);
+    // Aisha: 4 of 5 planned days ended with a valid proof (13 Jan missed).
+    expectClose(a.consistency, 4 / 5);
+
+    expect(r.status).toBe('ranked');
+    expect(r.baselineProofId).toBe('r1');
+    expect(r.proofCount).toBe(2);
+    // Rohan's Season window is 13–17 Jan, so only Day 1 and Day 2 have ended.
+    expectClose(r.consistency, 1);
+
+    // Daily board ranks both members' 14 Jan full ranked proofs by proofDate (score → explain → evidence).
+    expect(result.dailyBoard.proofDate).toBe(asOf);
+    expect(result.dailyBoard.entries.map((e) => e.proofId)).toEqual(['a4', 'r2']);
+    expect(result.dailyBoard.entries.map((e) => e.rank)).toEqual([1, 2]);
+    expect(result.dailyBoard.dailyChampIds).toEqual(['aisha']);
+
+    // A member's current-Season number follows their own anchor.
+    expect(issueNoFor('2027-01-13', '2027-01-14')).toBe(2);
+    expect(seasonNoFor(issueNoFor('2027-01-13', '2027-01-14'))).toBe(1);
+  });
+
+  it('defaults to the legacy anchor when no anchors are passed (pure tests / demo data unchanged)', () => {
+    const result = computeSeasonLeague({
+      asOf: S1[4],
+      members: [makeMember('solo', [makeProof({ id: 'p1', proofDate: S1[0], score: 5 }), makeProof({ id: 'p2', proofDate: S1[1], score: 8.3 })])],
+    });
+    expect(result.seasonNo).toBe(1);
+    expect(result.seasonProofDates).toEqual([...S1]);
+  });
 });

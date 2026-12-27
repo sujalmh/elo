@@ -20,6 +20,7 @@ import { AppError } from '@/lib/domain/errors';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasSubmittedProofOn, requireActiveCrew } from '@/lib/authz';
 import { getSkillAndPlanById } from '@/lib/services/profiles';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { buildFeedback } from '@/lib/services/feedback';
 import { applyProofRatingSafely } from '@/lib/services/skillRatings';
 import { deriveNotebookStatus, resolveNotebookTitle, type NotebookEntryInput, type NotebookTransitionProof } from '@/lib/scoring/progression';
@@ -186,7 +187,7 @@ export async function vouchProof(
   const uncertainJson = { evidence: false, explain: false, struggle: false };
 
   // Determine Baseline: first scored full (non-rescue, non-bonus) proof of the Season.
-  const season = seasonProofDatesFor(proof.proof_date);
+  const season = seasonProofDatesFor(await getSeasonAnchor(proof.user_id, admin), proof.proof_date);
   const isFull = mode === 'full';
   let isBaseline = false;
   let seasonScored: { id: string; proof_date: string; created_at: string; is_baseline: boolean }[] = [];

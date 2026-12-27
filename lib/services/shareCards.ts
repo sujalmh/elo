@@ -26,8 +26,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getActiveSkillAndPlan, getSkillAndPlanById, getSkillsWithPlans } from '@/lib/services/profiles';
 import {
   cutoffAt,
+  resolveSeasonAnchor,
   seasonProofDatesFor,
 } from '@/lib/scoring/calendar';
+import { getSeasonAnchors } from '@/lib/services/seasonAnchor';
 import { countsForStreak, evaluateUserStreakState, type StreakDayInput } from '@/lib/scoring/streak';
 import { computeSeasonLeague, type LeagueMemberInput, type LeagueProofInput } from '@/lib/scoring/league';
 import {
@@ -236,10 +238,6 @@ async function computeBeat(
   proof: ProofRow,
   scorerId: string,
 ): Promise<{ k: number; of: number } | null> {
-  const seasonDates = seasonProofDatesFor(proof.proof_date);
-  const first = seasonDates[0];
-  const last = seasonDates[seasonDates.length - 1];
-
   const { data: membersData, error: membersError } = await admin
     .from('crew_members')
     .select('user_id')
@@ -252,6 +250,15 @@ async function computeBeat(
   }
   const memberIds = (membersData ?? []).map((m) => (m as { user_id: string }).user_id);
   if (memberIds.length < 2 || !memberIds.includes(scorerId)) return null;
+
+  // Each Crewmate's own Season window containing the proof's day; fetch the union so every
+  // member's baseline/ranked status on that day's Daily board is computed from real rows.
+  const anchorByUser = await getSeasonAnchors(memberIds, admin);
+  const windows = memberIds.map((id) => seasonProofDatesFor(resolveSeasonAnchor(anchorByUser.get(id)), proof.proof_date));
+  const firsts = windows.map((dates) => dates[0] ?? proof.proof_date).sort();
+  const lasts = windows.map((dates) => dates[dates.length - 1] ?? proof.proof_date).sort();
+  const first = firsts[0] ?? proof.proof_date;
+  const last = lasts[lasts.length - 1] ?? proof.proof_date;
 
   const { data: skillsData } = await admin
     .from('skills')
@@ -332,11 +339,17 @@ async function computeBeat(
 
   const leagueMembers: LeagueMemberInput[] = memberIds.map((id) => ({
     id,
+    anchor: anchorByUser.get(id),
     plan: planByUser.get(id) ?? { daysOfWeek: [false, true, true, true, true, true, false], minutesTarget: 20 },
     proofs: proofsByUser.get(id) ?? [],
   }));
 
-  const league = computeSeasonLeague({ asOf: proof.proof_date, includeAsOfDay: false, members: leagueMembers });
+  const league = computeSeasonLeague({
+    asOf: proof.proof_date,
+    includeAsOfDay: false,
+    anchor: anchorByUser.get(scorerId),
+    members: leagueMembers,
+  });
   const self = league.dailyBoard.entries.find((entry) => entry.proofId === proof.id);
   if (!self) return null;
   const beaten = league.dailyBoard.entries.filter((entry) => entry.memberId !== scorerId && entry.rank > self.rank).length;
@@ -402,12 +415,15 @@ export async function createShareCard(
 
   const { data: profileData } = await admin
     .from('profiles')
-    .select('display_name, share_reading_public')
+    .select('display_name, share_reading_public, season_anchor_date')
     .eq('id', userId)
     .maybeSingle();
   const sharerName = (profileData as { display_name?: string } | null)?.display_name?.trim() || 'Learner';
   const shareReadingPublic =
     (profileData as { share_reading_public?: boolean } | null)?.share_reading_public === true;
+  const seasonAnchor = resolveSeasonAnchor(
+    (profileData as { season_anchor_date?: string | null } | null)?.season_anchor_date,
+  );
 
   // Reading context is snapshotted ONLY for authors who explicitly opted in
   // (`share_reading_public = true`); the public reader re-checks the flag before showing it.
@@ -438,7 +454,7 @@ export async function createShareCard(
     .order('created_at', { ascending: true });
   if (userProofsError) dbFail('user proofs read', userProofsError);
   const userProofs = (userProofsData ?? []) as ProofRow[];
-  const seasonDates = seasonProofDatesFor(proof.proof_date);
+  const seasonDates = seasonProofDatesFor(seasonAnchor, proof.proof_date);
   const seasonSet = new Set(seasonDates);
   const seasonProofs = userProofs.filter((row) => seasonSet.has(row.proof_date));
   const growthMap = growthTilesForProofs(seasonProofs);
@@ -490,6 +506,7 @@ export async function createShareCard(
     now: onProofDate,
     plan: { daysOfWeek: plan.daysOfWeek },
     days: streakDays,
+    anchor: seasonAnchor,
   });
   const streak = countsForStreak(proof.status, mode) ? Math.max(streakResult.currentStreak, 1) : streakResult.currentStreak;
 

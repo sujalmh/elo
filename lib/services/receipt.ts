@@ -26,6 +26,7 @@ import { getEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getActiveSkillAndPlan, getSkillAndPlanById } from '@/lib/services/profiles';
 import { signPracticePhoto } from '@/lib/services/photos';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { loadStreakSummaryForUser } from '@/lib/services/streakView';
 import { fallbackFeedback } from '@/lib/services/feedback';
 import { cutoffAt, seasonDayFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
@@ -334,8 +335,8 @@ export async function buildReceipt(
   const targetMinutes = plan?.minutesTarget ?? 20;
   const practicePhotoUrl = await signPracticePhoto(admin, checkin?.photo_path ?? null);
 
-  // Season peers for derived Growth.
-  const seasonDates = seasonProofDatesFor(row.proof_date);
+  // Season peers for derived Growth (the learner's own Season window).
+  const seasonDates = seasonProofDatesFor(await getSeasonAnchor(userId, admin), row.proof_date);
   const { data: seasonProofsData } = await admin
     .from('proofs')
     .select('id, proof_date, is_bonus, is_rescue, status, performance_score, created_at')

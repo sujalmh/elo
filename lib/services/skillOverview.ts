@@ -21,6 +21,7 @@ import { getEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getSkillEloForSkill } from '@/lib/services/skillRatings';
 import { getActiveSkillAndPlan } from '@/lib/services/profiles';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { buildTwoMinPlan } from '@/lib/services/plan';
 import { signPracticePhotos } from '@/lib/services/photos';
 import {
@@ -85,12 +86,12 @@ function weekdayFor(date: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-function emptyLogEntry(date: string, status: PracticeLogStatus): PracticeLogEntry {
+function emptyLogEntry(date: string, status: PracticeLogStatus, anchor: string): PracticeLogEntry {
   return {
     proofId: null,
     proofDate: date,
-    issueNo: issueNoFor(date),
-    event: eventForProofDate(date),
+    issueNo: issueNoFor(anchor, date),
+    event: eventForProofDate(anchor, date),
     dayStatus: status,
     loggedMinutes: null,
     note: null,
@@ -124,7 +125,8 @@ export async function getSkillOverview(
   const mappedPlan: HabitPlan = plan;
 
   const proofDate = proofDateFor(now);
-  const seasonDates = seasonProofDatesFor(proofDate);
+  const seasonAnchor = await getSeasonAnchor(userId, admin);
+  const seasonDates = seasonProofDatesFor(seasonAnchor, proofDate);
   const seasonSet = new Set(seasonDates);
   const seasonStart = seasonDates[0];
   const seasonEnd = seasonDates[seasonDates.length - 1];
@@ -180,12 +182,14 @@ export async function getSkillOverview(
   });
   const memberInput: LeagueMemberInput = {
     id: userId,
+    anchor: seasonAnchor,
     plan: { daysOfWeek: mappedPlan.daysOfWeek, minutesTarget: mappedPlan.minutesTarget },
     proofs: seasonLeagueProofs,
   };
   const league = computeSeasonLeague({
     asOf: proofDate,
     includeAsOfDay: isProofDateClosed(proofDate, now),
+    anchor: seasonAnchor,
     members: [memberInput],
   });
   const member = league.members[0];
@@ -210,6 +214,7 @@ export async function getSkillOverview(
     now,
     plan: { daysOfWeek: mappedPlan.daysOfWeek },
     days: streakDays,
+    anchor: seasonAnchor,
   });
 
   const includeAsOfDay = isProofDateClosed(proofDate, now);
@@ -298,7 +303,7 @@ export async function getSkillOverview(
       if (checkin) {
         // Practice logged (with optional photo/note) without a proof — e.g. extra practice.
         return {
-          ...emptyLogEntry(date, 'logged'),
+          ...emptyLogEntry(date, 'logged', seasonAnchor),
           loggedMinutes: Number(checkin.logged_minutes),
           note: checkin.log_note,
           photoUrl,
@@ -311,7 +316,7 @@ export async function getSkillOverview(
         : date === proofDate
           ? 'pending'
           : 'missed';
-      return emptyLogEntry(date, status);
+      return emptyLogEntry(date, status, seasonAnchor);
     }
 
     let status: PracticeLogStatus;
@@ -333,7 +338,7 @@ export async function getSkillOverview(
     return {
       proofId: row.id,
       proofDate: date,
-      issueNo: row.issue_no || issueNoFor(date),
+      issueNo: row.issue_no || issueNoFor(seasonAnchor, date),
       event: row.event_type,
       dayStatus: status,
       loggedMinutes: proofCheckin ? Number(proofCheckin.logged_minutes) : null,

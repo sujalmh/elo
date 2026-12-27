@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_SEASON_ANCHOR,
   addDays,
   cutoffAt,
   dayOfWeekFor,
@@ -8,10 +9,13 @@ import {
   eventForProofDate,
   isProofDateClosed,
   isScheduledOn,
+  isValidProofDate,
   issueDateFor,
   issueNoFor,
   proofDateFor,
   proofDayStartAt,
+  resolveSeasonAnchor,
+  seasonClockFor,
   seasonDayFor,
   seasonNoFor,
   seasonProofDatesFor,
@@ -112,6 +116,98 @@ describe('Issues, Seasons and events', () => {
     expect(daysBetween('2026-12-25', '2026-12-29')).toBe(4);
     expect(daysBetween('2026-12-29', '2026-12-30')).toBe(1);
     expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1);
+  });
+});
+
+describe('per-user Season anchor (new learner starts at Day 1)', () => {
+  const anchor = '2027-01-10';
+
+  it('Day 1..5 → Teach It, Tricky Bit, From Memory, Remix, Before & After, then Season 2 Day 1', () => {
+    const days = [0, 1, 2, 3, 4].map((i) => addDays(anchor, i));
+    expect(days.map((d) => issueNoFor(anchor, d))).toEqual([1, 2, 3, 4, 5]);
+    expect(days.map((d) => eventForProofDate(anchor, d))).toEqual([
+      'teach_it',
+      'tricky_bit',
+      'from_memory',
+      'remix',
+      'before_after',
+    ]);
+    expect(days.map((d) => seasonNoFor(issueNoFor(anchor, d)))).toEqual([1, 1, 1, 1, 1]);
+    expect(days.map((d) => seasonDayFor(issueNoFor(anchor, d)))).toEqual([1, 2, 3, 4, 5]);
+
+    const season2Day1 = addDays(anchor, 5);
+    expect(issueNoFor(anchor, season2Day1)).toBe(6);
+    expect(seasonNoFor(6)).toBe(2);
+    expect(seasonDayFor(6)).toBe(1);
+    expect(eventForProofDate(anchor, season2Day1)).toBe('teach_it');
+    expect(issueDateFor(anchor, 6)).toBe(season2Day1);
+    expect(seasonProofDatesFor(anchor, season2Day1)).toEqual(
+      [0, 1, 2, 3, 4].map((i) => addDays(season2Day1, i)),
+    );
+    expect(seasonProofDatesFor(anchor, addDays(anchor, 11))).toEqual(
+      [0, 1, 2, 3, 4].map((i) => addDays(anchor, 10 + i)),
+    );
+  });
+
+  it('keeps days 1..5 in the anchored Season and starts Season 2 on day 6', () => {
+    expect(seasonProofDatesFor(anchor, anchor)).toEqual([0, 1, 2, 3, 4].map((i) => addDays(anchor, i)));
+    expect(seasonProofDatesFor(anchor, addDays(anchor, 4))).toEqual(
+      [0, 1, 2, 3, 4].map((i) => addDays(anchor, i)),
+    );
+    expect(seasonNoFor(issueNoFor(anchor, addDays(anchor, 4)))).toBe(1);
+    expect(seasonNoFor(issueNoFor(anchor, addDays(anchor, 5)))).toBe(2);
+  });
+
+  it('clamps days before the anchor to Issue 1 / Season 1 defensively', () => {
+    const before = addDays(anchor, -3);
+    expect(issueNoFor(anchor, before)).toBe(1);
+    expect(seasonDayFor(issueNoFor(anchor, before))).toBe(1);
+    expect(eventForProofDate(anchor, before)).toBe('teach_it');
+    expect(seasonProofDatesFor(anchor, before)).toEqual([0, 1, 2, 3, 4].map((i) => addDays(anchor, i)));
+  });
+
+  it('seasonClockFor gives a brand-new learner Day 1 (Issue 1, Season 1, Teach It) and keeps demo users on Dec 25', () => {
+    expect(seasonClockFor(anchor, anchor)).toEqual({
+      anchor,
+      issueNo: 1,
+      seasonNo: 1,
+      seasonDay: 1,
+      event: 'teach_it',
+    });
+    expect(seasonClockFor(anchor, addDays(anchor, 2))).toMatchObject({
+      issueNo: 3,
+      seasonNo: 1,
+      seasonDay: 3,
+      event: 'from_memory',
+    });
+    expect(seasonClockFor(anchor, addDays(anchor, 5))).toMatchObject({
+      issueNo: 6,
+      seasonNo: 2,
+      seasonDay: 1,
+      event: 'teach_it',
+    });
+    // Demo users stay anchored at 2026-12-25 (worked example: 27 Dec = Day 3 From Memory).
+    expect(seasonClockFor('2026-12-25', '2026-12-27')).toMatchObject({
+      issueNo: 3,
+      seasonNo: 1,
+      seasonDay: 3,
+      event: 'from_memory',
+    });
+    // Legacy one-argument signatures still default to 2026-12-25.
+    expect(issueNoFor('2026-12-27')).toBe(3);
+    expect(eventForProofDate('2026-12-27')).toBe('from_memory');
+    expect(seasonProofDatesFor('2026-12-27')).toEqual([...S1]);
+  });
+
+  it('resolveSeasonAnchor falls back to the legacy anchor for missing or malformed values', () => {
+    expect(resolveSeasonAnchor(anchor)).toBe(anchor);
+    expect(resolveSeasonAnchor(null)).toBe(DEFAULT_SEASON_ANCHOR);
+    expect(resolveSeasonAnchor(undefined)).toBe(DEFAULT_SEASON_ANCHOR);
+    expect(resolveSeasonAnchor('')).toBe(DEFAULT_SEASON_ANCHOR);
+    expect(resolveSeasonAnchor('2027-02-30')).toBe(DEFAULT_SEASON_ANCHOR);
+    expect(resolveSeasonAnchor('not-a-date')).toBe(DEFAULT_SEASON_ANCHOR);
+    expect(isValidProofDate('2027-01-10')).toBe(true);
+    expect(isValidProofDate('2027-13-01')).toBe(false);
   });
 });
 

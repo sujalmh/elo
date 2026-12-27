@@ -194,9 +194,9 @@ async function insertScoredProof(args: {
     checkin_id: args.checkinId,
     user_id: args.userId,
     crew_id: args.crewId,
-    issue_no: issueNoFor(args.proofDate),
+    issue_no: issueNoFor(PROOF_DATE, args.proofDate),
     proof_date: args.proofDate,
-    event_type: eventForProofDate(args.proofDate),
+    event_type: eventForProofDate(PROOF_DATE, args.proofDate),
     is_baseline: args.isBaseline === true,
     is_bonus: args.isBonus === true,
     is_rescue: false,
@@ -494,8 +494,8 @@ async function main(): Promise<void> {
   check(context.skill.id === guitarId && context.plan.minutesTarget === 20, 'context returns own skill + plan', context.skill);
   check(context.checkin.photoUrl === photoStored.photoUrl || Boolean(context.checkin.photoUrl), 'context photoUrl', context.checkin.photoUrl);
   check(context.checkin.logNote === 'Practised guitar chords' && context.checkin.skillId === guitarId, 'context checkin fields', context.checkin);
-  check(context.mode === 'full' && context.existingProof === null && context.event === eventForProofDate(PROOF_DATE), 'context mode/event/proof');
-  check(context.issueNo === issueNoFor(PROOF_DATE), 'context issueNo');
+  check(context.mode === 'full' && context.existingProof === null && context.event === eventForProofDate(PROOF_DATE, PROOF_DATE), 'context mode/event/proof');
+  check(context.issueNo === issueNoFor(PROOF_DATE, PROOF_DATE), 'context issueNo');
   await expectAppError(
     () => getCheckinContext(crewmateId, guitarCheckin.checkinId, admin),
     /couldn't find|not_found/i,

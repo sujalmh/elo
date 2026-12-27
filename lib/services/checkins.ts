@@ -32,6 +32,7 @@ import {
   type PracticePhotoInput,
 } from '@/lib/services/photos';
 import { mapProofSummary } from '@/lib/services/bootstrap';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { cutoffAt, eventForProofDate, isScheduledOn, issueNoFor, proofDateFor } from '@/lib/scoring/calendar';
 import { deriveCheckinMode, fullThreshold, showUpTile } from '@/lib/scoring/proofScore';
 
@@ -341,7 +342,10 @@ export async function getCheckinContext(
   if (!entry) {
     throw new AppError('proof_state_invalid', 'Finish onboarding before recording your proof.');
   }
-  const photoUrl = await signPracticePhoto(admin, row.photo_path);
+  const [photoUrl, anchor] = await Promise.all([
+    signPracticePhoto(admin, row.photo_path),
+    getSeasonAnchor(userId, admin),
+  ]);
 
   const { data: proofData, error: proofError } = await admin
     .from('proofs')
@@ -395,8 +399,8 @@ export async function getCheckinContext(
     },
     skill: entry.skill,
     plan: entry.plan,
-    event: eventForProofDate(row.proof_date),
-    issueNo: issueNoFor(row.proof_date),
+    event: eventForProofDate(anchor, row.proof_date),
+    issueNo: issueNoFor(anchor, row.proof_date),
     mode,
     existingProof,
   };

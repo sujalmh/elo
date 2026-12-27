@@ -15,8 +15,9 @@ import {
 import { isOllieLang } from '@/lib/domain/types';
 import { requireSarvamEnv } from '@/lib/env';
 import { synthesizeAndStore, ttsSpeakerFor } from '@/lib/sarvam/client';
-import { eventForIssueNo, issueNoFor, proofDateFor, seasonDayFor, seasonNoFor } from '@/lib/scoring/calendar';
+import { eventForProofDate, issueNoFor, proofDateFor, seasonDayFor, seasonNoFor } from '@/lib/scoring/calendar';
 import { getBootstrap } from '@/lib/services/bootstrap';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 
 function logTtsFallback(error: unknown): void {
   const code =
@@ -92,7 +93,8 @@ export async function getOllieBrief(
     };
   } else {
     const proofDate = proofDateFor(now);
-    const issueNo = issueNoFor(proofDate);
+    const seasonAnchor = await getSeasonAnchor(userId, admin);
+    const issueNo = issueNoFor(seasonAnchor, proofDate);
     const state: OllieBriefStateKey = crew ? 'setup_skill' : 'setup_crew';
     date = proofDate;
     input = {
@@ -100,7 +102,7 @@ export async function getOllieBrief(
       language,
       seasonNo: seasonNoFor(issueNo),
       seasonDay: seasonDayFor(issueNo),
-      event: eventForIssueNo(issueNo),
+      event: eventForProofDate(seasonAnchor, proofDate),
       skillName: null,
       focus: null,
       streak: 0,

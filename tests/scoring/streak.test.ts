@@ -34,6 +34,30 @@ function userStreak(
   return { input, result: evaluateUserStreakState(input) };
 }
 
+describe('User streak: per-user Season anchor', () => {
+  it('charges a U-turn to the learner’s own Season window', () => {
+    const days = [valid('2027-01-10'), valid('2027-01-11'), valid('2027-01-12'), valid('2027-01-14')];
+    const now = utc('2027-01-14T06:30:00.000Z'); // 12:00 IST on 14 Jan 2027
+    const anchored = evaluateUserStreakState({
+      now,
+      plan: { daysOfWeek: EVERY_DAY },
+      days,
+      anchor: '2027-01-10',
+    });
+    expect(anchored.currentStreak).toBe(4);
+    expect(anchored.uTurnBySeason).toEqual({ 1: true });
+    expect(anchored.uTurnUsed).toBe(true);
+    expect(anchored.uTurnSeason).toBe(1);
+
+    // With the legacy 25 Dec anchor the same missed day (13 Jan) falls in Season 4, not today's Season 5.
+    const legacy = evaluateUserStreakState({ now, plan: { daysOfWeek: EVERY_DAY }, days });
+    expect(legacy.currentStreak).toBe(4);
+    expect(legacy.uTurnBySeason).toEqual({ 4: true });
+    expect(legacy.uTurnUsed).toBe(false);
+    expect(legacy.uTurnSeason).toBe(4);
+  });
+});
+
 describe('User streak: scheduled days, rest days and cutoff', () => {
   it('a missed scheduled day pauses after its 04:00 IST cutoff, not before', () => {
     const days = [valid('2026-12-28')];

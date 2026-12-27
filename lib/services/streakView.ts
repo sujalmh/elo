@@ -5,8 +5,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { HabitPlan, SeasonDayState, StreakSummary } from '@/lib/contracts';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getSkillsWithPlans } from '@/lib/services/profiles';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { unionDaysOfWeek } from '@/lib/domain/skills';
 import {
+  DEFAULT_SEASON_ANCHOR,
   addDays,
   cutoffAt,
   daysBetween,
@@ -57,8 +59,12 @@ function scoreOf(row: StreakProofLite): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function dayBase(date: string): Pick<SeasonDayState, 'day' | 'proofDate' | 'event'> {
-  return { day: seasonDayFor(issueNoFor(date)), proofDate: date, event: eventForProofDate(date) };
+function dayBase(date: string, anchor: string): Pick<SeasonDayState, 'day' | 'proofDate' | 'event'> {
+  return {
+    day: seasonDayFor(issueNoFor(anchor, date)),
+    proofDate: date,
+    event: eventForProofDate(anchor, date),
+  };
 }
 
 function buildSeasonDays(
@@ -67,8 +73,9 @@ function buildSeasonDays(
   allProofs: StreakProofLite[],
   streakState: 'active' | 'paused' | 'none',
   uTurnChargedThisSeason: boolean,
+  anchor: string,
 ): SeasonDayState[] {
-  const seasonDates = seasonProofDatesFor(proofDate);
+  const seasonDates = seasonProofDatesFor(anchor, proofDate);
   const seasonSet = new Set(seasonDates);
   const rowsByDate = new Map<string, StreakProofLite[]>();
   for (const row of allProofs) {
@@ -84,7 +91,7 @@ function buildSeasonDays(
   let streakStarted = false;
 
   for (const date of seasonDates) {
-    const base = dayBase(date);
+    const base = dayBase(date, anchor);
     const rows = rowsByDate.get(date) ?? [];
     const scored = rows.find((row) => row.is_bonus !== true && row.status === 'scored') ?? null;
     const provisional = rows.find((row) => row.is_bonus !== true && row.status === 'needs_witness') ?? null;
@@ -146,15 +153,16 @@ export function summarizeStreak(
   allProofs: StreakProofLite[],
   plan: HabitPlan,
   now: Date = new Date(),
+  anchor: string = DEFAULT_SEASON_ANCHOR,
 ): StreakSummary {
   const proofDate = proofDateFor(now);
-  const seasonNo = seasonNoFor(issueNoFor(proofDate));
+  const seasonNo = seasonNoFor(issueNoFor(anchor, proofDate));
   const days: StreakDayInput[] = allProofs.map((row) => ({
     proofDate: row.proof_date,
     validProof: countsForStreak(row.status as never, modeOf(row)),
     technicalPending: row.status === 'failed' && row.error_code !== 'discarded_take',
   }));
-  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: plan.daysOfWeek }, days });
+  const result = evaluateUserStreakState({ now, plan: { daysOfWeek: plan.daysOfWeek }, days, anchor });
   const scheduledToday = isScheduledOn(proofDate, plan.daysOfWeek);
   const todayHasValid = allProofs.some(
     (row) => row.proof_date === proofDate && countsForStreak(row.status as never, modeOf(row)),
@@ -173,7 +181,7 @@ export function summarizeStreak(
     uTurnUsed: uTurnCharged,
     uTurnAvailable: !uTurnCharged,
     comebackEarned: result.comeback === true,
-    seasonDays: buildSeasonDays(proofDate, plan, allProofs, result.state, uTurnCharged),
+    seasonDays: buildSeasonDays(proofDate, plan, allProofs, result.state, uTurnCharged, anchor),
   };
 }
 
@@ -189,6 +197,7 @@ export async function loadStreakSummaryForUser(
     shelf.length > 0
       ? { ...shelf[0].plan, daysOfWeek: unionDaysOfWeek(shelf.map((entry) => entry.plan)) }
       : DEFAULT_PLAN;
+  const anchor = await getSeasonAnchor(userId, admin);
   const { data, error } = await admin
     .from('proofs')
     .select('proof_date, is_bonus, is_rescue, status, error_code, performance_score, created_at')
@@ -196,9 +205,9 @@ export async function loadStreakSummaryForUser(
     .order('created_at', { ascending: true });
   if (error) {
     console.error('[streakView] proofs read failed', { code: error.code });
-    return summarizeStreak([], plan, now);
+    return summarizeStreak([], plan, now, anchor);
   }
-  return summarizeStreak((data ?? []) as StreakProofLite[], plan, now);
+  return summarizeStreak((data ?? []) as StreakProofLite[], plan, now, anchor);
 }
 
 /** Whether the given user has a submitted proof on proofDate (feed/audio visibility helper). */

@@ -17,6 +17,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { parseInput } from '@/lib/http';
 import { proofDateFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import {
   isGuardAppError,
   removeTtsAudio,
@@ -208,10 +209,11 @@ export async function getRecallQuestions(
     );
   }
 
-  // The check-in's own skill + ladder + plan + profile language.
-  const [skillEntry, profile] = await Promise.all([
+  // The check-in's own skill + ladder + plan + profile language + Season anchor.
+  const [skillEntry, profile, seasonAnchor] = await Promise.all([
     getSkillAndPlanById(userId, checkin.skill_id, admin),
     getProfile(userId, admin),
+    getSeasonAnchor(userId, admin),
   ]);
   if (!skillEntry) {
     throw AppError.conflict('proof_state_invalid', 'Finish onboarding before starting From Memory.');
@@ -220,7 +222,7 @@ export async function getRecallQuestions(
   const ollieLang: OllieLang = profile.ollieLang;
 
   // Earlier scored proofs of THIS skill from the same Season window (proof_date < today), newest 6.
-  const seasonDates = seasonProofDatesFor(today);
+  const seasonDates = seasonProofDatesFor(seasonAnchor, today);
   const { data: skillCheckins, error: skillCheckinsError } = await admin
     .from('checkins')
     .select('id')

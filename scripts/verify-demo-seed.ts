@@ -710,9 +710,9 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   }
 
   /* ---------- Profiles, skills, plans ---------- */
-  const profiles = await must<Array<{ id: string; display_name: string; ollie_lang: string; avatar_color: string; active_skill_id: string | null; onboarded_at: string | null }>>(
+  const profiles = await must<Array<{ id: string; display_name: string; ollie_lang: string; avatar_color: string; active_skill_id: string | null; onboarded_at: string | null; season_anchor_date?: string | null }>>(
     'profiles',
-    admin.from('profiles').select('id, display_name, ollie_lang, avatar_color, active_skill_id, onboarded_at').in('id', users.map((u) => u.userId)),
+    admin.from('profiles').select('id, display_name, ollie_lang, avatar_color, active_skill_id, onboarded_at, season_anchor_date').in('id', users.map((u) => u.userId)),
   );
   assert.equal(profiles.length, 4);
   const skills = await must<Array<{ id: string; user_id: string; name: string; declared_level: string; ladder_json: unknown; focus_milestone: string | null; active: boolean }>>(
@@ -734,6 +734,7 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     assert.equal(profile.avatar_color, def.avatarColor);
     assert.equal(profile.ollie_lang, OLLIE_LANG);
     assert.ok(profile.onboarded_at, 'onboarded_at must be set');
+    assert.equal(profile.season_anchor_date, SEASON_START, 'demo Season anchor is 2026-12-25');
     const userSkills = skills.filter((s) => s.user_id === user.userId);
     assert.equal(userSkills.length, 1, `${def.displayName} has exactly 1 skill`);
     const skill = userSkills[0];

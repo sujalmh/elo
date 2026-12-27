@@ -10,6 +10,7 @@ import {
   isScheduledOn,
   issueNoFor,
   proofDateFor,
+  resolveSeasonAnchor,
   seasonNoFor,
 } from './calendar';
 
@@ -48,6 +49,8 @@ export interface UserStreakInput {
   now: Date;
   plan: UserStreakPlan;
   days: readonly StreakDayInput[];
+  /** Per-user Season anchor (Proof Date of Issue #1); defaults to the legacy anchor. */
+  anchor?: string;
 }
 
 export interface UserStreakResult {
@@ -74,12 +77,13 @@ interface UserStreakInternal {
   usedSeasons: Set<number>;
 }
 
-function seasonOf(proofDate: string): number {
-  return seasonNoFor(issueNoFor(proofDate));
+function seasonOf(anchor: string, proofDate: string): number {
+  return seasonNoFor(issueNoFor(anchor, proofDate));
 }
 
 function evaluateUserStreak(input: UserStreakInput): UserStreakInternal {
   const today = proofDateFor(input.now);
+  const anchor = resolveSeasonAnchor(input.anchor);
   const { daysOfWeek } = input.plan;
 
   const byDate = new Map<string, { valid: boolean; technicalPending: boolean }>();
@@ -135,7 +139,7 @@ function evaluateUserStreak(input: UserStreakInput): UserStreakInternal {
       } else if (missedScheduledDays.length === 1) {
         const missedDate = missedScheduledDays[0];
         const gap = daysBetween(missedDate, date);
-        const missedSeason = seasonOf(missedDate);
+        const missedSeason = seasonOf(anchor, missedDate);
         if (gap >= 1 && gap <= 2 && !usedSeasons.has(missedSeason)) {
           // U-turn: charged to the Season containing the missed day, streak continues, no Comeback.
           usedSeasons.add(missedSeason);
@@ -165,7 +169,7 @@ function evaluateUserStreak(input: UserStreakInput): UserStreakInternal {
   const uTurnBySeason: Record<number, boolean> = {};
   for (const season of usedSeasons) uTurnBySeason[season] = true;
 
-  const currentSeason = seasonOf(today);
+  const currentSeason = seasonOf(anchor, today);
   return {
     usedSeasons,
     result: {

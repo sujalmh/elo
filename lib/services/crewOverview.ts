@@ -28,6 +28,7 @@ import {
   isScheduledOn,
   issueNoFor,
   proofDateFor,
+  resolveSeasonAnchor,
   seasonDayFor,
   seasonNoFor,
   seasonProofDatesFor,
@@ -75,6 +76,7 @@ interface ProfileLite {
   display_name: string;
   avatar_color: string;
   active_skill_id?: string | null;
+  season_anchor_date?: string | null;
 }
 
 interface MemberRow {
@@ -169,14 +171,6 @@ export async function getCrewOverview(
   const crewId = crewRow.id;
 
   const proofDate = proofDateFor(now);
-  const issueNo = issueNoFor(proofDate);
-  const seasonNo = seasonNoFor(issueNo);
-  const day = seasonDayFor(issueNo);
-  const event = eventForProofDate(proofDate);
-  const seasonDates = seasonProofDatesFor(proofDate);
-  const seasonSet = new Set(seasonDates);
-  const firstDate = seasonDates[0];
-  const lastDate = seasonDates[seasonDates.length - 1];
 
   const memberRows = (Array.isArray(crewRow.crew_members) ? crewRow.crew_members : [])
     .filter((row) => row.active === true && typeof row.user_id === 'string')
@@ -202,7 +196,10 @@ export async function getCrewOverview(
   }
 
   const [{ data: profilesData }, { data: skillsData }] = await Promise.all([
-    admin.from('profiles').select('id, display_name, avatar_color, active_skill_id').in('id', memberIds),
+    admin
+      .from('profiles')
+      .select('id, display_name, avatar_color, active_skill_id, season_anchor_date')
+      .in('id', memberIds),
     admin
       .from('skills')
       .select('id, user_id, name, habit_plans(skill_id, days_of_week, minutes_target)')
@@ -212,6 +209,26 @@ export async function getCrewOverview(
   ]);
   const profileById = new Map<string, ProfileLite>();
   for (const row of (profilesData ?? []) as ProfileLite[]) profileById.set(row.id, row);
+
+  // Per-user Season anchor: each member's own 5-day Season window; the viewer's anchor drives the
+  // Crew header (issue/day/event) and the top-level League season number.
+  const anchorByUser = new Map<string, string>();
+  const seasonWindowsByUser = new Map<string, string[]>();
+  for (const id of memberIds) {
+    const anchor = resolveSeasonAnchor(profileById.get(id)?.season_anchor_date ?? null);
+    anchorByUser.set(id, anchor);
+    seasonWindowsByUser.set(id, seasonProofDatesFor(anchor, proofDate));
+  }
+  const viewerAnchor = anchorByUser.get(viewerId) ?? resolveSeasonAnchor(null);
+  const issueNo = issueNoFor(viewerAnchor, proofDate);
+  const seasonNo = seasonNoFor(issueNo);
+  const day = seasonDayFor(issueNo);
+  const event = eventForProofDate(viewerAnchor, proofDate);
+  const windowDates = [...seasonWindowsByUser.values()];
+  const firstDates = windowDates.map((dates) => dates[0] ?? proofDate).sort();
+  const lastDates = windowDates.map((dates) => dates[dates.length - 1] ?? proofDate).sort();
+  const firstDate = firstDates[0] ?? proofDate;
+  const lastDate = lastDates[lastDates.length - 1] ?? proofDate;
 
   const skills = (skillsData ?? []) as SkillWithPlanRow[];
   const skillById = new Map<string, SkillLite>();
@@ -293,6 +310,7 @@ export async function getCrewOverview(
   }
   const seasonProofsByUser = new Map<string, ProofRow[]>();
   for (const id of memberIds) {
+    const seasonSet = new Set(seasonWindowsByUser.get(id) ?? []);
     seasonProofsByUser.set(
       id,
       (proofsByUser.get(id) ?? []).filter((row) => seasonSet.has(row.proof_date)),
@@ -314,6 +332,7 @@ export async function getCrewOverview(
       now,
       plan: { daysOfWeek: plan.daysOfWeek },
       days: streakInputDays(userId),
+      anchor: anchorByUser.get(userId),
     });
     currentStreakByUser.set(userId, streak.currentStreak);
 
@@ -331,11 +350,16 @@ export async function getCrewOverview(
         minutes: Number(checkin?.logged_minutes ?? 0),
       };
     });
-    return { id: userId, plan, proofs };
+    return { id: userId, anchor: anchorByUser.get(userId), plan, proofs };
   });
 
   const includeAsOfDay = isProofDateClosed(proofDate, now);
-  const seasonLeague = computeSeasonLeague({ asOf: proofDate, includeAsOfDay, members: leagueMembers });
+  const seasonLeague = computeSeasonLeague({
+    asOf: proofDate,
+    includeAsOfDay,
+    anchor: viewerAnchor,
+    members: leagueMembers,
+  });
   const leagueResultById = new Map(seasonLeague.members.map((m) => [m.memberId, m]));
 
   // Growth lookup per member (derived from ordered scored proofs in the Season).

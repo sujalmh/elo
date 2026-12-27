@@ -3,7 +3,7 @@
 
 import { LEAGUE_WEIGHTS } from '@/lib/contracts';
 import type { ProofMode, ProofStatus, Tier } from '@/lib/domain/types';
-import { addDays, isScheduledOn, issueNoFor, seasonNoFor, seasonProofDatesFor } from './calendar';
+import { addDays, isScheduledOn, issueNoFor, resolveSeasonAnchor, seasonNoFor, seasonProofDatesFor } from './calendar';
 import { deriveGrowthTiles, type GrowthProofInput } from './growth';
 import { applyRescueCap, round1, type Tile } from './proofScore';
 
@@ -32,6 +32,8 @@ export interface LeagueMemberInput {
   id: string;
   plan: LeaguePlanInput;
   proofs: readonly LeagueProofInput[];
+  /** Per-user Season anchor (Proof Date of the learner's Issue #1); defaults to the legacy anchor. */
+  anchor?: string;
 }
 
 export interface SeasonLeagueInput {
@@ -39,6 +41,8 @@ export interface SeasonLeagueInput {
   asOf: string;
   /** Count `asOf` as an ended planned day for Consistency (default true). Pass false while today is open. */
   includeAsOfDay?: boolean;
+  /** Top-level Season anchor (viewer/legacy); each member may carry their own `anchor`. */
+  anchor?: string;
   members: readonly LeagueMemberInput[];
 }
 
@@ -293,12 +297,16 @@ function compareLeague(a: MemberLeagueResult, b: MemberLeagueResult): number {
 export function computeSeasonLeague(input: SeasonLeagueInput): SeasonLeagueResult {
   const { asOf, members } = input;
   const includeAsOfDay = input.includeAsOfDay ?? true;
-  const seasonDates = seasonProofDatesFor(asOf);
-  const seasonDateSet = new Set(seasonDates);
+  const topAnchor = resolveSeasonAnchor(input.anchor);
+  const seasonDates = seasonProofDatesFor(topAnchor, asOf);
 
-  const cores = members.map((member) =>
-    computeMember(member, seasonDates, seasonDateSet, asOf, includeAsOfDay),
-  );
+  // Each member's Season window follows their own anchor; the Daily board still ranks today's
+  // (asOf) full ranked proofs by proofDate.
+  const cores = members.map((member) => {
+    const anchor = resolveSeasonAnchor(member.anchor ?? topAnchor);
+    const memberDates = seasonProofDatesFor(anchor, asOf);
+    return computeMember(member, memberDates, new Set(memberDates), asOf, includeAsOfDay);
+  });
   const results = cores.map((core) => core.result);
 
   // League ranking (competition ranking, eligible only).
@@ -348,7 +356,7 @@ export function computeSeasonLeague(input: SeasonLeagueInput): SeasonLeagueResul
 
   return {
     asOf,
-    seasonNo: seasonNoFor(issueNoFor(asOf)),
+    seasonNo: seasonNoFor(issueNoFor(topAnchor, asOf)),
     seasonProofDates: seasonDates,
     members: results,
     mostImprovedUserIds: mostImproved.map((m) => m.memberId),

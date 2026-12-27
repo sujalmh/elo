@@ -48,6 +48,7 @@ import { assertCanViewProof, getActiveMembership } from '@/lib/authz';
 import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
 import { signTtsAudio } from '@/lib/sarvam/client';
 import { applyProofRatingSafely } from '@/lib/services/skillRatings';
+import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { mapProofSummary } from '@/lib/services/bootstrap';
 import { getReceipt } from '@/lib/services/receipt';
 import { buildFeedbackLines } from '@/lib/services/feedback';
@@ -561,8 +562,9 @@ async function findEarliestSeasonProof(
   admin: SupabaseClient,
   userId: string,
   proofDate: string,
+  anchor: string,
 ): Promise<ReferenceProof | null> {
-  const earlierDates = seasonProofDatesFor(proofDate).filter((date) => date < proofDate);
+  const earlierDates = seasonProofDatesFor(anchor, proofDate).filter((date) => date < proofDate);
   if (earlierDates.length === 0) return null;
   const { data, error } = await admin
     .from('proofs')
@@ -802,6 +804,7 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
   const userId = proof.user_id;
   const proofDate = proof.proof_date;
   const event = proof.event_type;
+  const seasonAnchor = await getSeasonAnchor(userId, admin);
 
   const baseUpdates: Record<string, unknown> = {
     ...updates,
@@ -851,7 +854,7 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
   // Baseline = first valid full (non-Rescue, non-Bonus) scored proof in the Season.
   let isBaseline = false;
   if (!isRescue && !isBonus) {
-    const earlierDates = seasonProofDatesFor(proofDate).filter((date) => date < proofDate);
+    const earlierDates = seasonProofDatesFor(seasonAnchor, proofDate).filter((date) => date < proofDate);
     if (earlierDates.length === 0) {
       isBaseline = true;
     } else {
@@ -874,7 +877,7 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
   }
 
   // Growth tile overlay from the user's chronological Season scored proofs (incl. current).
-  const seasonDates = seasonProofDatesFor(proofDate);
+  const seasonDates = seasonProofDatesFor(seasonAnchor, proofDate);
   const { data: seasonProofs, error: seasonError } = await admin
     .from('proofs')
     .select('id, proof_date, created_at, is_bonus, is_rescue, performance_score')
@@ -1471,15 +1474,18 @@ export async function submitProof(
     throw new AppError('proof_state_invalid', 'That check-in is from another day. Check in again today.');
   }
   const mode: ProofMode = checkin.is_bonus ? 'bonus' : checkin.mode === 'rescue' ? 'rescue' : 'full';
-  const event = eventForProofDate(proofDate);
-  const issueNo = issueNoFor(proofDate);
   // Multi-skill: prompts, plan threshold and feedback always come from the check-in's own skill.
   const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
   if (!skillEntry) {
     throw new AppError('proof_state_invalid', 'Finish onboarding before recording your proof.');
   }
   const { skill, plan } = skillEntry;
-  const profile = await getProfile(userId, admin);
+  const [profile, seasonAnchor] = await Promise.all([
+    getProfile(userId, admin),
+    getSeasonAnchor(userId, admin),
+  ]);
+  const event = eventForProofDate(seasonAnchor, proofDate);
+  const issueNo = issueNoFor(seasonAnchor, proofDate);
 
   let audioMime: string | null = null;
   let audioExt: string | null = null;
@@ -1735,7 +1741,7 @@ export async function submitProof(
   /* ---- 6. Before & After reference + insert the proof row ---------- */
 
   if (!recallRequired && event === 'before_after' && mode === 'full' && !checkin.is_bonus) {
-    const reference = await findEarliestSeasonProof(admin, userId, proofDate);
+    const reference = await findEarliestSeasonProof(admin, userId, proofDate, seasonAnchor);
     sourceProofIds = reference ? [reference.proofId] : [];
   }
 

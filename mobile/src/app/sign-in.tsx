@@ -5,21 +5,47 @@ import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
+import { GoogleAuthBlock } from '@/components/GoogleAuthBlock';
 import { OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { PopIn, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { signInWithGoogleBrowser } from '@/lib/googleAuth';
+
+const GOOGLE_FALLBACK =
+  "Google sign-in didn't work just now. Try again, or use email and password.";
 
 export default function SignInScreen() {
-  const { signIn } = useAuth();
+  const { signIn, signInWithGoogleTokens } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  const googleSignIn = async () => {
+    if (busy || googleBusy) return;
+    setError(null);
+    setGoogleBusy(true);
+    try {
+      const result = await signInWithGoogleBrowser();
+      if (result.status === 'cancelled') return;
+      if (result.status === 'error') {
+        setError(result.message);
+        return;
+      }
+      await signInWithGoogleTokens(result.tokens);
+      router.replace('/');
+    } catch {
+      setError(GOOGLE_FALLBACK);
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || googleBusy) return;
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       setError('Enter the email address you signed up with.');
@@ -102,6 +128,13 @@ export default function SignInScreen() {
         <View style={styles.formCard}>
           {error ? <ErrorBanner message={error} /> : null}
 
+          <GoogleAuthBlock
+            testID="signin-google"
+            loading={googleBusy}
+            disabled={busy}
+            onPress={() => void googleSignIn()}
+          />
+
           <Field
             testID="signin-email"
             label="Email"
@@ -117,7 +150,7 @@ export default function SignInScreen() {
             autoComplete="email"
             textContentType="emailAddress"
             returnKeyType="next"
-            editable={!busy}
+            editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
           <Field
@@ -135,7 +168,7 @@ export default function SignInScreen() {
             textContentType="password"
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
-            editable={!busy}
+            editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
 
@@ -144,6 +177,7 @@ export default function SignInScreen() {
             label={busy ? 'Signing in…' : 'Sign in'}
             onPress={() => void submit()}
             loading={busy}
+            disabled={googleBusy}
             style={{ marginTop: 4 }}
           />
         </View>

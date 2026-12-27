@@ -75,15 +75,16 @@ Expo inlines `EXPO_PUBLIC_*` variables at bundle time. Copy `mobile/.env.example
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | `https://elo-lyart-ten.vercel.app` | API origin. Point at a local Next.js server with `EXPO_PUBLIC_API_URL=http://localhost:3117` (or `http://<your-lan-ip>:3117` from a phone) when testing backend changes. |
+| `EXPO_PUBLIC_GOOGLE_AUTH_URL` | same as `EXPO_PUBLIC_API_URL` | Web origin hosting the public `/auth/mobile` Google handoff page. Override only when the handoff page runs on a different origin than the API (e.g. an HTTPS/LAN web URL). Local testing can also just set `EXPO_PUBLIC_API_URL=http://localhost:3117` while the Next dev server is running. |
 | `EXPO_PUBLIC_MOCK_API` | `0` (off) | **Dev-only pre-seam fixture adapter.** Set to `1` only to preview screens before a local API is reachable. Strictly opt-in: when unset/`0`, every call goes to the real bearer API and a mock failure never falls back to fake data. Never enable for QA or demos. |
 
-No secrets live in the app. Tokens are issued by `/api/auth/login` / `/api/auth/signup` with `client: "mobile"` and stored in `expo-secure-store` (Keychain / Android Keystore).
+No secrets live in the app. Tokens are issued by `/api/auth/login` / `/api/auth/signup` with `client: "mobile"` (or by the browser Google handoff via `/api/auth/mobile/exchange`) and stored in `expo-secure-store` (Keychain / Android Keystore).
 
 ---
 
 ## What works (P0 scope)
 
-- **Auth** — email + password sign in / sign up (consent + 18+ confirmation), bearer tokens in SecureStore, automatic single-flight refresh on 401 (always replaces both access + refresh tokens), mobile logout revoke, session expiry returns to sign-in.
+- **Auth** — email + password sign in / sign up (consent + 18+ confirmation) **and Continue with Google** (browser handoff reusing the web Firebase Google sign-in; see below), bearer tokens in SecureStore, automatic single-flight refresh on 401 (always replaces both access + refresh tokens), mobile logout revoke, session expiry returns to sign-in.
 - **Crew gate** — create a Crew (copy invite code + invite link) or join by code; already-crewed and post-onboarding states redirect automatically.
 - **Onboarding** — pick skills (quick picks incl. **Reading**, or type your own), set a starting level, edit each skill's own days / minutes / time schedule, choose Ollie's language, then Start practising. Per-skill schedules are persisted via onboarding + `PATCH /api/plan`.
 - **Today** — greeting, season pips + streak, one horizontal skills strip (weekly minutes/target, Elo, today status; tap to switch focus), a single primary action card for every server CTA state (start, rest, resume, awaiting answer, see card, bonus, waiting for Crewmate, technical retry, re-record), **Today's activities** (skill + Crew group sessions with Do it now / Do it later / Not today / Show up / Not coming, call indicators + toggle, Plan link), recent practice.
@@ -94,7 +95,23 @@ No secrets live in the app. Tokens are issued by `/api/auth/login` / `/api/auth/
 - **You** — edit display name + Ollie language, phone number + call consent + call reminders toggle with callable status, Reading visibility (Crew-visible and public Proof Card opt-in), sign out, and delete account with typed `DELETE` confirmation.
 - **Navigation** — bottom dock: **Today · Crew · raised Log · Skills · You**.
 
-Explicitly **not P0** (not implemented): remote push notifications, widgets, offline mode, App Store / Play submission, native Google sign-in, full-duplex voice streaming.
+### Google sign-in (browser handoff)
+
+No Google Cloud console project, native Google SDK or Expo dev-build config is needed — the app reuses the existing web Firebase Google flow:
+
+1. Sign-in / Sign-up show **Continue with Google** above an "or use email" divider (email/password stays unchanged).
+2. The app generates a random `state` nonce and opens `<web origin>/auth/mobile?redirect=<redirectUri>&state=<nonce>` with `expo-web-browser` `openAuthSessionAsync` (Safari view on iOS, Chrome Custom Tabs on Android) where `redirectUri = makeRedirectUri({ scheme: 'elo', path: 'auth-callback' })` (`expo-auth-session`, JS-only) → `elo://auth-callback` in the standalone APK, `exp://<metro-host>/--/auth-callback` in Expo Go. A tiny `auth-callback` route catches the deep link so Expo Router never shows an unmatched screen while the tokens are stored.
+3. The public web page (`app/(public)/auth/mobile/page.tsx`) validates the allow-listed redirect (`elo://`, `exp://`, `http://localhost`, `https://elo-lyart-ten.vercel.app`; look-alike hosts are rejected) and state, shows a minimal Painted-League card with **Continue with Google**, and uses the existing web Firebase helper (`signInWithGooglePopup`, with its `signInWithRedirect` fallback on the HTTPS prod origin) + `/api/auth/google` cookie bridge + `googleMessages` copy.
+4. The page calls `POST /api/auth/mobile/exchange` (browser cookie session only, same-origin, no body, never a Bearer header) to mint `MobileSessionTokens`, then redirects the browser to `redirectUri?access_token=…&refresh_token=…&expires_at=…&expires_in=…&token_type=bearer&state=…` via `window.location.replace` (with an "Open Elo" fallback button if the scheme launch is blocked).
+5. The app verifies `state === nonce`, parses the tokens from the query string or fragment, stores them with `persistTokens` in SecureStore, loads bootstrap and lands on Crew gate / onboarding / Today exactly like an email login. Cancelling or dismissing the browser does nothing; errors show `Google sign-in didn't work just now. Try again, or use email and password.` inline.
+
+**Limitations / notes**
+
+- `/auth/mobile` must be deployed on the web origin (production `https://elo-lyart-ten.vercel.app`) — before the web deploy the Custom Tab shows a 404 and cancelling returns quietly. `EXPO_PUBLIC_GOOGLE_AUTH_URL` (or `EXPO_PUBLIC_API_URL`) can point at a local Next.js server for development.
+- The standalone APK needs `expo-web-browser` in its native build (added via `expo-web-browser` plugin in `app.json`); Expo Go already bundles it. `expo-auth-session` is JS-only (used only for `makeRedirectUri`).
+- A Google account is required for the full flow (the popup/redirect itself needs real Google credentials); the cancel path and invalid-link state can be tested without one.
+- The web page itself has no cookie requirement to render; the exchange step needs the Google cookie session just created in the same browser session.
+- Still **not** implemented: native Google SDK sign-in (no one-tap / Play Services credential picker), remote push notifications, widgets, offline mode, App Store / Play submission, full-duplex voice streaming.
 
 ---
 
@@ -102,7 +119,7 @@ Explicitly **not P0** (not implemented): remote push notifications, widgets, off
 
 Use a throwaway account and delete it from **You → Delete account** afterwards.
 
-1. **Sign up** on a fresh account (or sign in with an existing one) → lands on Crew gate if you have no Crew.
+1. **Sign up** on a fresh account (or sign in with an existing one) → lands on Crew gate if you have no Crew. Also try **Continue with Google** on Sign in / Sign up: cancelling the browser sheet should keep you on the screen with no error; a real Google account should return to the app already signed in (gate / onboarding / Today).
 2. **Create a Crew** (copy code/link) — or join with a code. Continue.
 3. **Onboarding**: add skills (e.g. Guitar + Reading), edit one skill's days/minutes/time, pick an Ollie language, Start practising.
    - Note: new skills default to Mon–Fri. If you onboard on a Saturday/Sunday, Today is a scheduled rest day ("Enjoy your rest day" + bonus practice). Toggle Sunday on for a skill while onboarding to exercise a full scheduled proof on the same day.
@@ -134,7 +151,7 @@ Root repo (web + shared backend) stays unaffected: `bun run verify` from the rep
 
 ```
 mobile/
-  app.json                  Expo config (name Elo, scheme elo, plugins: expo-router/audio/font/sharing/secure-store/splash)
+  app.json                  Expo config (name Elo, scheme elo, plugins: expo-router/audio/font/sharing/secure-store/splash/web-browser)
   src/
     app/                    Expo Router routes (thin screens)
       _layout.tsx           fonts + splash + AuthProvider + root stack + signed-out redirect
@@ -143,7 +160,8 @@ mobile/
       (tabs)/crew.tsx       Crew overview + group activities + feed (Cheer/Vouch/Flag)
       (tabs)/skills.tsx     Skills shelf + add-skill sheet
       (tabs)/you.tsx        Profile, calling, reading visibility, sign out, delete account
-      sign-in.tsx / sign-up.tsx
+      sign-in.tsx / sign-up.tsx  Email/password + Continue with Google (browser handoff)
+      auth-callback.tsx     Deep-link landing for the Google handoff redirect
       gate.tsx              Crew gate
       onboarding.tsx        Skills + per-skill schedule + Ollie language
       log.tsx               Practice log + photo picker
@@ -159,9 +177,10 @@ mobile/
       tokens.ts             expo-secure-store token persistence
       endpoints.ts          Typed endpoint wrappers used by screens
       mock.ts               DEV-ONLY fixtures, reached only when EXPO_PUBLIC_MOCK_API=1
-    state/auth.tsx          Session restore, bootstrap/refresh, sign in/up/out, delete account
-    components/             Painted UI kit (Card, Btn, Chip, Sheet, ProofTiles, OwlMark…), Dock, ActivityCard, PlanEditor
+    state/auth.tsx          Session restore, bootstrap/refresh, sign in/up/out (+ Google token handoff), delete account
+    components/             Painted UI kit (Card, Btn, Chip, Sheet, ProofTiles, OwlMark…), Dock, ActivityCard, PlanEditor, GoogleAuthBlock
     lib/format.ts           Schedule/format helpers, plan input builders, labels, idempotency key
+    lib/googleAuth.ts       Browser-handoff Google sign-in: auth session, state nonce, callback token parsing
     theme/tokens.ts         Painted League colors, fonts, radii, hard shadows
     theme/skillTheme.ts     Skill theme/icon mapping
 ```
@@ -170,6 +189,7 @@ mobile/
 
 - Base URL: `EXPO_PUBLIC_API_URL` (default `https://elo-lyart-ten.vercel.app`).
 - Auth: `POST /api/auth/signup` / `/api/auth/login` with `client: "mobile"` → `signed_in` response with `accessToken`, `refreshToken`, `expiresAt` (Unix ms), `expiresIn` plus profile/crew/needsOnboarding. `POST /api/auth/mobile/refresh` rotates both tokens; `POST /api/auth/mobile/logout` revokes best-effort. Every other request sends `Authorization: Bearer <accessToken>`.
+- Google handoff: the web `/auth/mobile` page calls `POST /api/auth/mobile/exchange` with the browser cookie session only (same-origin, no body, no Bearer header) → `MobileSessionTokens { tokenType: 'bearer', accessToken, refreshToken, expiresAt, expiresIn }`; the app reads them from `elo://auth-callback` / `exp://…/--/auth-callback`, verifies the `state` nonce and stores them like a normal login. Web source lives in `app/(public)/auth/mobile/page.tsx`, `components/auth/MobileAuthHandoff.tsx`, `lib/domain/mobileAuthHandoff.ts`.
 - 401 → refresh once → retry once; refresh 401 → tokens cleared → sign-in screen.
 - Multipart fields: `audio` (`audio/mp4` `.m4a` recording from expo-audio), `photo` (jpeg/png/webp ≤4 MB), `proofCheckinId`, `discardProofId` (re-record after rejection), `typedText`, `durationMs`. `Idempotency-Key` is sent on proof submit/answer.
 - Errors use the standard envelope `{ error: { code, message, requestId? } }`; screens surface the server's message where helpful.

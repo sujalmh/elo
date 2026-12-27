@@ -26,7 +26,7 @@ function RootNavigator() {
   // If the session expires or the user signs out anywhere in the stack, return to sign-in.
   useEffect(() => {
     if (phase !== 'signedOut') return;
-    if (pathname === '/sign-in' || pathname === '/sign-up') return;
+    if (pathname === '/sign-in' || pathname === '/sign-up' || pathname === '/auth-callback') return;
     router.replace('/sign-in');
   }, [phase, pathname, router]);
 
@@ -43,6 +43,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
         <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
         <Stack.Screen name="sign-up" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
         <Stack.Screen name="gate" />
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />

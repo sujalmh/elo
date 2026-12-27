@@ -145,6 +145,8 @@ export const API = {
     mobile: {
       refresh: '/api/auth/mobile/refresh',
       logout: '/api/auth/mobile/logout',
+      /** POST /api/auth/mobile/exchange — browser cookie session → mobile bearer tokens (Google handoff). */
+      exchange: '/api/auth/mobile/exchange',
     },
   },
   bootstrap: '/api/app/bootstrap',
@@ -312,6 +314,8 @@ export interface MobileSignedInResponse extends MobileSessionTokens {
 
 export type MobileAuthResponse = MobileSignedInResponse | { status: 'confirm_email'; email: string };
 export type MobileRefreshResponse = MobileSessionTokens;
+/** POST /api/auth/mobile/exchange — browser cookie session → mobile bearer tokens (Google handoff). */
+export type MobileExchangeResponse = MobileSessionTokens;
 
 export interface MobileRefreshRequest {
   refreshToken: string;

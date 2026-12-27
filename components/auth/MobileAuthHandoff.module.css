@@ -1,0 +1,198 @@
+/* Minimal Painted-League card for the mobile Google sign-in handoff page. */
+
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 28px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255, 198, 75, 0.32), transparent 34%),
+    radial-gradient(circle at 88% 92%, rgba(228, 71, 43, 0.22), transparent 32%),
+    var(--indigo);
+}
+
+.card {
+  width: min(100%, 400px);
+  padding: 24px 22px 22px;
+  background: var(--cream);
+  border: 2.5px solid var(--ink);
+  border-radius: 24px;
+  box-shadow: 5px 6px 0 var(--ink);
+  text-align: center;
+}
+
+.brandRow {
+  display: flex;
+  justify-content: center;
+}
+
+.owlWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 86px;
+  height: 86px;
+  margin: 8px auto 12px;
+  overflow: hidden;
+  background: var(--butter);
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 3px 4px 0 var(--ink);
+}
+
+.owl {
+  display: block;
+  width: 80px;
+  height: 80px;
+}
+
+.kicker {
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.3;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vermilion-deep);
+}
+
+.title {
+  margin-top: 4px;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 900;
+  font-size: clamp(25px, 6vw, 31px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.copy {
+  margin-top: 8px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
+  opacity: 0.82;
+}
+
+.error {
+  margin-top: 14px;
+  padding: 9px 12px;
+  text-align: left;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.42;
+  color: var(--vermilion-deep);
+  background: var(--cream);
+  border: 2px solid var(--vermilion-deep);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--vermilion-deep);
+}
+
+.googleButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 16px;
+  padding: 12px 16px 13px;
+  font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--marigold);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 4px 0 var(--ink);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.googleButton:hover:not(:disabled) {
+  background: var(--marigold-light);
+}
+
+.googleButton:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 2px 0 var(--ink);
+}
+
+.googleButton:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.googleButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.62;
+  transform: none;
+}
+
+.googleGlyph {
+  display: block;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.link {
+  display: inline-block;
+  margin-top: 14px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--indigo);
+  text-decoration: underline;
+  text-decoration-color: var(--marigold);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  text-decoration-color: var(--marigold-light);
+  text-decoration-thickness: 3px;
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.fine {
+  margin-top: 10px;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  opacity: 0.68;
+}
+
+.foot {
+  max-width: 340px;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--cream);
+  opacity: 0.86;
+}

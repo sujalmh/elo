@@ -1,6 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteAccount, fetchBootstrap, loginMobile, signupMobile } from '@/api/endpoints';
-import type { BootstrapResponse, MobileAuthResponse, SkillSummary } from '@/api/contracts';
+import type {
+  BootstrapResponse,
+  MobileAuthResponse,
+  MobileSessionTokens,
+  SkillSummary,
+} from '@/api/contracts';
 import { ApiError, errorMessage, isApiError, onSessionExpired, revokeMobileSession } from '@/api/client';
 import { clearStoredTokens, loadTokens, persistTokens } from '@/api/tokens';
 import { skillVisualFor } from '@/theme/skillTheme';
@@ -19,6 +24,8 @@ interface AuthContextValue {
   setBootstrap: React.Dispatch<React.SetStateAction<BootstrapResponse | null>>;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (input: { email: string; password: string; displayName: string }) => Promise<AuthResult>;
+  /** Store bearer tokens returned by the browser Google handoff and load the signed-in session. */
+  signInWithGoogleTokens: (tokens: MobileSessionTokens) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccountAndSignOut: () => Promise<void>;
 }
@@ -156,6 +163,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyAuthResult],
   );
 
+  /* Browser Google handoff: tokens were minted by the web page via /api/auth/mobile/exchange.
+     Persist them exactly like an email login, then load bootstrap and let TabsLayout route. */
+  const signInWithGoogleTokens = useCallback(
+    async (tokens: MobileSessionTokens) => {
+      await persistTokens(tokens);
+      if (!mountedRef.current) return;
+      setPhase('signedIn');
+      await loadBootstrap();
+    },
+    [loadBootstrap],
+  );
+
   const clearLocalSession = useCallback(async () => {
     await clearStoredTokens();
     bootSeqRef.current += 1;
@@ -192,6 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setBootstrap,
       signIn,
       signUp,
+      signInWithGoogleTokens,
       signOut,
       deleteAccountAndSignOut,
     }),
@@ -203,6 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshBootstrap,
       signIn,
       signUp,
+      signInWithGoogleTokens,
       signOut,
       deleteAccountAndSignOut,
     ],

@@ -7,6 +7,13 @@ import { mockRequest } from './mock';
 export const API_BASE = (process.env.EXPO_PUBLIC_API_URL || 'https://elo-lyart-ten.vercel.app').replace(/\/+$/, '');
 
 /**
+ * Web origin that hosts the public /auth/mobile Google handoff page. Defaults to API_BASE;
+ * override with EXPO_PUBLIC_GOOGLE_AUTH_URL when the handoff page runs on a different origin
+ * (e.g. a local Next.js dev server while the API points elsewhere).
+ */
+export const GOOGLE_AUTH_BASE = (process.env.EXPO_PUBLIC_GOOGLE_AUTH_URL || API_BASE).replace(/\/+$/, '');
+
+/**
  * Dev-only fixture adapter switch. Strictly opt-in: the committed default is real
  * bearer calls. Never falls back to fixtures unless EXPO_PUBLIC_MOCK_API === '1'.
  */

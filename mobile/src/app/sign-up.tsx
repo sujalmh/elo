@@ -5,24 +5,50 @@ import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
+import { GoogleAuthBlock } from '@/components/GoogleAuthBlock';
 import { CheckIcon } from '@/components/icons';
 import { OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { PopIn, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { signInWithGoogleBrowser } from '@/lib/googleAuth';
+
+const GOOGLE_FALLBACK =
+  "Google sign-in didn't work just now. Try again, or use email and password.";
 
 export default function SignUpScreen() {
-  const { signUp } = useAuth();
+  const { signUp, signInWithGoogleTokens } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 
+  const googleSignIn = async () => {
+    if (busy || googleBusy) return;
+    setError(null);
+    setGoogleBusy(true);
+    try {
+      const result = await signInWithGoogleBrowser();
+      if (result.status === 'cancelled') return;
+      if (result.status === 'error') {
+        setError(result.message);
+        return;
+      }
+      await signInWithGoogleTokens(result.tokens);
+      router.replace('/');
+    } catch {
+      setError(GOOGLE_FALLBACK);
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
   const submit = async () => {
-    if (busy) return;
+    if (busy || googleBusy) return;
     const cleanName = displayName.trim();
     const cleanEmail = email.trim();
     if (cleanName.length < 2) {
@@ -108,6 +134,13 @@ export default function SignUpScreen() {
         <View style={styles.formCard}>
           {error ? <ErrorBanner message={error} /> : null}
 
+          <GoogleAuthBlock
+            testID="signup-google"
+            loading={googleBusy}
+            disabled={busy}
+            onPress={() => void googleSignIn()}
+          />
+
           <Field
             testID="signup-name"
             label="Display name"
@@ -121,7 +154,7 @@ export default function SignUpScreen() {
             autoComplete="name"
             textContentType="name"
             maxLength={40}
-            editable={!busy}
+            editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
           <Field
@@ -138,7 +171,7 @@ export default function SignUpScreen() {
             keyboardType="email-address"
             autoComplete="email"
             textContentType="emailAddress"
-            editable={!busy}
+            editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
           <Field
@@ -155,7 +188,7 @@ export default function SignUpScreen() {
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
-            editable={!busy}
+            editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
 
@@ -182,6 +215,7 @@ export default function SignUpScreen() {
             label={busy ? 'Creating your account…' : 'Create account'}
             onPress={() => void submit()}
             loading={busy}
+            disabled={googleBusy}
             style={{ marginTop: 10 }}
           />
         </View>

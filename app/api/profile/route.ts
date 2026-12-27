@@ -1,4 +1,4 @@
-// PATCH /api/profile — update display name and/or Ollie language.
+// PATCH /api/profile — update display name and/or the single app/chat language setting.
 
 import type { UpdateProfileRequest, UpdateProfileResponse } from '@/lib/contracts';
 import { json, withRoute } from '@/lib/http';

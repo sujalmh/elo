@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Settings — Elo',
-  description: 'Your name, Ollie language, practice plan, reminders, Crew and data choices in Elo.',
+  description: 'Your name, app language, practice plan, reminders, Crew and data choices in Elo.',
 };
 
 /**

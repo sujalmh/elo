@@ -14,6 +14,7 @@ import {
   type CrewStreakSummary,
   type FeedItem,
 } from '@/lib/contracts';
+import { useProfileLanguage } from '@/lib/i18n/LanguageProvider';
 import { Medallion } from '@/components/brand/Medallion';
 import { Kite, LeafSprig, Rosette, Star4 } from '@/components/brand/Motifs';
 import { Wordmark } from '@/components/brand/Wordmark';
@@ -32,6 +33,8 @@ import styles from './CrewScreen.module.css';
 export interface CrewScreenProps {
   initialOverview: CrewOverviewResponse | null;
   profileName: string;
+  /** The learner's single language setting (profile.ollieLang) for UI localization. */
+  appLanguage?: string;
   /** Dev fixture preview: never calls APIs; cheer toggles locally, audio shows a note. */
   preview?: boolean;
   /** Dev preview activities from @/lib/fixtures; real mode fetches from the API. */
@@ -279,9 +282,11 @@ function FeedBody({ item }: { item: FeedItem }) {
 export function CrewScreen({
   initialOverview,
   profileName,
+  appLanguage,
   preview = false,
   previewActivities = null,
 }: CrewScreenProps) {
+  useProfileLanguage(appLanguage);
   const router = useRouter();
   const [overview, setOverview] = useState<CrewOverviewResponse | null>(initialOverview);
 

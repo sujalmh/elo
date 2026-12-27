@@ -70,7 +70,7 @@ export interface OllieComposerProps {
 export function OllieComposer({
   onSend,
   sending,
-  languageCode = 'en-IN',
+  languageCode,
   ids,
   placeholder = 'Type a message…',
   inputAriaLabel = 'Message Ollie',

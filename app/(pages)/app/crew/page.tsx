@@ -74,6 +74,7 @@ export default async function CrewPage({ searchParams }: CrewPageProps) {
     <CrewScreen
       initialOverview={overview}
       profileName={onboarding.profile.displayName}
+      appLanguage={onboarding.profile.ollieLang}
       preview={false}
     />
   );

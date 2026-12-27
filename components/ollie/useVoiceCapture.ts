@@ -8,7 +8,7 @@ import { extensionForAudioMime } from '@/components/recorder/audioMime';
 export type VoiceCaptureStatus = 'idle' | 'requesting' | 'recording' | 'transcribing';
 
 export interface UseVoiceCaptureOptions {
-  /** BCP-47 language passed to `/api/voice/transcribe` (default 'en-IN'). */
+  /** Optional BCP-47 hint; omitted so Saaras auto-detects the spoken language. */
   languageCode?: string;
   maxSeconds?: number;
   onText: (text: string) => void;
@@ -36,7 +36,7 @@ const FRIENDLY_VOICE_ERROR = "Voice input isn't ready yet. Type below instead.";
  * composer usable.
  */
 export function useVoiceCapture({
-  languageCode = 'en-IN',
+  languageCode,
   maxSeconds = 20,
   onText,
   onError,
@@ -88,7 +88,9 @@ export function useVoiceCapture({
       try {
         const form = new FormData();
         form.append('audio', clip.blob, `ollie${extensionForAudioMime(clip.mime)}`);
-        form.append('languageCode', languageRef.current || 'en-IN');
+        if (languageRef.current && languageRef.current !== 'auto') {
+          form.append('languageCode', languageRef.current);
+        }
         const res = await fetch(API.voice.transcribe, {
           method: 'POST',
           credentials: 'same-origin',

@@ -18,6 +18,7 @@ import {
   type TodayState,
 } from '@/lib/contracts';
 import { useOllieChat } from '@/components/ollie/OllieChatProvider';
+import { useProfileLanguage } from '@/lib/i18n/LanguageProvider';
 import { Medallion } from '@/components/brand/Medallion';
 import { LeafSprig, Rosette, Star4 } from '@/components/brand/Motifs';
 import { Wordmark } from '@/components/brand/Wordmark';
@@ -224,6 +225,7 @@ export function TodayScreen({
 }: TodayScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
+  useProfileLanguage(profile.ollieLang);
   const uid = useId();
   const shelfHeadingId = `${uid}-shelf`;
   const actionHeadingId = `${uid}-action`;

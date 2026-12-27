@@ -14,6 +14,7 @@ import type {
   BookSearchResult,
   ReadingEntry,
   ReadingOverviewResponse,
+  ReadingRecommendation,
   ReadingStatus,
 } from '@/api/contracts';
 import { colors, fonts, shadows } from '@/theme/tokens';
@@ -114,6 +115,11 @@ export default function ReadingScreen() {
   const [editBusy, setEditBusy] = useState(false);
   const [startBusyId, setStartBusyId] = useState<string | null>(null);
 
+  // Recommendations
+  const [recBusyId, setRecBusyId] = useState<string | null>(null);
+  const [recAdded, setRecAdded] = useState<Record<string, boolean>>({});
+  const [recError, setRecError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     if (!skillId) {
       setLoadError('Open Reading from your Reading skill.');
@@ -169,6 +175,22 @@ export default function ReadingScreen() {
       setResults([]);
     } finally {
       setSearching(false);
+    }
+  };
+
+  const addRecommendation = async (rec: ReadingRecommendation) => {
+    if (recBusyId || !overview) return;
+    setRecError(null);
+    setRecBusyId(rec.bookId);
+    try {
+      await createReadingEntry({ skillId, bookId: rec.bookId, status: 'want' });
+      setRecAdded((prev) => ({ ...prev, [rec.bookId]: true }));
+      await load();
+      setNotice(`Added “${rec.title}” to your Reading shelf.`);
+    } catch (err) {
+      setRecError(errorMessage(err));
+    } finally {
+      setRecBusyId(null);
     }
   };
 
@@ -546,6 +568,60 @@ export default function ReadingScreen() {
         </>
       ) : null}
 
+      {/* Recommendations (hidden when the server has none yet) */}
+      {overview.recommendations.length > 0 ? (
+        <>
+          <SectionHeader title="Next to read" caption="Picked for you by Elo" />
+          {recError ? <ErrorBanner message={recError} /> : null}
+          <View style={{ gap: 10 }} testID="reading-recs">
+            {overview.recommendations.slice(0, 3).map((rec, index) => {
+              const added =
+                Boolean(recAdded[rec.bookId]) ||
+                overview.shelf.some((entry) => entry.bookId === rec.bookId) ||
+                overview.current?.bookId === rec.bookId;
+              const busy = recBusyId === rec.bookId;
+              return (
+                <Card key={rec.bookId} tone="cream" style={styles.recCard}>
+                  <View style={styles.recRow} testID={`reading-rec-${index}`}>
+                    {rec.coverUrl ? (
+                      <Image source={{ uri: rec.coverUrl }} style={styles.recCover} resizeMode="cover" />
+                    ) : (
+                      <View style={[styles.recCover, styles.coverFallback]}>
+                        <Txt style={{ fontSize: 18 }}>📖</Txt>
+                      </View>
+                    )}
+                    <View style={styles.flex}>
+                      <Txt variant="bodyMedium" numberOfLines={2}>
+                        {rec.title}
+                      </Txt>
+                      {rec.authors.length > 0 ? (
+                        <Txt variant="tiny" numberOfLines={1}>
+                          {rec.authors.join(', ')}
+                        </Txt>
+                      ) : null}
+                      <Txt variant="small" style={{ marginTop: 4 }}>
+                        Why this? {rec.reason}
+                      </Txt>
+                      <Btn
+                        testID={`reading-rec-add-${index}`}
+                        label={added ? 'Added to shelf' : busy ? 'Adding…' : 'Add to your shelf'}
+                        variant="secondary"
+                        size="sm"
+                        full={false}
+                        loading={busy}
+                        disabled={added || recBusyId !== null}
+                        onPress={() => void addRecommendation(rec)}
+                        style={{ marginTop: 8 }}
+                      />
+                    </View>
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+
       {/* Recent sessions */}
       <SectionHeader title="Recent sessions" />
       {overview.recentSessions.length === 0 ? (
@@ -864,6 +940,16 @@ const styles = StyleSheet.create({
   },
   coverSm: { width: 40, height: 58 },
   coverFallback: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.marigoldSoft },
+  recCard: { padding: 12 },
+  recRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  recCover: {
+    width: 54,
+    height: 78,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+  },
   currentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   linkBtn: { alignSelf: 'center', marginTop: 12, paddingVertical: 4, paddingHorizontal: 8 },
   shelfRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },

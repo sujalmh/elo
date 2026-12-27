@@ -4,10 +4,30 @@ import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { cheerProof, getContact, getCrewOverview, listActivities, witnessProof } from '@/api/endpoints';
+import {
+  cheerProof,
+  getContact,
+  getCrewOverview,
+  listActivities,
+  renameCrew,
+  rotateCrewInvite,
+  witnessProof,
+} from '@/api/endpoints';
 import type { ActivitySummary, AvatarColor, CrewOverviewResponse, FeedItem } from '@/api/contracts';
 import { colors, fonts, shadows } from '@/theme/tokens';
-import { Avatar, Btn, Card, ErrorBanner, ErrorState, Ribbon, Screen, Txt } from '@/components/ui';
+import {
+  Avatar,
+  Btn,
+  Card,
+  ErrorBanner,
+  ErrorState,
+  Field,
+  NoticeBanner,
+  Ribbon,
+  Screen,
+  Sheet,
+  Txt,
+} from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
 import { CheckIcon } from '@/components/icons';
 import { Trophy } from '@/components/painted/Glyphs';
@@ -21,8 +41,16 @@ const CREW_TRAIL = require('../../../assets/art/crew-trail.jpg');
 const LEAF_FIELD = '#155C3D';
 
 export default function CrewScreen() {
-  const { bootstrap } = useAuth();
+  const { bootstrap, refreshBootstrap } = useAuth();
   const [overview, setOverview] = useState<CrewOverviewResponse | null>(null);
+  const [manageNotice, setManageNotice] = useState<string | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const [rotateBusy, setRotateBusy] = useState(false);
+  const [rotateError, setRotateError] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activities, setActivities] = useState<ActivitySummary[]>([]);
@@ -68,6 +96,58 @@ export default function CrewScreen() {
     await Clipboard.setStringAsync(overview.crew.invite.url);
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 1800);
+  };
+
+  const openRename = () => {
+    if (!overview) return;
+    setRenameDraft(overview.crew.name);
+    setRenameError(null);
+    setRenameOpen(true);
+  };
+
+  const saveRename = async () => {
+    if (renameBusy || !overview) return;
+    const name = renameDraft.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) {
+      setRenameError('Give your Crew a name (at least 2 characters).');
+      return;
+    }
+    if (name.length > 40) {
+      setRenameError('Keep the Crew name to 40 characters or fewer.');
+      return;
+    }
+    setRenameError(null);
+    setRenameBusy(true);
+    try {
+      const res = await renameCrew(name);
+      setOverview((prev) => (prev ? { ...prev, crew: res.crew } : prev));
+      await refreshBootstrap();
+      setRenameOpen(false);
+      setManageNotice('Crew renamed.');
+    } catch (err) {
+      setRenameError(errorMessage(err));
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const confirmRotateInvite = async () => {
+    if (rotateBusy || !overview) return;
+    setRotateError(null);
+    setRotateBusy(true);
+    try {
+      const res = await rotateCrewInvite();
+      setOverview((prev) =>
+        prev ? { ...prev, crew: { ...prev.crew, invite: res.invite } } : prev,
+      );
+      await refreshBootstrap();
+      setRotateOpen(false);
+      setManageNotice('New invite code created. The old code no longer works.');
+    } catch (err) {
+      setRotateError(errorMessage(err));
+    } finally {
+      setRotateBusy(false);
+    }
   };
 
   const cheer = async (proofId: string) => {
@@ -327,6 +407,55 @@ export default function CrewScreen() {
 
       {/* Paper sheet: activities, board, league, feed */}
       <View style={styles.sheet}>
+        {/* Admin: Manage Crew */}
+        {overview.myRole === 'admin' ? (
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Manage Crew</Text>
+              <Text style={styles.sectionCaption}>Admin</Text>
+            </View>
+            {manageNotice ? <NoticeBanner tone="success" message={manageNotice} /> : null}
+            <Card tone="cream">
+              <Pressable
+                testID="crew-rename-open"
+                accessibilityRole="button"
+                onPress={openRename}
+                style={({ pressed }) => [styles.manageRow, pressed && { opacity: 0.8 }]}
+              >
+                <View style={styles.flex}>
+                  <Txt variant="bodyMedium">Rename Crew</Txt>
+                  <Txt variant="small" style={{ marginTop: 2 }}>
+                    Change the name your Crewmates see.
+                  </Txt>
+                </View>
+                <Txt variant="label" color={colors.indigo}>
+                  Edit
+                </Txt>
+              </Pressable>
+              <View style={styles.manageDivider} />
+              <Pressable
+                testID="crew-rotate-open"
+                accessibilityRole="button"
+                onPress={() => {
+                  setRotateError(null);
+                  setRotateOpen(true);
+                }}
+                style={({ pressed }) => [styles.manageRow, pressed && { opacity: 0.8 }]}
+              >
+                <View style={styles.flex}>
+                  <Txt variant="bodyMedium">Regenerate invite code</Txt>
+                  <Txt variant="small" style={{ marginTop: 2 }}>
+                    The old code stops working immediately.
+                  </Txt>
+                </View>
+                <Txt variant="label" color={colors.indigo}>
+                  New code
+                </Txt>
+              </Pressable>
+            </Card>
+          </>
+        ) : null}
+
         {/* Group activities */}
         <View style={styles.sectionHead}>
           <Text style={styles.sectionTitle}>Group activities</Text>
@@ -568,6 +697,79 @@ export default function CrewScreen() {
           Signed in as {bootstrap?.profile.displayName ?? 'you'} · Crew kept private to members.
         </Text>
       </View>
+
+      {/* Rename Crew sheet (admin) */}
+      <Sheet
+        visible={renameOpen}
+        onClose={() => {
+          if (!renameBusy) setRenameOpen(false);
+        }}
+        title="Rename Crew"
+        footer={
+          <Btn
+            testID="crew-rename-save"
+            label={renameBusy ? 'Saving…' : 'Save Crew name'}
+            onPress={() => void saveRename()}
+            loading={renameBusy}
+            disabled={!renameDraft.trim() || renameDraft.trim() === (overview?.crew.name ?? '')}
+          />
+        }
+      >
+        {renameError ? <ErrorBanner message={renameError} /> : null}
+        <Field
+          testID="crew-rename-input"
+          label="Crew name"
+          value={renameDraft}
+          onChangeText={(text) => {
+            setRenameDraft(text);
+            if (renameError) setRenameError(null);
+          }}
+          placeholder="e.g. The Practice Room"
+          maxLength={40}
+          autoCapitalize="words"
+          editable={!renameBusy}
+        />
+        <Txt variant="small">
+          Your Crewmates will see the new name on boards, the feed and invites.
+        </Txt>
+      </Sheet>
+
+      {/* Regenerate invite code sheet (admin) */}
+      <Sheet
+        visible={rotateOpen}
+        onClose={() => {
+          if (!rotateBusy) setRotateOpen(false);
+        }}
+        title="Regenerate invite code?"
+        footer={
+          <>
+            {rotateError ? <ErrorBanner message={rotateError} /> : null}
+            <Btn
+              testID="crew-rotate-confirm"
+              label={rotateBusy ? 'Creating a new code…' : 'Create new invite code'}
+              variant="danger"
+              onPress={() => void confirmRotateInvite()}
+              loading={rotateBusy}
+            />
+          </>
+        }
+      >
+        <Txt variant="body">
+          The current invite code{overview?.crew.invite ? ` (${overview.crew.invite.code})` : ''} stops
+          working immediately. Anyone who already joined stays in the Crew.
+        </Txt>
+        <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
+          Share the new code or invite link with friends you want to join.
+        </Txt>
+        <Btn
+          label="Cancel"
+          variant="secondary"
+          size="md"
+          onPress={() => setRotateOpen(false)}
+          disabled={rotateBusy}
+          style={{ marginTop: 14 }}
+        />
+      </Sheet>
     </Screen>
   );
 }
@@ -613,6 +815,8 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   inviteCode: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, letterSpacing: 1.6, color: colors.ink },
+  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
+  manageDivider: { height: 1.5, backgroundColor: 'rgba(27,26,47,0.10)', marginVertical: 2 },
   inviteCopy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   inviteCopyText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.indigo, textDecorationLine: 'underline' },
 

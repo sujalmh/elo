@@ -9,6 +9,7 @@ import {
   type ActivitySummary,
   type AudioUrlResponse,
   type CheerResponse,
+  type CrewInvite,
   type CrewOverviewResponse,
   type CrewStreakSummary,
   type FeedItem,
@@ -25,6 +26,7 @@ import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook } from '@/components/skills/skillTheme';
 import { CopyInviteButton } from './CopyInviteButton';
 import { CrewActivities } from './CrewActivities';
+import { ManageCrew } from './ManageCrew';
 import styles from './CrewScreen.module.css';
 
 export interface CrewScreenProps {
@@ -322,6 +324,17 @@ export function CrewScreen({
     },
     [],
   );
+
+  /* Admin Crew management (rename + rotate invite code). */
+  function handleCrewRenamed(name: string) {
+    setOverview((prev) => (prev ? { ...prev, crew: { ...prev.crew, name } } : prev));
+    router.refresh();
+  }
+
+  function handleInviteRotated(invite: CrewInvite) {
+    setOverview((prev) => (prev ? { ...prev, crew: { ...prev.crew, invite } } : prev));
+    router.refresh();
+  }
 
   function updateFeedItem(proofId: string, patch: Partial<FeedItem>) {
     setOverview((prev) => {
@@ -1135,6 +1148,13 @@ export function CrewScreen({
                 <p className={styles.shareTextLabel}>Share message</p>
                 <p className={styles.shareText}>{invite.shareText}</p>
               </div>
+              <ManageCrew
+                crewName={crew.name}
+                inviteCode={invite.code}
+                preview={preview}
+                onRenamed={handleCrewRenamed}
+                onInviteRotated={handleInviteRotated}
+              />
             </section>
           ) : null}
 

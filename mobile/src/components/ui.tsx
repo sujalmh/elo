@@ -1064,14 +1064,12 @@ export function Sheet({
       const { pageX, pageY } = event.nativeEvent;
       const now = Date.now();
       dragStartRef.current = { x: pageX, y: pageY, lastY: pageY, startT: now, lastT: now };
-      return false;
+      /* Claim immediately on touch start: iOS wasn't granting move negotiation from the
+         handle/title row, so the sheet never moved. The X button is a sibling outside this
+         drag area and still receives its own taps. */
+      return true;
     },
-    onMoveShouldSetResponder: (event: GestureResponderEvent) => {
-      const start = dragStartRef.current;
-      const dy = event.nativeEvent.pageY - start.y;
-      const dx = Math.abs(event.nativeEvent.pageX - start.x);
-      return dy > 6 && Math.abs(dy) > dx * 1.2;
-    },
+    onResponderTerminationRequest: () => false,
     onResponderMove: (event: GestureResponderEvent) => {
       const start = dragStartRef.current;
       const dy = Math.max(0, event.nativeEvent.pageY - start.y);
@@ -1159,12 +1157,16 @@ export function Sheet({
                 },
           ]}
         >
-          <View {...dragHandlers}>
-            <View style={styles.sheetHandle} />
-            <View style={styles.sheetHead}>
-              <Txt variant="heading" style={styles.flex}>
-                {title}
-              </Txt>
+          <View style={styles.sheetHeadRow}>
+            <View {...dragHandlers} style={styles.sheetDragArea}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetHead}>
+                <Txt variant="heading" style={styles.flex}>
+                  {title}
+                </Txt>
+              </View>
+            </View>
+            <View style={styles.sheetCloseSlot}>
               <IconButton onPress={requestClose} accessibilityLabel="Close">
                 <CloseIcon size={20} />
               </IconButton>
@@ -1424,6 +1426,11 @@ const styles = StyleSheet.create({
     borderTopColor: colors.hairline,
     marginTop: 4,
   },
+  sheetHeadRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  /* Drag area spans handle + title; the close button is a sibling outside it so X taps are never
+     claimed by the drag responder. The +25px shift keeps the handle centred on the full panel. */
+  sheetDragArea: { flex: 1 },
+  sheetCloseSlot: { width: 40, paddingTop: 13 },
   sheetHandle: {
     alignSelf: 'center',
     width: 42,
@@ -1431,6 +1438,13 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.paperDeep,
     marginBottom: 8,
+    transform: [{ translateX: 25 }],
   },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  sheetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 40,
+    marginBottom: 10,
+  },
 });

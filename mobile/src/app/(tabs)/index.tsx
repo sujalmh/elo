@@ -447,8 +447,10 @@ export default function TodayScreen() {
   const isRest = today.cta === 'rest';
   /* The server brief often already includes the focus sentence; don't repeat it below as
      "YOUR FOCUS". Keep the line while the brief is loading/fallback or doesn't mention it. */
-  const normalizedFocus = focusText.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const normalizedBrief = brief.text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const normalizeCopy = (value: string) =>
+    value.toLowerCase().replace(/[\s.,;:!?'"“”‘’—–\-()]+/g, ' ').trim();
+  const normalizedFocus = normalizeCopy(focusText);
+  const normalizedBrief = normalizeCopy(brief.text);
   const focusAlreadyInBrief = Boolean(normalizedFocus) && normalizedBrief.includes(normalizedFocus);
   const showFocusLine =
     Boolean(focusText) && (brief.loading || brief.fallback || !focusAlreadyInBrief);

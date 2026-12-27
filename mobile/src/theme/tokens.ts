@@ -1,32 +1,60 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 
-/** Painted League palette — mirrors app/globals.css. */
+/**
+ * Elo pastel "calm painted" palette.
+ * Warm paper canvas, white/cream surfaces, soft pastel hero tones with deep soft-navy ink.
+ * Semantic names are kept from the earlier palette so screens stay consistent; values now
+ * target WCAG AA for ink-on-pastel and white/ink-on-accent.
+ */
 export const colors = {
-  indigo: '#1e2a78',
-  indigoDeep: '#141d56',
-  indigoSoft: '#3244a6',
-  cream: '#fbf1de',
-  paper: '#f3e4cb',
-  paperDeep: '#e8d3ae',
-  marigold: '#f6a723',
-  marigoldLight: '#ffc64b',
-  butter: '#f6c453',
-  marigoldSoft: '#ffe9be',
-  vermilion: '#e4472b',
-  vermilionDeep: '#c7361c',
-  vermilionSoft: '#fbdcd3',
-  leaf: '#1e7a52',
-  leafDeep: '#155c3d',
-  leafSoft: '#d5ebdd',
-  sky: '#2f6f9f',
-  skySoft: '#d7e7f3',
-  rose: '#b34262',
-  roseSoft: '#f4d8e0',
-  ink: '#1b1a2f',
-  inkSoft: '#4b4a63',
-  inkMuted: '#78768c',
-  white: '#ffffff',
-  scrim: 'rgba(27, 26, 47, 0.45)',
+  /* Primary accents (deeper pastel-friendly accents for CTA / highlights) */
+  indigo: '#6B6FD6',
+  indigoDeep: '#474AA8',
+  indigoSoft: '#DDD8F8',
+  lavender: '#DDD8F8',
+  lavenderSoft: '#EFECFD',
+
+  /* Warm canvas + calm surfaces */
+  cream: '#FAF6F0',
+  paper: '#F3EEE6',
+  paperDeep: '#E9E2D7',
+  white: '#FFFDF9',
+
+  /* Pastel hero tones + accents */
+  marigold: '#E8B45C',
+  marigoldLight: '#F3D28E',
+  butter: '#F8E7BE',
+  butterSoft: '#FDF4D9',
+  marigoldSoft: '#FDF4D9',
+
+  vermilion: '#E08B72',
+  vermilionDeep: '#B65F48',
+  vermilionSoft: '#FBE4DA',
+  peach: '#FBE1CC',
+  peachSoft: '#FFF0E6',
+  coral: '#E08B72',
+
+  leaf: '#4E9A78',
+  leafDeep: '#2F6B52',
+  leafSoft: '#D8EEE2',
+  mint: '#D8EEE2',
+  mintSoft: '#E9F5EE',
+
+  sky: '#5B8DB0',
+  skyDeep: '#3C6A8A',
+  skySoft: '#D9E8F5',
+
+  rose: '#C76A85',
+  roseDeep: '#9C4A63',
+  roseSoft: '#F7DCE4',
+
+  /* Ink + neutrals */
+  ink: '#272838',
+  inkSoft: '#5C5E72',
+  inkMuted: '#8C8DA1',
+  hairline: 'rgba(39,40,56,0.10)',
+  line: 'rgba(39,40,56,0.08)',
+  scrim: 'rgba(39,40,56,0.32)',
 } as const;
 
 export const fonts = {
@@ -51,26 +79,33 @@ export const fontAssets = {
   InstrumentSans_700Bold: require('@expo-google-fonts/instrument-sans/700Bold/InstrumentSans_700Bold.ttf'),
 };
 
-export const radii = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
+export const radii = { sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, pill: 999 } as const;
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28, xxxl: 36 } as const;
+/** 4pt spacing scale. */
+export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32, huge: 40 } as const;
 
-/** Hard ink offset shadows — no blur, painted-card feel. */
+/** Shared layout rhythm so every screen sits on the same grid. */
+export const layout = {
+  gutter: 20,
+  cardPad: 16,
+  cardGap: 12,
+  sectionGap: 24,
+  heroRadius: 24,
+  cardRadius: 20,
+  controlRadius: 14,
+  dockBottomPad: 80,
+  pushedBottomPad: 36,
+} as const;
+
+/** Soft pastel shadows — no hard black blocks; hairline ink borders do the structural work. */
 export const shadows = {
-  card: {
-    boxShadow: '3px 3px 0px #1b1a2f',
-  } satisfies ViewStyle,
-  cardSmall: {
-    boxShadow: '2px 2px 0px #1b1a2f',
-  } satisfies ViewStyle,
-  primary: {
-    boxShadow: '3px 4px 0px #1b1a2f',
-  } satisfies ViewStyle,
-  dock: {
-    boxShadow: '0px -2px 0px #1b1a2f',
-  } satisfies ViewStyle,
+  hero: { boxShadow: '0px 12px 32px rgba(39,40,56,0.10)' },
+  card: { boxShadow: '0px 8px 24px rgba(39,40,56,0.08)' },
+  cardSmall: { boxShadow: '0px 4px 14px rgba(39,40,56,0.06)' },
+  primary: { boxShadow: '0px 8px 20px rgba(39,40,56,0.18)' },
+  dock: { boxShadow: '0px -8px 24px rgba(39,40,56,0.07)' },
   none: {} satisfies ViewStyle,
-};
+} as const;
 
 export const type = {
   hero: {

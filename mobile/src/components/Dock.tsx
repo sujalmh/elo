@@ -1,20 +1,121 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { CrewIcon, HomeIcon, MicIcon, SkillsIcon, YouIcon } from './icons';
-import { PopIn } from './painted/Motion';
+import { useReducedMotion } from './painted/Motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const TABS: Record<string, { label: string; icon: (active: boolean) => React.ReactNode }> = {
-  index: { label: 'Today', icon: (active) => <HomeIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2.1} /> },
-  crew: { label: 'Crew', icon: (active) => <CrewIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2.1} /> },
-  skills: { label: 'Skills', icon: (active) => <SkillsIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2.1} /> },
-  you: { label: 'You', icon: (active) => <YouIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2.1} /> },
+  index: { label: 'Today', icon: (active) => <HomeIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2} /> },
+  crew: { label: 'Crew', icon: (active) => <CrewIcon size={21} color={colors.ink} strokeWidth={active ? 2.5 : 2} /> },
+  skills: { label: 'Skills', icon: () => <SkillsIcon size={21} color={colors.ink} strokeWidth={2.1} /> },
+  you: { label: 'You', icon: () => <YouIcon size={21} color={colors.ink} strokeWidth={2.1} /> },
 };
+const ORDER = ['index', 'crew', 'skills', 'you'];
+const CENTER_SLOT = 76;
+const BAR_HEIGHT = 64;
+const INDICATOR_W = 46;
+const INDICATOR_H = 30;
+const INDICATOR_TOP = 8;
+
+/**
+ * Calm pastel bottom dock: white bar, soft shadow and a springing active-tab indicator pill
+ * that glides between Today / Crew / Skills / You (icon + label crossfade; no sliding pages).
+ * The raised Log button stays the one primary action.
+ */
+export function Dock({ state, navigateToTab }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const [barW, setBarW] = useState(0);
+  const [micScale] = useState(() => new Animated.Value(1));
+  const [indicatorX] = useState(() => new Animated.Value(0));
+  const [indicatorOpacity] = useState(() => new Animated.Value(0));
+  const activeName = state.routes[state.index]?.name ?? 'index';
+  const activeSlot = Math.max(0, ORDER.indexOf(activeName));
+
+  const indicatorCenter = (slot: number) => {
+    const side = barW > 0 ? (barW - CENTER_SLOT) / ORDER.length : 0;
+    if (slot < 2) return side * (slot + 0.5);
+    return side * (slot + 0.5) + CENTER_SLOT;
+  };
+
+  useEffect(() => {
+    if (barW <= 0) return;
+    const x = indicatorCenter(activeSlot) - INDICATOR_W / 2;
+    if (reduced) {
+      indicatorX.setValue(x);
+      indicatorOpacity.setValue(1);
+      return;
+    }
+    Animated.spring(indicatorX, {
+      toValue: x,
+      useNativeDriver: true,
+      friction: 9,
+      tension: 95,
+    }).start();
+    Animated.timing(indicatorOpacity, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSlot, barW, reduced, indicatorX, indicatorOpacity]);
+
+  const pressMic = (to: number) => {
+    if (reduced) return;
+    // Single spring config family (speed/bounciness) — never mix with friction/tension.
+    Animated.spring(micScale, { toValue: to, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+  };
+  const go = (name: string) => {
+    if (activeName === name) return;
+    const route = state.routes.find((r) => r.name === name);
+    if (!route) return;
+    navigateToTab(route.key);
+  };
+
+  return (
+    <View style={[styles.wrap, { paddingBottom: insets.bottom }]}>
+      <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
+        {barW > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.indicator,
+              reduced
+                ? { opacity: 1 }
+                : { opacity: indicatorOpacity, transform: [{ translateX: indicatorX }] },
+            ]}
+          />
+        ) : null}
+        {ORDER.slice(0, 2).map((name) => (
+          <TabButton key={name} name={name} active={activeName === name} onPress={() => go(name)} />
+        ))}
+
+        <View style={styles.centerSlot}>
+          <AnimatedPressable
+            accessibilityRole="button"
+            accessibilityLabel="Log practice or record a proof"
+            onPress={() => router.push('/log')}
+            onPressIn={() => pressMic(0.9)}
+            onPressOut={() => pressMic(1)}
+            style={[styles.mic, { transform: [{ scale: micScale }] }]}
+          >
+            <MicIcon size={26} color={colors.white} />
+          </AnimatedPressable>
+          <Text style={styles.centerLabel}>Log</Text>
+        </View>
+
+        {ORDER.slice(2).map((name) => (
+          <TabButton key={name} name={name} active={activeName === name} onPress={() => go(name)} />
+        ))}
+      </View>
+    </View>
+  );
+}
 
 function TabButton({
   name,
@@ -36,9 +137,7 @@ function TabButton({
       style={styles.tab}
       hitSlop={6}
     >
-      <PopIn key={active ? 'on' : 'off'} from={0.72}>
-        <View style={[styles.iconToken, active && styles.iconTokenActive]}>{tab.icon(active)}</View>
-      </PopIn>
+      <View style={styles.iconToken}>{tab.icon(active)}</View>
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>
         {tab.label}
       </Text>
@@ -46,54 +145,11 @@ function TabButton({
   );
 }
 
-/** Painted bottom dock: Today · Crew · raised Log/Record · Skills · You. */
-export function Dock({ state, navigateToTab }: BottomTabBarProps) {
-  const insets = useSafeAreaInsets();
-  const [micScale] = useState(() => new Animated.Value(1));
-  const activeName = state.routes[state.index]?.name ?? 'index';
-  const pressMic = (to: number) => {
-    Animated.spring(micScale, { toValue: to, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
-  };
-  const go = (name: string) => {
-    if (activeName === name) return;
-    const route = state.routes.find((r) => r.name === name);
-    if (!route) return;
-    navigateToTab(route.key);
-  };
-  return (
-    <View style={[styles.wrap, { paddingBottom: insets.bottom }]}>
-      <View style={styles.bar}>
-        <TabButton name="index" active={activeName === 'index'} onPress={() => go('index')} />
-        <TabButton name="crew" active={activeName === 'crew'} onPress={() => go('crew')} />
-
-        <View style={styles.centerSlot}>
-          <AnimatedPressable
-            accessibilityRole="button"
-            accessibilityLabel="Log practice or record a proof"
-            onPress={() => router.push('/log')}
-            onPressIn={() => pressMic(0.9)}
-            onPressOut={() => pressMic(1)}
-            style={[styles.mic, { transform: [{ scale: micScale }] }]}
-          >
-            <MicIcon size={27} color={colors.cream} />
-          </AnimatedPressable>
-          <Text style={styles.centerLabel}>Log</Text>
-        </View>
-
-        <TabButton name="skills" active={activeName === 'skills'} onPress={() => go('skills')} />
-        <TabButton name="you" active={activeName === 'you'} onPress={() => go('you')} />
-      </View>
-    </View>
-  );
-}
-
-const BAR_HEIGHT = 62;
-
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.cream,
-    borderTopWidth: 2,
-    borderTopColor: colors.ink,
+    backgroundColor: colors.white,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
     ...shadows.dock,
   },
   bar: {
@@ -101,6 +157,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 4,
+    position: 'relative',
+  },
+  indicator: {
+    position: 'absolute',
+    top: INDICATOR_TOP,
+    left: 0,
+    width: INDICATOR_W,
+    height: INDICATOR_H,
+    borderRadius: 999,
+    backgroundColor: colors.lavender,
   },
   tab: {
     flex: 1,
@@ -108,50 +174,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+    zIndex: 1,
   },
   iconToken: {
     width: 34,
     height: 30,
-    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  iconTokenActive: {
-    backgroundColor: colors.marigold,
-    borderColor: colors.ink,
-    ...shadows.cardSmall,
   },
   tabLabel: {
     fontFamily: fonts.medium,
     fontSize: 11,
     lineHeight: 14,
-    color: colors.inkSoft,
+    color: colors.inkMuted,
   },
   tabLabelActive: {
     fontFamily: fonts.bold,
     color: colors.ink,
   },
   centerSlot: {
-    width: 76,
+    width: CENTER_SLOT,
     height: BAR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: 4,
+    paddingBottom: 6,
+    zIndex: 1,
   },
   mic: {
     position: 'absolute',
-    top: -24,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: colors.vermilion,
-    borderWidth: 3,
-    borderColor: colors.ink,
+    top: -20,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '2px 3px 0px #1b1a2f',
+    ...shadows.primary,
   },
   centerLabel: {
     fontFamily: fonts.bold,

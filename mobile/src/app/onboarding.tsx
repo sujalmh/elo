@@ -33,6 +33,7 @@ import { Wordmark } from '@/components/painted/Wordmark';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OlliePresence, type OllieState } from '@/components/ollie/OlliePresence';
 import { OllieComposer } from '@/components/ollie/OllieComposer';
+import { KaraokeText } from '@/components/ollie/KaraokeText';
 import { SarvamLine } from '@/components/ollie/SarvamLine';
 import { useOllieMic, type OllieMicClip } from '@/components/ollie/useOllieMic';
 import {
@@ -540,7 +541,11 @@ export default function OnboardingScreen() {
                     </View>
                     <View style={styles.aBubble}>
                       <Text style={styles.aLabel}>OLLIE SAYS…</Text>
-                      <Text style={styles.aText}>{m.content}</Text>
+                      <KaraokeText
+                        text={m.content}
+                        active={Boolean(m.audioUrl && voice.currentUrl === m.audioUrl && voice.speaking)}
+                        style={styles.aText}
+                      />
                       {m.audioUrl ? (
                         <Pressable
                           accessibilityRole="button"
@@ -882,8 +887,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     backgroundColor: colors.butter,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -891,11 +896,11 @@ const styles = StyleSheet.create({
   aBubble: {
     flexShrink: 1,
     maxWidth: '84%',
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 16,
     borderTopLeftRadius: 6,
-    backgroundColor: colors.paper,
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 9,
     ...shadows.cardSmall,
@@ -909,9 +914,9 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 8,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.28)',
+    borderColor: colors.hairline,
     borderRadius: 999,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -921,20 +926,20 @@ const styles = StyleSheet.create({
     maxWidth: '84%',
     borderRadius: 16,
     borderTopRightRadius: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: colors.lavender,
     paddingHorizontal: 13,
     paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.cream },
+  uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 42, marginBottom: 10 },
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 4 },
   suggestChip: {
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 999,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 13,
     paddingVertical: 8,
   },
@@ -947,8 +952,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -959,8 +964,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -969,7 +974,7 @@ const styles = StyleSheet.create({
   skillLevel: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 2 },
   editPill: {
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.3)',
+    borderColor: colors.hairline,
     borderRadius: 999,
     backgroundColor: colors.cream,
     paddingHorizontal: 10,
@@ -999,9 +1004,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 38,
     borderRadius: 19,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1014,8 +1019,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 12,
     backgroundColor: colors.white,
     paddingHorizontal: 4,
@@ -1031,10 +1036,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 13,
     paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 2,
+    borderRadius: 14,
+    borderWidth: 1,
     borderColor: 'transparent',
     marginBottom: 4,
   },
-  langOptionOn: { backgroundColor: colors.marigoldSoft, borderColor: colors.ink },
+  langOptionOn: { backgroundColor: colors.butterSoft, borderColor: 'rgba(232,180,92,0.45)' },
 });

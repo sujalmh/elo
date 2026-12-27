@@ -476,7 +476,7 @@ export default function OllieAsksScreen() {
             multiline
             maxLength={1500}
             editable={!submitting}
-            inputStyle={{ minHeight: 116, backgroundColor: '#FFF9EE' }}
+            inputStyle={{ minHeight: 116, backgroundColor: colors.white }}
             hint={`${typedWords}/${ANSWER_MIN_WORDS} words minimum`}
           />
           {submitError ? <ErrorBanner message={submitError} /> : null}
@@ -635,11 +635,11 @@ export default function OllieAsksScreen() {
                   ]}
                 >
                   {requesting || stopping ? (
-                    <ActivityIndicator size="large" color={colors.cream} />
+                    <ActivityIndicator size="large" color={colors.white} />
                   ) : recording ? (
                     <View style={styles.stopSquare} />
                   ) : (
-                    <MicIcon size={38} color={colors.cream} />
+                    <MicIcon size={38} color={colors.white} />
                   )}
                 </Pressable>
               </View>
@@ -673,15 +673,15 @@ const styles = StyleSheet.create({
 
   heroWrap: { alignItems: 'center', marginTop: 0 },
   scrollCard: {
-    backgroundColor: colors.cream,
-    borderRadius: 22,
-    borderWidth: 2.6,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 16,
     marginTop: -16,
-    ...shadows.card,
+    ...shadows.hero,
   },
   scrollKicker: {
     fontFamily: fonts.semibold,
@@ -737,14 +737,14 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 48,
-    backgroundColor: colors.indigo,
-    borderWidth: 3.5,
-    borderColor: colors.ink,
+    backgroundColor: colors.indigoDeep,
+    borderWidth: 3,
+    borderColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.primary,
   },
-  stopSquare: { width: 26, height: 26, borderRadius: 6, backgroundColor: colors.cream },
+  stopSquare: { width: 26, height: 26, borderRadius: 6, backgroundColor: colors.white },
   tokenLabel: {
     fontFamily: fonts.display,
     fontWeight: '700',
@@ -772,10 +772,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 14,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 14,
     paddingVertical: 9,
     ...shadows.cardSmall,

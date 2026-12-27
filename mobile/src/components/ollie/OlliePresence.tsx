@@ -182,9 +182,9 @@ export function OlliePresence({
           <Svg width={orbSize} height={orbSize} style={StyleSheet.absoluteFill}>
             <Defs>
               <RadialGradient id={gradId} cx="34%" cy="28%" r="82%">
-                <Stop offset="0" stopColor="#FFE9A8" />
+                <Stop offset="0" stopColor={colors.butterSoft} />
                 <Stop offset="0.45" stopColor={colors.butter} />
-                <Stop offset="1" stopColor={colors.marigold} />
+                <Stop offset="1" stopColor={colors.marigoldLight} />
               </RadialGradient>
             </Defs>
             <Circle cx={orbSize / 2} cy={orbSize / 2} r={orbSize / 2 - 1.4} fill={`url(#${gradId})`} />
@@ -309,9 +309,9 @@ export function OlliePresenceBar({
           <Svg width={36} height={36} style={StyleSheet.absoluteFill}>
             <Defs>
               <RadialGradient id={gradId} cx="34%" cy="28%" r="82%">
-                <Stop offset="0" stopColor="#FFE9A8" />
+                <Stop offset="0" stopColor={colors.butterSoft} />
                 <Stop offset="0.45" stopColor={colors.butter} />
-                <Stop offset="1" stopColor={colors.marigold} />
+                <Stop offset="1" stopColor={colors.marigoldLight} />
               </RadialGradient>
             </Defs>
             <Circle cx={18} cy={18} r={16.6} fill={`url(#${gradId})`} />
@@ -365,13 +365,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 2.5,
-    borderColor: colors.ink,
+    borderWidth: 2,
+    borderColor: colors.white,
     ...shadows.card,
   },
   plate: { alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, minHeight: 20 },
-  dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: colors.ink },
+  dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: colors.hairline },
   label: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink, letterSpacing: 0.2 },
   labelDark: { color: colors.cream },
   caption: { fontFamily: fonts.medium, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
@@ -384,8 +384,8 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

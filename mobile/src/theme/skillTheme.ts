@@ -8,12 +8,12 @@ export interface SkillVisual {
 }
 
 const VISUALS: Record<SkillThemeKey, SkillVisual> = {
-  marigold: { bg: '#F6A723', soft: '#FFE9BE', ink: '#1B1A2F', accent: '#E4472B' },
-  indigo: { bg: '#1E2A78', soft: '#DDE2F6', ink: '#FBF1DE', accent: '#FFC64B' },
-  vermilion: { bg: '#E4472B', soft: '#FBDCD3', ink: '#FBF1DE', accent: '#FFC64B' },
-  leaf: { bg: '#1E7A52', soft: '#D5EBDD', ink: '#FBF1DE', accent: '#FFC64B' },
-  sky: { bg: '#2F6F9F', soft: '#D7E7F3', ink: '#FBF1DE', accent: '#FFC64B' },
-  rose: { bg: '#B34262', soft: '#F4D8E0', ink: '#FBF1DE', accent: '#FFC64B' },
+  marigold: { bg: '#F8E3B4', soft: '#FDF4D9', ink: '#272838', accent: '#E8B45C' },
+  indigo: { bg: '#DDD8F8', soft: '#EFECFD', ink: '#272838', accent: '#6B6FD6' },
+  vermilion: { bg: '#FBE1CC', soft: '#FFF0E6', ink: '#272838', accent: '#E08B72' },
+  leaf: { bg: '#D8EEE2', soft: '#E9F5EE', ink: '#272838', accent: '#4E9A78' },
+  sky: { bg: '#D9E8F5', soft: '#E9F3FA', ink: '#272838', accent: '#5B8DB0' },
+  rose: { bg: '#F7DCE4', soft: '#FBE6EC', ink: '#272838', accent: '#C76A85' },
 };
 
 const THEME_ORDER: readonly SkillThemeKey[] = ['marigold', 'indigo', 'vermilion', 'leaf', 'sky', 'rose'];

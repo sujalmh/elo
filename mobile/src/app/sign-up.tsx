@@ -8,7 +8,6 @@ import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
 import { GoogleAuthBlock } from '@/components/GoogleAuthBlock';
 import { CheckIcon } from '@/components/icons';
 import { OwlArch } from '@/components/painted/Ollie';
-import { FieldDecor } from '@/components/painted/Scenes';
 import { PopIn, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { signInWithGoogleBrowser } from '@/lib/googleAuth';
@@ -94,9 +93,9 @@ export default function SignUpScreen() {
 
   if (confirmEmail) {
     return (
-      <Screen background={colors.indigo} lightStatusBar decor={<FieldDecor tone="indigo" />} contentStyle={{ flexGrow: 1, paddingTop: 12 }}>
+      <Screen background={colors.cream} contentStyle={{ flexGrow: 1, paddingTop: 12 }}>
         <View style={styles.topRow}>
-          <Wordmark size={36} color={colors.cream} />
+          <Wordmark size={32} color={colors.ink} />
         </View>
         <PopIn style={{ alignItems: 'center', marginTop: 6 }}>
           <OwlArch width={190} />
@@ -118,13 +117,11 @@ export default function SignUpScreen() {
       keyboard
       scrollRef={scrollRef}
       bottomPad={40}
-      background={colors.indigo}
-      lightStatusBar
-      decor={<FieldDecor tone="indigo" />}
+      background={colors.cream}
       contentStyle={{ paddingHorizontal: 20 }}
     >
       <View style={styles.topRow}>
-        <Wordmark size={36} color={colors.cream} />
+        <Wordmark size={32} color={colors.ink} />
         <Pressable accessibilityRole="button" onPress={() => router.replace('/sign-in')} hitSlop={10}>
           <Text style={styles.topLink}>Sign in</Text>
         </Pressable>
@@ -253,7 +250,7 @@ const styles = StyleSheet.create({
   topLink: {
     fontFamily: fonts.semibold,
     fontSize: 14.5,
-    color: colors.cream,
+    color: colors.indigoDeep,
     textDecorationLine: 'underline',
   },
   hero: { alignItems: 'center', marginTop: 2 },
@@ -263,38 +260,38 @@ const styles = StyleSheet.create({
     fontSize: 34,
     lineHeight: 38,
     letterSpacing: -0.6,
-    color: colors.cream,
+    color: colors.ink,
     textAlign: 'center',
-    marginTop: 2,
+    marginTop: 4,
   },
   sub: {
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 20,
-    color: 'rgba(251,241,222,0.88)',
+    color: colors.inkSoft,
     textAlign: 'center',
     marginTop: 3,
   },
   formCard: {
-    backgroundColor: colors.cream,
-    borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     padding: 18,
     marginTop: 14,
-    ...shadows.card,
+    ...shadows.hero,
   },
   cardTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, lineHeight: 29, color: colors.ink },
   cardBody: { fontFamily: fonts.body, fontSize: 15.5, lineHeight: 22, color: colors.inkSoft, marginTop: 8 },
-  input: { backgroundColor: '#FFF9EE' },
+  input: { backgroundColor: colors.white },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 2, marginBottom: 4 },
   checkbox: {
     width: 26,
     height: 26,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: '#FFF9EE',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -302,6 +299,6 @@ const styles = StyleSheet.create({
   checkboxOn: { backgroundColor: colors.marigold },
   consentText: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.ink },
   switchRow: { alignSelf: 'center', marginTop: 18, paddingHorizontal: 8, paddingVertical: 4 },
-  switchText: { fontFamily: fonts.medium, fontSize: 14.5, color: 'rgba(251,241,222,0.86)' },
-  switchLink: { fontFamily: fonts.bold, color: colors.cream, textDecorationLine: 'underline' },
+  switchText: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.inkSoft },
+  switchLink: { fontFamily: fonts.bold, color: colors.indigoDeep, textDecorationLine: 'underline' },
 });

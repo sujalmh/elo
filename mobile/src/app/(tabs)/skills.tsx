@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
@@ -14,6 +14,7 @@ import { PressBounce, Reveal, TabFocusFade } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { formatMinutes, formatScheduleSummary } from '@/lib/format';
 import { eloRatingOrStart } from '@/lib/elo';
+import { rememberSkillOrigin } from '@/state/skillMorph';
 
 export default function SkillsScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
@@ -25,6 +26,22 @@ export default function SkillsScreen() {
   const [addBusy, setAddBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const todaySkillId = bootstrap?.today?.skillId;
+  const cardRefs = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
+
+  const openSkill = (skillId: string) => {
+    const open = () => router.push(`/skill/${encodeURIComponent(skillId)}` as never);
+    const node = cardRefs.current[skillId];
+    if (node?.measureInWindow) {
+      node.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          rememberSkillOrigin(skillId, { x, y, width, height, radius: 18 });
+        }
+        open();
+      });
+    } else {
+      open();
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -121,10 +138,16 @@ export default function SkillsScreen() {
           const stateColor = skill.todayHasProof ? colors.leaf : skill.todayCheckinId ? colors.indigo : colors.inkSoft;
           return (
             <Reveal key={skill.id} delay={index * 60} y={14}>
+              <View
+                ref={(node) => {
+                  cardRefs.current[skill.id] = node;
+                }}
+                collapsable={false}
+              >
               <PressBounce
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${skill.name} details`}
-                onPress={() => router.push(`/skill/${encodeURIComponent(skill.id)}` as never)}
+                onPress={() => openSkill(skill.id)}
                 scaleTo={0.975}
                 style={styles.skillCard}
               >
@@ -189,6 +212,7 @@ export default function SkillsScreen() {
                   </View>
                 </View>
               </PressBounce>
+              </View>
             </Reveal>
           );
         })
@@ -274,10 +298,10 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.inkSoft, marginTop: 2, marginBottom: 16 },
 
   skillCard: {
-    backgroundColor: colors.cream,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     overflow: 'hidden',
     marginBottom: 14,
     ...shadows.cardSmall,
@@ -286,18 +310,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    borderBottomWidth: 1.5,
-    borderBottomColor: colors.ink,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(39,40,56,0.08)',
   },
   glyphPlate: {
     width: 46,
     height: 46,
     borderRadius: 13,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
+    backgroundColor: 'rgba(255,253,249,0.68)',
     alignItems: 'center',
     justifyContent: 'center',
   },

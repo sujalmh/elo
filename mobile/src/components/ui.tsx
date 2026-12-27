@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -15,6 +15,7 @@ import {
   Text,
   TextInput,
   useWindowDimensions,
+  type GestureResponderEvent,
   type StyleProp,
   type TextInputProps,
   type TextProps,
@@ -26,7 +27,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
-import { colors, fonts, radii, shadows, space, type as typeStyles } from '@/theme/tokens';
+import { colors, fonts, layout, radii, shadows, space, type as typeStyles } from '@/theme/tokens';
 import { BackIcon, CloseIcon } from './icons';
 import { useReducedMotion } from './painted/Motion';
 import type { AvatarColor, CheckKey, ProofGrid } from '@/api/contracts';
@@ -72,6 +73,8 @@ export interface ScreenProps {
   decor?: React.ReactNode;
   /** Optional ref to the body ScrollView (e.g. to reveal a focused input above the footer). */
   scrollRef?: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
+  /** Gentle scale/rise entrance on mount (disable for screens with their own shared-element morph). */
+  entrance?: boolean;
 }
 
 export function Screen({
@@ -85,8 +88,30 @@ export function Screen({
   lightStatusBar = false,
   decor,
   scrollRef,
+  entrance = true,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const [enter] = useState(() => new Animated.Value(entrance ? 0 : 1));
+  useEffect(() => {
+    if (!entrance) {
+      enter.setValue(1);
+      return undefined;
+    }
+    if (reduced) {
+      enter.setValue(1);
+      return undefined;
+    }
+    const anim = Animated.timing(enter, {
+      toValue: 1,
+      duration: 340,
+      delay: 10,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [entrance, reduced, enter]);
   /* Explicit keyboard padding: KeyboardAvoidingView's padding behaviour was unreliable in
      Expo Go on iOS here (onboarding composer + sign-up fields sat under the keyboard), so we
      track the keyboard height ourselves and shrink this screen's body by exactly that much. */
@@ -140,9 +165,27 @@ export function Screen({
   const footerNode = footer ? (
     <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, space.md) }]}>{footer}</View>
   ) : null;
+  const innerAnimated = entrance && !reduced ? (
+    <Animated.View
+      style={[
+        styles.flex,
+        {
+          opacity: enter,
+          transform: [
+            { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+            { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
+          ],
+        },
+      ]}
+    >
+      {inner}
+    </Animated.View>
+  ) : (
+    inner
+  );
   const body = (
     <>
-      {inner}
+      {innerAnimated}
       {footerNode}
     </>
   );
@@ -229,24 +272,44 @@ export function TopBar({
 export function Card({
   children,
   style,
-  tone = 'cream',
+  tone = 'white',
   flat = false,
   padded = true,
   hero = false,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
-  tone?: 'cream' | 'white' | 'paper' | 'indigo' | 'marigoldSoft' | 'leafSoft' | 'skySoft' | 'vermilionSoft';
+  tone?:
+    | 'cream'
+    | 'white'
+    | 'paper'
+    | 'lavender'
+    | 'lavenderSoft'
+    | 'peach'
+    | 'peachSoft'
+    | 'mint'
+    | 'mintSoft'
+    | 'butter'
+    | 'marigoldSoft'
+    | 'leafSoft'
+    | 'skySoft'
+    | 'vermilionSoft';
   flat?: boolean;
   padded?: boolean;
-  /** Hero tier: 2px ink outline + card shadow. Standard cards sit at 1.5px + small shadow. */
+  /** Hero tier: soft shadow + slightly stronger border. Standard cards are calm white surfaces. */
   hero?: boolean;
 }) {
   const bg: Record<string, string> = {
-    cream: colors.cream,
+    cream: colors.white,
     white: colors.white,
     paper: colors.paper,
-    indigo: colors.indigo,
+    lavender: colors.lavender,
+    lavenderSoft: colors.lavenderSoft,
+    peach: colors.peach,
+    peachSoft: colors.peachSoft,
+    mint: colors.mint,
+    mintSoft: colors.mintSoft,
+    butter: colors.butter,
     marigoldSoft: colors.marigoldSoft,
     leafSoft: colors.leafSoft,
     skySoft: colors.skySoft,
@@ -257,9 +320,9 @@ export function Card({
       style={[
         styles.card,
         padded && styles.cardPadded,
-        { backgroundColor: bg[tone] },
+        { backgroundColor: bg[tone] ?? colors.white },
         hero && styles.cardHero,
-        !flat && (hero ? shadows.card : shadows.cardSmall),
+        !flat && (hero ? shadows.hero : shadows.cardSmall),
         style,
       ]}
     >
@@ -322,11 +385,11 @@ export function Seal({
   size?: number;
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
-    marigold: { bg: colors.marigold, fg: colors.ink },
-    indigo: { bg: colors.indigo, fg: colors.cream },
-    vermilion: { bg: colors.vermilion, fg: colors.cream },
-    leaf: { bg: colors.leaf, fg: colors.cream },
-    cream: { bg: colors.cream, fg: colors.ink },
+    marigold: { bg: colors.butter, fg: colors.ink },
+    indigo: { bg: colors.lavender, fg: colors.indigoDeep },
+    vermilion: { bg: colors.peach, fg: colors.vermilionDeep },
+    leaf: { bg: colors.mint, fg: colors.leafDeep },
+    cream: { bg: colors.white, fg: colors.ink },
   };
   const t = map[tone] ?? map.marigold;
   return (
@@ -346,12 +409,12 @@ export function Badge({
   tone?: 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
-    neutral: { bg: colors.paper, fg: colors.ink },
-    leaf: { bg: colors.leaf, fg: colors.cream },
-    marigold: { bg: colors.marigold, fg: colors.ink },
-    vermilion: { bg: colors.vermilion, fg: colors.cream },
-    indigo: { bg: colors.indigo, fg: colors.cream },
-    sky: { bg: colors.sky, fg: colors.cream },
+    neutral: { bg: colors.paper, fg: colors.inkSoft },
+    leaf: { bg: colors.leafSoft, fg: colors.leafDeep },
+    marigold: { bg: colors.marigoldSoft, fg: colors.ink },
+    vermilion: { bg: colors.vermilionSoft, fg: colors.vermilionDeep },
+    indigo: { bg: colors.lavender, fg: colors.indigoDeep },
+    sky: { bg: colors.skySoft, fg: colors.skyDeep },
   };
   const t = map[tone] ?? map.neutral;
   return (
@@ -399,24 +462,24 @@ export function Btn({
     if (reduced) return;
     Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 5 }).start();
   };
-  const variantMap: Record<BtnVariant, { bg: string; fg: string; border: string }> = {
-    primary: { bg: colors.marigold, fg: colors.ink, border: colors.ink },
-    secondary: { bg: colors.cream, fg: colors.ink, border: colors.ink },
-    indigo: { bg: colors.indigo, fg: colors.cream, border: colors.ink },
-    danger: { bg: colors.vermilionDeep, fg: colors.cream, border: colors.ink },
-    ghost: { bg: 'transparent', fg: colors.ink, border: 'transparent' },
-    leaf: { bg: colors.leaf, fg: colors.cream, border: colors.ink },
+  const variantMap: Record<BtnVariant, { bg: string; fg: string }> = {
+    /* One calm dark primary action (reference-style), soft pastel fills for the rest. */
+    primary: { bg: colors.ink, fg: colors.white },
+    secondary: { bg: colors.white, fg: colors.ink },
+    indigo: { bg: colors.indigo, fg: colors.white },
+    danger: { bg: colors.vermilionDeep, fg: colors.white },
+    ghost: { bg: 'transparent', fg: colors.ink },
+    leaf: { bg: colors.leafDeep, fg: colors.white },
   };
   const v = variantMap[variant];
-  const h = size === 'lg' ? 56 : size === 'md' ? 46 : 38;
-  const fs = size === 'lg' ? 18 : size === 'md' ? 15.5 : 14;
+  const h = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
+  const fs = size === 'lg' ? 17.5 : size === 'md' ? 15.5 : 14;
   const isDisabled = disabled || loading;
-  /* Border tier: solid primary CTAs keep the 2px outline + offset shadow; secondary actions
-     step down to a 1.5px edge and small shadow; ghost has neither. */
-  const isSolidPrimary =
-    variant === 'primary' || variant === 'indigo' || variant === 'leaf' || variant === 'danger';
-  const borderWidth = variant === 'ghost' ? 0 : isSolidPrimary ? 2 : 1.5;
-  const shadowStyle = variant === 'ghost' ? null : isSolidPrimary ? shadows.primary : shadows.cardSmall;
+  const isSecondary = variant === 'secondary';
+  const borderWidth = isSecondary ? 1 : 0;
+  const borderColor = isSecondary ? 'rgba(39,40,56,0.12)' : 'transparent';
+  const shadowStyle =
+    variant === 'ghost' ? null : isSecondary ? shadows.cardSmall : shadows.primary;
   return (
     <AnimatedPressable
       testID={testID}
@@ -432,7 +495,7 @@ export function Btn({
         {
           height: h,
           backgroundColor: v.bg,
-          borderColor: v.border,
+          borderColor,
           borderWidth,
           paddingHorizontal: size === 'sm' ? 14 : 20,
           alignSelf: full ? 'stretch' : 'flex-start',
@@ -474,8 +537,8 @@ export function Chip({
   leading?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const selectedBg = tone === 'marigold' ? colors.marigold : tone === 'leaf' ? colors.leaf : colors.indigo;
-  const selectedFg = tone === 'marigold' ? colors.ink : colors.cream;
+  const selectedBg = tone === 'marigold' ? colors.marigold : tone === 'leaf' ? colors.leafDeep : colors.ink;
+  const selectedFg = tone === 'marigold' ? colors.ink : colors.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -565,7 +628,7 @@ export function Field({
         style={[
           styles.input,
           multiline && styles.inputMultiline,
-          focused && { borderColor: colors.indigo, borderWidth: 2, backgroundColor: colors.white },
+          focused && { borderColor: colors.indigo, borderWidth: 1.5, backgroundColor: colors.white },
           error ? { borderColor: colors.vermilion } : null,
           inputStyle,
         ]}
@@ -641,9 +704,9 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
 
 export function NoticeBanner({ message, tone = 'info' }: { message: string; tone?: 'info' | 'success' | 'warn' }) {
   const map = {
-    info: { bg: colors.skySoft, fg: colors.ink, border: 'rgba(47,111,159,0.35)' },
-    success: { bg: colors.leafSoft, fg: colors.ink, border: 'rgba(30,122,82,0.35)' },
-    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: 'rgba(246,167,35,0.55)' },
+    info: { bg: colors.skySoft, fg: colors.ink, border: 'rgba(60,106,138,0.18)' },
+    success: { bg: colors.leafSoft, fg: colors.ink, border: 'rgba(47,107,82,0.18)' },
+    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: 'rgba(182,95,72,0.2)' },
   } as const;
   const t = map[tone];
   return (
@@ -723,12 +786,12 @@ export function EmptyState({
 /* ------------------------------------------------------------------ */
 
 const AVATAR_BG: Record<AvatarColor, { bg: string; fg: string }> = {
-  marigold: { bg: colors.marigold, fg: colors.ink },
-  leaf: { bg: colors.leaf, fg: colors.cream },
-  indigo: { bg: colors.indigo, fg: colors.cream },
-  vermilion: { bg: colors.vermilion, fg: colors.cream },
-  sky: { bg: colors.sky, fg: colors.cream },
-  rose: { bg: colors.rose, fg: colors.cream },
+  marigold: { bg: colors.butter, fg: colors.ink },
+  leaf: { bg: colors.mint, fg: colors.leafDeep },
+  indigo: { bg: colors.lavender, fg: colors.indigoDeep },
+  vermilion: { bg: colors.peach, fg: colors.vermilionDeep },
+  sky: { bg: colors.skySoft, fg: colors.skyDeep },
+  rose: { bg: colors.roseSoft, fg: colors.roseDeep },
 };
 
 export function Avatar({
@@ -885,6 +948,18 @@ export function ProofTiles({
 /* Bottom sheet modal                                                   */
 /* ------------------------------------------------------------------ */
 
+export interface SheetMorphOrigin {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Bottom sheet modal with a springing entrance, drag-to-dismiss (handle/header), animated
+ * backdrop, fit-content mode for short admin/confirm sheets, and an optional container morph
+ * from a source pill/card rect (e.g. the hero Ollie pill → Talk to Ollie sheet).
+ */
 export function Sheet({
   visible,
   onClose,
@@ -894,6 +969,7 @@ export function Sheet({
   scrollRef,
   fit = false,
   onContentSizeChange,
+  morphOrigin = null,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -906,11 +982,17 @@ export function Sheet({
   fit?: boolean;
   /** Optional callback fired when the sheet body content changes size (chat auto-follow). */
   onContentSizeChange?: () => void;
+  /** Source rect for a container morph (pill/card → sheet). Falls back to bottom spring. */
+  morphOrigin?: SheetMorphOrigin | null;
 }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [enter] = useState(() => new Animated.Value(0));
+  const [dragY] = useState(() => new Animated.Value(0));
+  const [panelH, setPanelH] = useState(0);
+  const [layoutFallback, setLayoutFallback] = useState(false);
+  const closingRef = useRef(false);
   /* Fit sheets need a definite ScrollView height: RN's ScrollView collapses to zero when it only
      has flexGrow/flexShrink/auto basis. Measure the body content and set an explicit height,
      capped to a share of the window (still scrollable + shrinkable when the keyboard is up). */
@@ -920,13 +1002,32 @@ export function Sheet({
     const next = Math.ceil(value);
     if (next > 0) setFitContentHeight((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
   };
-  /* Keep the last measured height between opens (no collapse flash); onLayout/onContentSizeChange
-     re-measure whenever the open sheet's content changes (errors, helper text, etc.). */
   const fitBodyHeight = Math.min(fitContentHeight > 0 ? fitContentHeight : 240, fitMaxHeight);
 
-  // Spring the sheet panel up while the modal scrim fades in (collapses to a static card
-  // with Reduce Motion).
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (reduced) {
+      onClose();
+      return;
+    }
+    closingRef.current = true;
+    Animated.timing(enter, {
+      toValue: 0,
+      duration: 200,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      closingRef.current = false;
+      dragY.setValue(0);
+      if (finished) onClose();
+    });
+  }, [reduced, onClose, enter, dragY]);
+  const canEnter = !morphOrigin || panelH > 0 || layoutFallback;
+
+  // Wait for the panel layout when morphing so the first visible frame starts at the pill rect.
   useEffect(() => {
+    closingRef.current = false;
+    dragY.setValue(0);
     if (!visible) {
       enter.setValue(0);
       return undefined;
@@ -935,24 +1036,117 @@ export function Sheet({
       enter.setValue(1);
       return undefined;
     }
-    // NOTE: RN's SpringAnimation allows only one config family at a time. Mixing
-    // friction/tension with mass throws "You can define one of bounciness/speed,
-    // tension/friction, or stiffness/damping/mass, but not more than one" at runtime.
+    if (!canEnter) return undefined;
+    // Single spring config family (friction + tension) — never mix with mass/bounciness/speed.
     const anim = Animated.spring(enter, {
       toValue: 1,
       useNativeDriver: true,
-      friction: 8.5,
-      tension: 78,
+      friction: morphOrigin && panelH > 0 ? 18 : 13,
+      tension: morphOrigin && panelH > 0 ? 180 : 100,
     });
     anim.start();
     return () => anim.stop();
-  }, [visible, reduced, enter]);
+  }, [visible, reduced, enter, dragY, canEnter, morphOrigin, panelH]);
+
+  // Fallback if layout never reports (never leave the sheet stuck at opacity 0).
+  useEffect(() => {
+    if (!visible || !morphOrigin || panelH > 0 || layoutFallback) return undefined;
+    const timer = setTimeout(() => setLayoutFallback(true), 260);
+    return () => clearTimeout(timer);
+  }, [visible, morphOrigin, panelH, layoutFallback]);
+
+  /* Drag-to-dismiss on the sheet handle/header via direct responder props (no PanResponder
+     built during render). Vertical drags pull the panel down with rubber-band resistance;
+     releasing past the threshold or with enough velocity springs the sheet closed. */
+  const dragStartRef = useRef({ x: 0, y: 0, lastY: 0, startT: 0, lastT: 0 });
+  const dragHandlers = {
+    onStartShouldSetResponder: (event: GestureResponderEvent) => {
+      const { pageX, pageY } = event.nativeEvent;
+      const now = Date.now();
+      dragStartRef.current = { x: pageX, y: pageY, lastY: pageY, startT: now, lastT: now };
+      return false;
+    },
+    onMoveShouldSetResponder: (event: GestureResponderEvent) => {
+      const start = dragStartRef.current;
+      const dy = event.nativeEvent.pageY - start.y;
+      const dx = Math.abs(event.nativeEvent.pageX - start.x);
+      return dy > 6 && Math.abs(dy) > dx * 1.2;
+    },
+    onResponderMove: (event: GestureResponderEvent) => {
+      const start = dragStartRef.current;
+      const dy = Math.max(0, event.nativeEvent.pageY - start.y);
+      start.lastY = event.nativeEvent.pageY;
+      start.lastT = Date.now();
+      dragY.setValue(dy > 120 ? 120 + (dy - 120) * 0.45 : dy);
+    },
+    onResponderRelease: (event: GestureResponderEvent) => {
+      const start = dragStartRef.current;
+      const dy = event.nativeEvent.pageY - start.y;
+      const elapsed = Math.max(16, start.lastT - start.startT);
+      const vy = (start.lastY - start.y) / elapsed;
+      if (dy > 96 || vy > 0.65) {
+        requestClose();
+      } else {
+        Animated.spring(dragY, { toValue: 0, useNativeDriver: true, friction: 9, tension: 90 }).start();
+      }
+    },
+    onResponderTerminate: () => {
+      Animated.spring(dragY, { toValue: 0, useNativeDriver: true, friction: 9, tension: 90 }).start();
+    },
+  };
+
+  const hasMorph = Boolean(morphOrigin) && panelH > 0 && windowWidth > 0 && windowHeight > 0;
+  let transform: Animated.WithAnimatedValue<ViewStyle>['transform'] | undefined;
+  if (!reduced) {
+    if (hasMorph && morphOrigin) {
+      const panelCenterX = windowWidth / 2;
+      const panelCenterY = windowHeight - panelH / 2 - Math.max(insets.bottom, 18) / 2;
+      const originCenterX = morphOrigin.x + morphOrigin.width / 2;
+      const originCenterY = morphOrigin.y + morphOrigin.height / 2;
+      const dx = originCenterX - panelCenterX;
+      const dy = originCenterY - panelCenterY;
+      const s0 = Math.max(0.14, Math.min(0.55, morphOrigin.width / windowWidth));
+      transform = [
+        { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
+        {
+          translateY: Animated.add(
+            enter.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }),
+            dragY,
+          ),
+        },
+        { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [s0, 1] }) },
+      ];
+    } else {
+      transform = [
+        {
+          translateY: Animated.add(
+            enter.interpolate({ inputRange: [0, 1], outputRange: [72, 0] }),
+            dragY,
+          ),
+        },
+        { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+      ];
+    }
+  }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={requestClose} statusBarTranslucent>
       <KeyboardAvoidingView style={styles.sheetRoot} behavior="padding">
-        <Pressable style={styles.sheetScrim} onPress={onClose} accessibilityLabel="Close sheet" />
         <Animated.View
+          pointerEvents="auto"
+          style={[StyleSheet.absoluteFill, { opacity: reduced ? 1 : enter }]}
+        >
+          <Pressable
+            style={styles.sheetScrim}
+            onPress={requestClose}
+            accessibilityLabel="Close sheet"
+          />
+        </Animated.View>
+        <Animated.View
+          onLayout={(event) => {
+            const next = Math.round(event.nativeEvent.layout.height);
+            if (next > 0) setPanelH((prev) => (prev === next ? prev : next));
+          }}
           style={[
             styles.sheetPanel,
             fit ? styles.sheetPanelFit : styles.sheetPanelTall,
@@ -960,21 +1154,21 @@ export function Sheet({
             reduced
               ? null
               : {
-                  transform: [
-                    { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [64, 0] }) },
-                    { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.975, 1] }) },
-                  ],
+                  opacity: enter.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 1, 1] }),
+                  transform,
                 },
           ]}
         >
-          <View style={styles.sheetHandle} />
-          <View style={styles.sheetHead}>
-            <Txt variant="heading" style={styles.flex}>
-              {title}
-            </Txt>
-            <IconButton onPress={onClose} accessibilityLabel="Close">
-              <CloseIcon size={20} />
-            </IconButton>
+          <View {...dragHandlers}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHead}>
+              <Txt variant="heading" style={styles.flex}>
+                {title}
+              </Txt>
+              <IconButton onPress={requestClose} accessibilityLabel="Close">
+                <CloseIcon size={20} />
+              </IconButton>
+            </View>
           </View>
           <ScrollView
             ref={scrollRef}
@@ -1011,9 +1205,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.cream },
   footer: {
-    borderTopWidth: 2,
-    borderTopColor: colors.ink,
-    backgroundColor: colors.cream,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    backgroundColor: colors.white,
     paddingHorizontal: space.xl,
     paddingTop: space.md,
   },
@@ -1031,23 +1225,23 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.28)',
+    borderColor: colors.hairline,
   },
-  backBtnPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #1b1a2f' },
+  backBtnPressed: { opacity: 0.75 },
   backSpacer: { width: 40 },
   topBarCopy: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   topBarTitle: { textAlign: 'center' },
   topBarRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
-  /* Tiered system: standard cards 1.5px ink + small offset shadow; hero cards 2px + full shadow. */
+  /* Calm pastel surfaces: standard cards = white + hairline + soft shadow; hero = stronger radius/shadow. */
   card: {
-    borderRadius: radii.lg,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(39,40,56,0.10)',
   },
-  cardHero: { borderWidth: 2 },
-  cardPadded: { padding: space.lg },
+  cardHero: { borderWidth: 1.5, borderColor: 'rgba(39,40,56,0.16)', borderRadius: radii.xxl },
+  cardPadded: { padding: layout.cardPad },
   ribbonWrap: {
     alignSelf: 'flex-start',
     justifyContent: 'center',
@@ -1066,20 +1260,16 @@ const styles = StyleSheet.create({
   seal: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.ink,
-    ...shadows.cardSmall,
   },
   sealText: { fontFamily: fonts.bold },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.ink,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
+    borderRadius: 999,
+    borderWidth: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  badgeText: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 0.2 },
+  badgeText: { fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 0.1 },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1088,30 +1278,30 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderColor: colors.ink,
   },
-  btnPressed: { transform: [{ translateX: 2 }, { translateY: 2 }], boxShadow: '1px 1px 0px #1b1a2f' },
-  btnText: { flexShrink: 1, fontFamily: fonts.display, fontWeight: '700', letterSpacing: 0.15 },
+  btnPressed: { opacity: 0.92 },
+  btnText: { flexShrink: 1, fontFamily: fonts.semibold, fontWeight: '600', letterSpacing: 0.1 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    minHeight: 42,
-    borderRadius: 14,
+    minHeight: 40,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.26)',
+    borderColor: colors.hairline,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
   },
-  chipSmall: { minHeight: 34, paddingHorizontal: 11, paddingVertical: 5 },
-  chipText: { fontFamily: fonts.semibold, fontSize: 14.5 },
+  chipSmall: { minHeight: 32, paddingHorizontal: 11, paddingVertical: 5 },
+  chipText: { fontFamily: fonts.semibold, fontSize: 14 },
   fieldWrap: { marginBottom: space.md },
   fieldLabel: { marginBottom: 6 },
   input: {
     minHeight: 50,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    borderRadius: radii.md,
-    backgroundColor: colors.cream,
+    borderWidth: 1,
+    borderColor: 'rgba(39,40,56,0.16)',
+    borderRadius: layout.controlRadius,
+    backgroundColor: colors.white,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontFamily: fonts.medium,
@@ -1132,16 +1322,16 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: colors.vermilionSoft,
     borderWidth: 1,
-    borderColor: colors.vermilion,
-    borderRadius: radii.md,
+    borderColor: 'rgba(182,95,72,0.22)',
+    borderRadius: layout.controlRadius,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: space.md,
   },
   notice: {
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.16)',
-    borderRadius: radii.md,
+    borderColor: colors.hairline,
+    borderRadius: layout.controlRadius,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: space.md,
@@ -1151,26 +1341,23 @@ const styles = StyleSheet.create({
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    ...shadows.cardSmall,
+    borderWidth: 1,
+    borderColor: 'rgba(39,40,56,0.08)',
   },
-  avatarText: { fontFamily: fonts.display, fontWeight: '700' },
+  avatarText: { fontFamily: fonts.bold, fontWeight: '700' },
   progressTrack: {
     width: '100%',
-    borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.22)',
-    backgroundColor: colors.paper,
+    backgroundColor: colors.paperDeep,
     overflow: 'hidden',
   },
-  divider: { height: 1, backgroundColor: colors.ink, opacity: 0.12, marginVertical: space.md },
+  divider: { height: 1, backgroundColor: colors.hairline, marginVertical: space.md },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: 12,
-    marginTop: 18,
-    marginBottom: 10,
+    marginTop: layout.sectionGap,
+    marginBottom: layout.cardGap,
   },
   medallion: {
     alignItems: 'center',
@@ -1206,15 +1393,12 @@ const styles = StyleSheet.create({
   },
   sheetPanel: {
     minHeight: 220,
-    backgroundColor: colors.cream,
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderTopWidth: 3,
-    borderLeftWidth: 2,
-    borderRightWidth: 2,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingHorizontal: space.xl,
     paddingTop: 10,
+    ...shadows.hero,
   },
   sheetPanelTall: {
     /* Concrete height: with only maxHeight, a ScrollView child using flex: 1 collapses the
@@ -1232,13 +1416,20 @@ const styles = StyleSheet.create({
   sheetScroll: { flex: 1 },
   sheetScrollFit: { flexGrow: 0, flexShrink: 1 },
   sheetScrollContent: { paddingBottom: 26 },
-  sheetFooter: { paddingTop: 10, flexShrink: 0 },
+  sheetFooter: {
+    paddingTop: 10,
+    paddingBottom: 2,
+    flexShrink: 0,
+    borderTopWidth: 1,
+    borderTopColor: colors.hairline,
+    marginTop: 4,
+  },
   sheetHandle: {
     alignSelf: 'center',
-    width: 46,
+    width: 42,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.marigold,
+    backgroundColor: colors.paperDeep,
     marginBottom: 8,
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },

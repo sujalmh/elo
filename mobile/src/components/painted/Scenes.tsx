@@ -22,8 +22,9 @@ export function FieldDecor({
   sparkles?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const starColor = tone === 'butter' ? colors.cream : tone === 'cream' ? colors.marigold : colors.marigoldLight;
-  const softColor = tone === 'butter' ? 'rgba(27,26,47,0.16)' : 'rgba(251,241,222,0.22)';
+  /* Quiet painted sparkles/dots for pastel fields: white or soft ink, never loud. */
+  const starColor = tone === 'cream' ? colors.marigold : colors.white;
+  const softColor = tone === 'cream' ? 'rgba(39,40,56,0.08)' : 'rgba(255,253,249,0.5)';
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
       {sparkles ? (
@@ -143,7 +144,7 @@ export function SeasonTrail({
     return 'upcoming';
   };
 
-  const trackColor = onDark ? 'rgba(251,241,222,0.4)' : 'rgba(27,26,47,0.28)';
+  const trackColor = onDark ? 'rgba(255,253,249,0.55)' : 'rgba(39,40,56,0.2)';
   const solidColor = colors.marigold;
   const lineY = activeToken / 2;
   const innerW = Math.max(0, width - pad * 2);
@@ -226,12 +227,12 @@ export function SeasonTrail({
                       height: size,
                       borderRadius: size / 2,
                       backgroundColor: colors.marigold,
-                      borderWidth: 2.5,
-                      borderColor: colors.ink,
+                      borderWidth: 1.5,
+                      borderColor: colors.white,
                       shadowColor: colors.ink,
-                      shadowOffset: { width: 2, height: 3 },
-                      shadowOpacity: 1,
-                      shadowRadius: 0,
+                      shadowOffset: { width: 0, height: 4 },
+                      shadowOpacity: 0.18,
+                      shadowRadius: 8,
                       elevation: 3,
                     },
                     animStyle,
@@ -248,9 +249,9 @@ export function SeasonTrail({
               const tokenBg = bonus
                 ? colors.marigold
                 : pending
-                  ? colors.cream
-                  : colors.leaf;
-              const markColor = bonus || pending ? colors.ink : colors.cream;
+                  ? colors.white
+                  : colors.leafDeep;
+              const markColor = bonus || pending ? colors.ink : colors.white;
               return (
                 <Animated.View
                   key={day}
@@ -275,7 +276,7 @@ export function SeasonTrail({
                     <CheckIcon size={15} color={markColor} strokeWidth={3.4} />
                   )}
                   {uturn ? (
-                    <View style={styles.uturnBadge}>
+                    <View style={[styles.uturnBadge, { backgroundColor: colors.white, borderColor: colors.hairline }]}>
                       <Text style={styles.uturnBadgeText}>↺</Text>
                     </View>
                   ) : null}

@@ -16,6 +16,16 @@ interface OllieVoiceValue {
   currentUrl: string | null;
 }
 
+/** High-frequency playback clock, kept separate so only karaoke text re-renders every tick. */
+interface OllieVoiceProgressValue {
+  /** Playback head in seconds while speaking (0 otherwise). */
+  position: number;
+  /** Clip duration in seconds (0 until known). */
+  duration: number;
+  /** Clamped playback progress 0..1 while speaking (0 otherwise). */
+  progress: number;
+}
+
 const OllieVoiceContext = createContext<OllieVoiceValue>({
   play: () => undefined,
   stop: () => undefined,
@@ -23,8 +33,15 @@ const OllieVoiceContext = createContext<OllieVoiceValue>({
   currentUrl: null,
 });
 
+const OllieVoiceProgressContext = createContext<OllieVoiceProgressValue>({
+  position: 0,
+  duration: 0,
+  progress: 0,
+});
+
 export function OllieVoiceProvider({ children }: { children: React.ReactNode }) {
-  const player = useAudioPlayer(null);
+  /* 100ms status updates give the karaoke word highlight a smooth, low-overhead clock. */
+  const player = useAudioPlayer(null, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
 
@@ -56,14 +73,36 @@ export function OllieVoiceProvider({ children }: { children: React.ReactNode }) 
     }
   }, [player]);
 
+  const speaking = Boolean(status.playing);
   const value = useMemo<OllieVoiceValue>(
-    () => ({ play, stop, speaking: Boolean(status.playing), currentUrl }),
-    [play, stop, status.playing, currentUrl],
+    () => ({ play, stop, speaking, currentUrl }),
+    [play, stop, speaking, currentUrl],
   );
 
-  return <OllieVoiceContext.Provider value={value}>{children}</OllieVoiceContext.Provider>;
+  const rawDuration = Number(status.duration) || 0;
+  const rawPosition = Number(status.currentTime) || 0;
+  const duration = rawDuration > 0 ? rawDuration : 0;
+  const position = speaking ? Math.max(0, rawPosition) : 0;
+  const progress = speaking && duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+  const progressValue = useMemo<OllieVoiceProgressValue>(
+    () => ({ position, duration, progress }),
+    [position, duration, progress],
+  );
+
+  return (
+    <OllieVoiceContext.Provider value={value}>
+      <OllieVoiceProgressContext.Provider value={progressValue}>
+        {children}
+      </OllieVoiceProgressContext.Provider>
+    </OllieVoiceContext.Provider>
+  );
 }
 
 export function useOllieVoice(): OllieVoiceValue {
   return useContext(OllieVoiceContext);
+}
+
+/** Subscribe only to the playback clock (used by KaraokeText). */
+export function useOllieVoiceProgress(): OllieVoiceProgressValue {
+  return useContext(OllieVoiceProgressContext);
 }

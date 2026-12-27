@@ -1,8 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  BackHandler,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
+import { peekSkillOrigin, type SkillMorphOrigin } from '@/state/skillMorph';
 import { errorMessage } from '@/api/client';
 import {
   getLeaderboard,
@@ -93,10 +105,196 @@ export default function SkillDetailScreen() {
     () => bootstrap?.skills?.find((s) => s.id === skillId) ?? null,
     [bootstrap, skillId],
   );
+
+  /* ---- Shared-element hero morph (card rect → detail header band, reversed on Back) ---- */
+  const [origin] = useState<SkillMorphOrigin | null>(() => (skillId ? peekSkillOrigin(skillId) : null));
+  const useMorph = Boolean(origin) && !reducedMotion;
+  const heroBandRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const [ghostTarget, setGhostTarget] = useState<{ x: number; y: number; width: number; height: number } | null>(
+    null,
+  );
+  const [ghostGone, setGhostGone] = useState(!useMorph);
+  const [morph] = useState(() => new Animated.Value(0));
+  const [morphRadius] = useState(() => new Animated.Value(0));
+  const morphStartedRef = useRef(false);
+  const morphSettledRef = useRef(!useMorph);
+  const backBusyRef = useRef(false);
+  const [reversing, setReversing] = useState(false);
+  const [reverseFade] = useState(() => new Animated.Value(1));
+  const [settle] = useState(() => new Animated.Value(useMorph ? 0 : 1));
+  const heroName = overview?.skill.name ?? shelfSkill?.name ?? 'Your skill';
+  const heroLevel = overview?.skill.declaredLevel ?? shelfSkill?.declaredLevel;
+  const heroIcon = shelfSkill?.icon ?? skillVisualFor(heroName).icon;
+  const heroVisual = skillTheme(shelfSkill?.themeKey);
+
+  const measureHeroBand = useCallback(() => {
+    if (!useMorph || ghostGone || morphStartedRef.current) return;
+    const node = heroBandRef.current;
+    if (!node?.measureInWindow) return;
+    node.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        setGhostTarget((prev) =>
+          prev &&
+          Math.abs(prev.x - x) < 0.5 &&
+          Math.abs(prev.y - y) < 0.5 &&
+          Math.abs(prev.width - width) < 0.5 &&
+          Math.abs(prev.height - height) < 0.5
+            ? prev
+            : { x, y, width, height },
+        );
+      }
+    });
+  }, [useMorph, ghostGone]);
+
+  const handleHeroBandLayout = useCallback(
+    (_event: LayoutChangeEvent) => {
+      requestAnimationFrame(measureHeroBand);
+    },
+    [measureHeroBand],
+  );
+
+  // Forward morph: spring from the tapped card rect into the detail hero band.
+  useEffect(() => {
+    if (!useMorph || !origin || !ghostTarget || morphStartedRef.current) return undefined;
+    morphStartedRef.current = true;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      morphSettledRef.current = true;
+      setGhostGone(true);
+    };
+    const safety = setTimeout(finish, 760);
+    Animated.parallel([
+      Animated.spring(morph, { toValue: 1, useNativeDriver: true, friction: 18, tension: 180 }),
+      Animated.timing(morphRadius, {
+        toValue: 1,
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(settle, {
+        toValue: 1,
+        duration: 340,
+        delay: 170,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished: done }) => {
+      if (done) finish();
+    });
+    return () => clearTimeout(safety);
+  }, [useMorph, origin, ghostTarget, morph, morphRadius, settle]);
+
+  // Safety: if layout/measure never resolves, reveal the normal hero (never blank/dead-end).
+  useEffect(() => {
+    if (!useMorph) return undefined;
+    const timer = setTimeout(() => {
+      if (!morphStartedRef.current) {
+        morphStartedRef.current = true;
+        morphSettledRef.current = true;
+        settle.setValue(1);
+        setGhostGone(true);
+      }
+    }, 340);
+    return () => clearTimeout(timer);
+  }, [useMorph, settle]);
+
+  const leaveDetail = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/skills' as never);
+  }, []);
+
+  const handleBack = useCallback(() => {
+    if (!useMorph || !origin || !ghostTarget || !morphSettledRef.current || backBusyRef.current) {
+      leaveDetail();
+      return;
+    }
+    backBusyRef.current = true;
+    morphSettledRef.current = false;
+    setGhostGone(false);
+    setReversing(true);
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      backBusyRef.current = false;
+      leaveDetail();
+    };
+    const safety = setTimeout(finish, 560);
+    Animated.parallel([
+      Animated.timing(morph, {
+        toValue: 0,
+        duration: 300,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(morphRadius, {
+        toValue: 0,
+        duration: 300,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(reverseFade, {
+        toValue: 0,
+        duration: 260,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      clearTimeout(safety);
+      finish();
+    });
+  }, [useMorph, origin, ghostTarget, morph, morphRadius, reverseFade, leaveDetail]);
+
+  // Android hardware back plays the same reverse morph.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (backBusyRef.current) return true;
+      handleBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleBack]);
+
+  // Left-edge swipe plays the reverse morph too (native stack gesture is disabled for this route).
+  // Uses direct responder props instead of PanResponder so no callbacks are built during render.
+  const edgeStartRef = useRef({ x: 0, y: 0, lastX: 0, lastY: 0, startT: 0, lastT: 0 });
+  const edgeSwipeProps = {
+    onStartShouldSetResponder: (event: GestureResponderEvent) => {
+      const { pageX, pageY } = event.nativeEvent;
+      const now = Date.now();
+      edgeStartRef.current = { x: pageX, y: pageY, lastX: pageX, lastY: pageY, startT: now, lastT: now };
+      return false;
+    },
+    onMoveShouldSetResponder: (event: GestureResponderEvent) => {
+      const start = edgeStartRef.current;
+      const dx = event.nativeEvent.pageX - start.x;
+      const dy = event.nativeEvent.pageY - start.y;
+      return start.x <= 34 && dx > 14 && Math.abs(dx) > Math.abs(dy) * 1.4;
+    },
+    onResponderMove: (event: GestureResponderEvent) => {
+      edgeStartRef.current.lastX = event.nativeEvent.pageX;
+      edgeStartRef.current.lastT = Date.now();
+    },
+    onResponderRelease: (event: GestureResponderEvent) => {
+      const start = edgeStartRef.current;
+      const dx = event.nativeEvent.pageX - start.x;
+      const elapsed = Math.max(16, start.lastT - start.startT);
+      const vx = (start.lastX - start.x) / elapsed;
+      if (dx > 72 || vx > 0.35) handleBack();
+    },
+    onResponderTerminate: () => undefined,
+  };
+
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusBusy, setFocusBusy] = useState(false);
   const [planNotice, setPlanNotice] = useState<string | null>(null);
 
+  /* Sub-sheet hero collapse: opening Edit plan / Choose focus compresses the tall hero card
+     into just its pastel banner (icon + skill name) while the sheet rises; closing restores. */
+  const [heroCollapse] = useState(() => new Animated.Value(0));
+  const [heroBodyH, setHeroBodyH] = useState(180);
   const [planOpen, setPlanOpen] = useState(false);
   const [draftPlan, setDraftPlan] = useState<SkillPlan>(cleanPlan(null));
   const [planSaving, setPlanSaving] = useState(false);
@@ -109,6 +307,22 @@ export default function SkillDetailScreen() {
   const [focusIdeas, setFocusIdeas] = useState<string[]>([]);
   const [focusIdeasBusy, setFocusIdeasBusy] = useState(false);
   const [focusIdeasError, setFocusIdeasError] = useState<string | null>(null);
+
+  const subSheetOpen = planOpen || focusOpen;
+  useEffect(() => {
+    if (reducedMotion) {
+      heroCollapse.setValue(subSheetOpen ? 1 : 0);
+      return undefined;
+    }
+    const anim = Animated.timing(heroCollapse, {
+      toValue: subSheetOpen ? 1 : 0,
+      duration: subSheetOpen ? 280 : 260,
+      easing: subSheetOpen ? Easing.out(Easing.cubic) : Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [subSheetOpen, reducedMotion, heroCollapse]);
 
   const [lbOpen, setLbOpen] = useState(false);
   const [lbData, setLbData] = useState<GlobalLeaderboardResponse | null>(null);
@@ -359,49 +573,105 @@ export default function SkillDetailScreen() {
     }
   };
 
-  const goBack = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/skills' as never);
-  };
+  const hideHeroBand = useMorph && (!ghostGone || reversing);
+
+  /* Shared-element hero ghost: the target hero band laid out at its final rect, transformed
+     back to the tapped card's exact rect and sprung to identity (and reversed on Back). */
+  const ghostOverlay = (() => {
+    if (!useMorph || ghostGone || !ghostTarget || !origin) return null;
+    const sx = origin.width / ghostTarget.width;
+    const sy = origin.height / ghostTarget.height;
+    const tx0 = origin.x - ghostTarget.x + ((sx - 1) * ghostTarget.width) / 2;
+    const ty0 = origin.y - ghostTarget.y + ((sy - 1) * ghostTarget.height) / 2;
+    return (
+      <Animated.View
+        pointerEvents="none"
+        testID="skill-morph-ghost"
+        style={[
+          styles.morphGhost,
+          {
+            left: ghostTarget.x,
+            top: ghostTarget.y,
+            width: ghostTarget.width,
+            height: ghostTarget.height,
+            backgroundColor: heroVisual.bg,
+            borderRadius: morphRadius.interpolate({
+              inputRange: [0, 1],
+              outputRange: [origin.radius ?? 18, 24],
+            }),
+            transform: [
+              { translateX: morph.interpolate({ inputRange: [0, 1], outputRange: [tx0, 0] }) },
+              { translateY: morph.interpolate({ inputRange: [0, 1], outputRange: [ty0, 0] }) },
+              { scaleX: morph.interpolate({ inputRange: [0, 1], outputRange: [sx, 1] }) },
+              { scaleY: morph.interpolate({ inputRange: [0, 1], outputRange: [sy, 1] }) },
+            ],
+          },
+        ]}
+      >
+        <View style={styles.morphGhostInner}>
+          <View style={styles.morphGhostTile}>
+            <SkillGlyph icon={heroIcon} size={30} />
+          </View>
+          <View style={styles.flex}>
+            <Txt variant="eyebrow" color={heroVisual.ink} style={{ opacity: 0.8 }}>
+              {heroLevel ? LEVEL_LABELS[heroLevel] : 'YOUR SKILL'}
+            </Txt>
+            <Txt variant="title" color={heroVisual.ink} numberOfLines={1} style={{ marginTop: 1 }}>
+              {heroName}
+            </Txt>
+          </View>
+        </View>
+      </Animated.View>
+    );
+  })();
 
   /* First frame after a push: real hero (from the bootstrap shelf) + painted skeleton cards,
      so the screen never looks blank while /api/skill/overview loads. */
   if (!overview && loadState !== 'error') {
     const shelfName = shelfSkill?.name ?? '';
     return (
-      <Screen bottomPad={48}>
-        <SkillDetailSkeleton
-          name={shelfName || 'Your skill'}
-          declaredLevel={shelfSkill?.declaredLevel}
-          themeKey={shelfSkill?.themeKey}
-          icon={shelfSkill?.icon ?? (shelfName ? skillVisualFor(shelfName).icon : 'custom')}
-          focus={shelfSkill?.focusMilestone ?? ''}
-          onBack={goBack}
-        />
-      </Screen>
+      <View style={styles.morphRoot} {...edgeSwipeProps}>
+        <Screen bottomPad={48} entrance={false}>
+          <SkillDetailSkeleton
+            name={shelfName || 'Your skill'}
+            declaredLevel={shelfSkill?.declaredLevel}
+            themeKey={shelfSkill?.themeKey}
+            icon={shelfSkill?.icon ?? (shelfName ? skillVisualFor(shelfName).icon : 'custom')}
+            focus={shelfSkill?.focusMilestone ?? ''}
+            onBack={handleBack}
+            heroBandRef={heroBandRef}
+            onHeroBandLayout={handleHeroBandLayout}
+            hideHeroBand={hideHeroBand}
+          />
+        </Screen>
+        {ghostOverlay}
+      </View>
     );
   }
 
   if (loadState === 'error' || !overview) {
     return (
-      <Screen>
-        <View style={styles.topPad}>
-          <Pressable onPress={goBack} hitSlop={8} accessibilityRole="button">
-            <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              ‹ Back
-            </Txt>
-          </Pressable>
-        </View>
-        <ErrorState
-          title="We couldn't load this skill"
-          message={loadError ?? 'Please try again.'}
-          onRetry={() => {
-            setLoadState('loading');
-            setLoadError(null);
-            void load();
-          }}
-        />
-      </Screen>
+      <View style={styles.morphRoot} {...edgeSwipeProps}>
+        <Screen>
+          <View style={styles.topPad}>
+            <Pressable onPress={handleBack} hitSlop={8} accessibilityRole="button">
+              <Txt variant="label" color={colors.indigoDeep} style={{ textDecorationLine: 'underline' }}>
+                ‹ Back
+              </Txt>
+            </Pressable>
+          </View>
+          <ErrorState
+            title="We couldn't load this skill"
+            message={loadError ?? 'Please try again.'}
+            onRetry={() => {
+              setLoadState('loading');
+              setLoadError(null);
+              void load();
+            }}
+          />
+        </Screen>
+        {ghostOverlay}
+      </View>
     );
   }
 
@@ -428,19 +698,29 @@ export default function SkillDetailScreen() {
         ],
       };
 
+  const settleMotion =
+    useMorph && !reducedMotion
+      ? {
+          opacity: settle,
+          transform: [
+            { translateY: settle.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
+            { scale: settle.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
+          ],
+        }
+      : undefined;
+
   return (
-    <Screen bottomPad={48}>
-      <Animated.View style={contentMotion}>
+    <View style={styles.morphRoot} {...edgeSwipeProps}>
+    <Screen bottomPad={48} entrance={false}>
+      <Animated.View style={[contentMotion, useMorph ? { opacity: reverseFade } : null]}>
       {/* Hero */}
       <View style={styles.heroWrap}>
           <View style={styles.topPad}>
             <Pressable
-              onPress={() => {
-                if (router.canGoBack()) router.back();
-                else router.replace('/skills' as never);
-              }}
+              onPress={handleBack}
               hitSlop={10}
               accessibilityRole="button"
+              accessibilityLabel="Back"
               style={styles.backPill}
             >
               <Txt variant="label" color={colors.ink}>
@@ -450,7 +730,12 @@ export default function SkillDetailScreen() {
           </View>
 
           <Card padded={false} style={styles.heroCard}>
-            <View style={[styles.heroBand, { backgroundColor: v.bg }]}>
+            <View
+              ref={heroBandRef}
+              collapsable={false}
+              onLayout={handleHeroBandLayout}
+              style={[styles.heroBand, { backgroundColor: v.bg }, hideHeroBand && styles.heroBandHidden]}
+            >
               <View style={styles.heroTile}>
                 <SkillGlyph icon={skillIcon} size={36} />
               </View>
@@ -463,7 +748,26 @@ export default function SkillDetailScreen() {
                 </Txt>
               </View>
             </View>
-            <View style={styles.heroBody}>
+            <Animated.View
+              style={{
+                height: heroCollapse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [heroBodyH, 0],
+                }),
+                opacity: heroCollapse.interpolate({
+                  inputRange: [0, 0.55, 1],
+                  outputRange: [1, 0.25, 0],
+                }),
+                overflow: 'hidden',
+              }}
+            >
+            <View
+              style={styles.heroBody}
+              onLayout={(event) => {
+                const next = Math.round(event.nativeEvent.layout.height);
+                if (next > 0) setHeroBodyH((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
+              }}
+            >
               <View style={styles.focusPanel} testID="skill-focus-panel">
                 <View style={styles.rowBetween}>
                   <View style={styles.focusEyebrowRow}>
@@ -527,9 +831,11 @@ export default function SkillDetailScreen() {
                 </View>
               ) : null}
             </View>
+            </Animated.View>
           </Card>
         </View>
 
+        <Animated.View style={settleMotion}>
         {/* Two-minute plan */}
         <Card tone="marigoldSoft" style={{ marginTop: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -805,6 +1111,7 @@ export default function SkillDetailScreen() {
             </Card>
           </>
         ) : null}
+        </Animated.View>
       </Animated.View>
 
       {/* Plan edit sheet */}
@@ -1077,6 +1384,8 @@ export default function SkillDetailScreen() {
         ) : null}
       </Sheet>
     </Screen>
+    {ghostOverlay}
+    </View>
   );
 }
 
@@ -1092,6 +1401,9 @@ function SkillDetailSkeleton({
   icon,
   focus,
   onBack,
+  heroBandRef,
+  onHeroBandLayout,
+  hideHeroBand,
 }: {
   name: string;
   declaredLevel?: DeclaredLevel;
@@ -1099,6 +1411,9 @@ function SkillDetailSkeleton({
   icon: SkillIconKey;
   focus: string;
   onBack: () => void;
+  heroBandRef: React.RefObject<React.ComponentRef<typeof View> | null>;
+  onHeroBandLayout: (event: LayoutChangeEvent) => void;
+  hideHeroBand: boolean;
 }) {
   const v = skillTheme(themeKey);
   return (
@@ -1112,7 +1427,12 @@ function SkillDetailSkeleton({
           </Pressable>
         </View>
         <Card padded={false} style={styles.heroCard}>
-          <View style={[styles.heroBand, { backgroundColor: v.bg }]}>
+          <View
+            ref={heroBandRef}
+            collapsable={false}
+            onLayout={onHeroBandLayout}
+            style={[styles.heroBand, { backgroundColor: v.bg }, hideHeroBand && styles.heroBandHidden]}
+          >
             <View style={styles.heroTile}>
               <SkillGlyph icon={icon} size={36} />
             </View>
@@ -1195,7 +1515,33 @@ function StatPill({ label, value }: { label: string; value: string }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  topPad: { paddingTop: 8, paddingBottom: 8 },
+  morphRoot: { flex: 1, backgroundColor: colors.cream },
+  morphGhost: {
+    position: 'absolute',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    zIndex: 40,
+    elevation: 12,
+    ...shadows.hero,
+  },
+  morphGhostInner: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+  },
+  morphGhostTile: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,253,249,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroBandHidden: { opacity: 0 },
+  topPad: { paddingTop: 6, paddingBottom: 6 },
   /* Back is a quiet inline control, not a bordered pill. */
   backPill: {
     alignSelf: 'flex-start',
@@ -1205,29 +1551,33 @@ const styles = StyleSheet.create({
   },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   heroWrap: { marginHorizontal: -space.xl, paddingHorizontal: space.xl },
-  /* Hero card keeps the strongest tier: 2px outline + shadow. */
-  heroCard: { overflow: 'hidden', borderWidth: 2, ...shadows.card },
+  /* Pastel hero card: soft shadow, 24 radius, calm white body. */
+  heroCard: {
+    overflow: 'hidden',
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    ...shadows.hero,
+  },
   heroBand: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderBottomWidth: 1.5,
-    borderBottomColor: colors.ink,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(39,40,56,0.10)',
   },
   heroTile: {
     width: 46,
     height: 46,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: 'rgba(251,241,222,0.9)',
+    backgroundColor: 'rgba(255,253,249,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroEmoji: { fontSize: 26, lineHeight: 31 },
-  heroBody: { padding: 14 },
+  heroBody: { padding: 16 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   /* YOUR FOCUS is a labeled block inside the hero card — no nested box/outline. */
   focusPanel: { paddingHorizontal: 0, paddingVertical: 0 },
@@ -1252,9 +1602,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 9,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(27,26,47,0.14)',
+    borderTopColor: colors.hairline,
   },
-  askOllieText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.indigo },
+  askOllieText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.indigoDeep },
   /* 3 × 2 grid inside the screen gutters (no clipped edge tiles). */
   statsGrid: {
     flexDirection: 'row',
@@ -1267,11 +1617,11 @@ const styles = StyleSheet.create({
     flexBasis: '30%',
     minWidth: 0,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.18)',
-    borderRadius: 12,
-    backgroundColor: colors.cream,
+    borderColor: colors.hairline,
+    borderRadius: 14,
+    backgroundColor: colors.white,
     paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -1299,18 +1649,18 @@ const styles = StyleSheet.create({
   },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  logRowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.10)' },
+  logRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
   logDate: { width: 78, gap: 1 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  focusInput: { minHeight: 78, backgroundColor: '#FFF9EE' },
+  focusInput: { minHeight: 78, backgroundColor: colors.white },
   ideasBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 16,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
     paddingVertical: 9,
     ...shadows.cardSmall,
@@ -1319,8 +1669,8 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1329,47 +1679,47 @@ const styles = StyleSheet.create({
   ideasBtnTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
   ideasBtnSub: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
   ideasSpark: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 24, color: colors.vermilionDeep },
-  ideasList: { marginTop: 10, marginBottom: 2, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2.5, borderLeftColor: colors.marigold },
+  ideasList: { marginTop: 10, marginBottom: 2, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.butter },
   ideaCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.3)',
+    borderColor: colors.hairline,
     borderRadius: 12,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginBottom: 6,
   },
-  ideaCardOn: { backgroundColor: colors.leafSoft },
+  ideaCardOn: { backgroundColor: colors.leafSoft, borderColor: 'rgba(47,107,82,0.28)' },
   ideaNum: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    borderWidth: 1.8,
+    borderWidth: 1,
     borderColor: colors.ink,
-    backgroundColor: colors.indigo,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ideaNumText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.cream },
-  ideaPlus: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 20, color: colors.indigo },
+  ideaNumText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.white },
+  ideaPlus: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 20, color: colors.indigoDeep },
   ladderDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, marginBottom: 10 },
-  ladderLine: { flex: 1, height: 1.5, backgroundColor: 'rgba(27,26,47,0.14)' },
+  ladderLine: { flex: 1, height: 1, backgroundColor: colors.hairline },
   focusOption: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 12,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 9,
     marginBottom: 6,
   },
-  focusOptionOn: { backgroundColor: colors.marigoldSoft },
+  focusOptionOn: { backgroundColor: colors.butterSoft, borderColor: 'rgba(232,180,92,0.45)' },
   lbRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1377,18 +1727,18 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 12,
-    borderBottomWidth: 1.5,
-    borderBottomColor: 'rgba(27,26,47,0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.hairline,
   },
   lbRank: { fontFamily: fonts.display, fontSize: 20, width: 32, color: colors.ink },
 
   /* Push skeleton */
   skelBar: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
   skelCard: {
-    borderWidth: 2,
-    borderColor: 'rgba(27,26,47,0.18)',
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 16,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     padding: 14,
     marginBottom: 12,
   },
@@ -1396,18 +1746,18 @@ const styles = StyleSheet.create({
   skelStat: {
     flex: 1,
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(27,26,47,0.18)',
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 14,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     paddingVertical: 12,
   },
 
   /* Ask Ollie for ideas loading state */
   ideasLoading: {
     marginTop: 8,
-    borderWidth: 2,
-    borderColor: 'rgba(27,26,47,0.22)',
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 14,
     backgroundColor: colors.paper,
     paddingHorizontal: 10,

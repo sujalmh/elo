@@ -11,7 +11,6 @@ import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { CheckIcon } from '@/components/icons';
 import { OwlArch } from '@/components/painted/Ollie';
-import { FieldDecor } from '@/components/painted/Scenes';
 import { PopIn, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 
@@ -84,16 +83,9 @@ export default function GateScreen() {
   };
 
   return (
-    <Screen
-      keyboard
-      bottomPad={44}
-      background={colors.indigo}
-      lightStatusBar
-      decor={<FieldDecor tone="indigo" />}
-      contentStyle={{ paddingHorizontal: 20 }}
-    >
+    <Screen keyboard bottomPad={44} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
       <View style={styles.topRow}>
-        <Wordmark size={32} color={colors.cream} />
+        <Wordmark size={32} color={colors.ink} />
         <Pressable accessibilityRole="button" onPress={() => void signOut()} hitSlop={8}>
           <Text style={styles.signOut}>Sign out</Text>
         </Pressable>
@@ -263,7 +255,7 @@ export default function GateScreen() {
 
 const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  signOut: { fontFamily: fonts.semibold, fontSize: 14, color: colors.cream, textDecorationLine: 'underline' },
+  signOut: { fontFamily: fonts.semibold, fontSize: 14, color: colors.indigoDeep, textDecorationLine: 'underline' },
   hero: { alignItems: 'center', marginTop: 2 },
   title: {
     fontFamily: fonts.display,
@@ -271,7 +263,7 @@ const styles = StyleSheet.create({
     fontSize: 33,
     lineHeight: 38,
     letterSpacing: -0.6,
-    color: colors.cream,
+    color: colors.ink,
     textAlign: 'center',
     marginTop: 4,
   },
@@ -279,37 +271,37 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 21,
-    color: 'rgba(251,241,222,0.9)',
+    color: colors.inkSoft,
     textAlign: 'center',
     marginTop: 4,
     maxWidth: 300,
   },
   formCard: {
-    backgroundColor: colors.cream,
-    borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     padding: 18,
     marginTop: 16,
-    ...shadows.card,
+    ...shadows.hero,
   },
   modeRow: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginBottom: 14 },
   modeTab: { alignItems: 'center', paddingHorizontal: 4, paddingTop: 4, paddingBottom: 6 },
   modeTabText: { fontFamily: fonts.semibold, fontSize: 15.5, color: 'rgba(27,26,47,0.55)' },
   modeTabTextActive: { fontFamily: fonts.bold, color: colors.ink },
   modeTabLine: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, borderRadius: 2, backgroundColor: colors.ink },
-  input: { backgroundColor: '#FFF9EE' },
+  input: { backgroundColor: colors.white },
   hint: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginBottom: 12 },
   codeInput: { letterSpacing: 3, fontSize: 20, textAlign: 'center' },
   codeCard: {
-    backgroundColor: colors.cream,
-    borderRadius: 22,
-    borderWidth: 2.5,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     padding: 18,
     marginTop: 16,
     alignItems: 'center',
-    ...shadows.card,
+    ...shadows.hero,
   },
   kicker: { fontFamily: fonts.bold, fontSize: 12.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.vermilionDeep },
   codeBig: {

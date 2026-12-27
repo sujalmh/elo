@@ -178,8 +178,8 @@ export function SkeletonPulse({
 export function TabFocusFade({
   children,
   style,
-  distance = 14,
-  duration = 400,
+  distance = 10,
+  duration = 340,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;

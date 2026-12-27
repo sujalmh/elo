@@ -9,34 +9,34 @@ import { ErrorState, Screen } from '@/components/ui';
 import { useAuth } from '@/state/auth';
 
 /**
- * Tab scene shift: the vendored bottom-tabs 'shift' preset is only 150ms / 50px, which reads
- * as a cut at 30fps. This is a slightly longer, calmer slide+fade with a gentle scale settle
- * so Today ↔ Skills ↔ Crew ↔ You visibly glide instead of snapping.
+ * Tab scene transition: crossfade + lift (NO horizontal slide). The outgoing scene fades and
+ * dips slightly while the incoming scene rises 8px into place; the Dock's active pill springs
+ * between tabs in parallel. Short and calm so it stays instant and never feels sluggish.
  */
-const TAB_SHIFT_SPEC: NonNullable<BottomTabNavigationOptions['transitionSpec']> = {
+const TAB_FADE_SPEC: NonNullable<BottomTabNavigationOptions['transitionSpec']> = {
   animation: 'timing',
-  config: { duration: 340, easing: Easing.out(Easing.cubic) },
+  config: { duration: 300, easing: Easing.out(Easing.cubic) },
 };
 
-const tabShiftInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({
+const tabCrossfadeInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({
   current,
 }) => ({
   sceneStyle: {
     opacity: current.progress.interpolate({
       inputRange: [-1, 0, 1],
-      outputRange: [0.15, 1, 0.15],
+      outputRange: [0.25, 1, 0.25],
     }),
     transform: [
       {
-        translateX: current.progress.interpolate({
+        translateY: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [-44, 0, 44],
+          outputRange: [8, 0, 8],
         }),
       },
       {
         scale: current.progress.interpolate({
           inputRange: [-1, 0, 1],
-          outputRange: [0.97, 1, 0.97],
+          outputRange: [0.985, 1, 0.985],
         }),
       },
     ],
@@ -78,8 +78,8 @@ export default function TabsLayout() {
       tabBar={(props) => <Dock {...props} />}
       screenOptions={{
         headerShown: false,
-        animation: reducedMotion ? 'none' : 'shift',
-        ...(reducedMotion ? {} : { transitionSpec: TAB_SHIFT_SPEC, sceneStyleInterpolator: tabShiftInterpolator }),
+        animation: reducedMotion ? 'none' : 'fade',
+        ...(reducedMotion ? {} : { transitionSpec: TAB_FADE_SPEC, sceneStyleInterpolator: tabCrossfadeInterpolator }),
       }}
       backBehavior="history"
     >

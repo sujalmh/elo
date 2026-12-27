@@ -937,9 +937,9 @@ const styles = StyleSheet.create({
   recCover: {
     width: 54,
     height: 78,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.paper,
   },
   currentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
@@ -959,9 +959,9 @@ const styles = StyleSheet.create({
   resultCover: {
     width: 36,
     height: 52,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.paper,
   },
   manualDivider: {

@@ -15,10 +15,12 @@ import { OllieStamp } from '@/components/painted/Ollie';
 import { PressBounce, Reveal, ThinkingOrbit } from '@/components/painted/Motion';
 import { useOllieChat, type OllieChatActionState } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
+import { clearOllieOrigin, peekOllieOrigin } from '@/state/ollieMorph';
 import { OllieActionChip } from './OllieActionChip';
 import { OlliePresence, OlliePresenceBar, type OllieState } from './OlliePresence';
 import { OllieComposer } from './OllieComposer';
 import { SarvamLine } from './SarvamLine';
+import { KaraokeText } from './KaraokeText';
 import { useOllieMic, type OllieMicClip } from './useOllieMic';
 
 function AssistantBubble({
@@ -40,7 +42,7 @@ function AssistantBubble({
       </View>
       <View style={styles.aBubble}>
         <Text style={styles.aLabel}>OLLIE SAYS…</Text>
-        <Text style={styles.aText}>{text}</Text>
+        <KaraokeText text={text} active={playing} style={styles.aText} />
         {audioUrl ? (
           <PressBounce
             accessibilityRole="button"
@@ -125,6 +127,7 @@ export function OllieChatSheet() {
     void mic.cancel();
     setKeyboardOpen(false);
     lastAssistantYRef.current = null;
+    clearOllieOrigin();
     chat.closeOllie();
   };
 
@@ -241,6 +244,7 @@ export function OllieChatSheet() {
       visible={chat.open}
       onClose={close}
       title="Talk to Ollie"
+      morphOrigin={chat.open ? peekOllieOrigin() : null}
       scrollRef={scrollRef}
       onContentSizeChange={() => {
         /* While the keyboard is up and the learner is reading/typing against the latest reply,
@@ -354,10 +358,10 @@ export function OllieChatSheet() {
 const styles = StyleSheet.create({
   presenceWrap: { alignItems: 'center', paddingTop: 2, paddingBottom: 10 },
   intro: {
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: radii.lg,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 12,
     paddingVertical: 9,
     marginBottom: 12,
@@ -371,8 +375,8 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     backgroundColor: colors.butter,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -380,11 +384,11 @@ const styles = StyleSheet.create({
   aBubble: {
     flexShrink: 1,
     maxWidth: '84%',
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: radii.lg,
     borderTopLeftRadius: 6,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 9,
     ...shadows.cardSmall,
@@ -400,9 +404,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
     width: 126,
     borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.28)',
+    borderColor: colors.hairline,
     borderRadius: radii.pill,
-    backgroundColor: colors.paper,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
@@ -412,22 +416,23 @@ const styles = StyleSheet.create({
     maxWidth: '84%',
     borderRadius: radii.lg,
     borderTopRightRadius: 6,
-    backgroundColor: colors.indigo,
+    backgroundColor: colors.lavender,
     paddingHorizontal: 13,
     paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.cream },
+  uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 44, marginBottom: 10, minHeight: 26 },
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 8 },
   suggestChip: {
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: radii.pill,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     paddingHorizontal: 13,
     paddingVertical: 8,
+    ...shadows.cardSmall,
   },
   suggestText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
 });

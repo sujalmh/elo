@@ -37,22 +37,25 @@ function RootNavigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.cream },
-          animation: 'slide_from_right',
+          /* Calm crossfade + in-screen scale/rise entrance (no full-width horizontal slide). */
+          animation: 'fade',
+          animationDuration: 220,
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', animationDuration: 160 }} />
         <Stack.Screen name="sign-in" options={{ animation: 'fade_from_bottom' }} />
         <Stack.Screen name="sign-up" options={{ animation: 'fade_from_bottom' }} />
         <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
-        <Stack.Screen name="gate" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="onboarding" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="gate" options={{ animation: 'fade' }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
         <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="recorder" />
-        <Stack.Screen name="ollie/[proofId]" />
-        <Stack.Screen name="receipt/[proofId]" />
-        <Stack.Screen name="skill/[id]" />
+        <Stack.Screen name="recorder" options={{ animation: 'fade' }} />
+        <Stack.Screen name="ollie/[proofId]" options={{ animation: 'fade' }} />
+        <Stack.Screen name="receipt/[proofId]" options={{ animation: 'fade' }} />
+        {/* Shared-element hero morph in-screen; native swipe disabled so edge swipe reverses too. */}
+        <Stack.Screen name="skill/[id]" options={{ animation: 'fade', animationDuration: 140, gestureEnabled: false }} />
         <Stack.Screen name="activity-new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="reading/[skillId]" />
+        <Stack.Screen name="reading/[skillId]" options={{ animation: 'fade' }} />
       </Stack>
     </>
   );

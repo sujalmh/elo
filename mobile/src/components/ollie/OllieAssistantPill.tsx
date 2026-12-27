@@ -118,9 +118,9 @@ export function OllieAssistantPill({
             <Svg width={orbSize} height={orbSize} style={StyleSheet.absoluteFill}>
               <Defs>
                 <RadialGradient id={gradId} cx="34%" cy="28%" r="84%">
-                  <Stop offset="0" stopColor="#FFE9A8" />
+                  <Stop offset="0" stopColor={colors.butterSoft} />
                   <Stop offset="0.5" stopColor={colors.butter} />
-                  <Stop offset="1" stopColor={colors.marigold} />
+                  <Stop offset="1" stopColor={colors.marigoldLight} />
                 </RadialGradient>
               </Defs>
               <Circle cx={orbSize / 2} cy={orbSize / 2} r={orbSize / 2 - 1.2} fill={`url(#${gradId})`} />
@@ -155,15 +155,15 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    minHeight: 36,
+    gap: 6,
+    minHeight: 38,
     maxWidth: '100%',
-    paddingLeft: 4,
-    paddingRight: 7,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    paddingLeft: 5,
+    paddingRight: 8,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 999,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     ...shadows.cardSmall,
   },
   orbWrap: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
@@ -172,8 +172,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
   orbOwl: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 8 },
   toneText: {
@@ -187,11 +187,11 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    borderWidth: 1.8,
+    borderWidth: 1,
     borderColor: colors.ink,
-    backgroundColor: colors.vermilion,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  micBadgeLive: { backgroundColor: colors.marigold },
+  micBadgeLive: { backgroundColor: colors.butter, borderColor: colors.marigold },
 });

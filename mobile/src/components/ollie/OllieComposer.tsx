@@ -109,9 +109,9 @@ export function OllieComposer({
               scaleTo={0.9}
             >
               {mic.phase === 'stopping' ? (
-                <ActivityIndicator size="small" color={colors.cream} />
+                <ActivityIndicator size="small" color={colors.white} />
               ) : (
-                <CheckIcon size={22} color={colors.cream} strokeWidth={3.2} />
+                <CheckIcon size={22} color={colors.white} strokeWidth={3.2} />
               )}
             </PressBounce>
           </View>
@@ -141,9 +141,9 @@ export function OllieComposer({
             {/* Only the mic-permission open shows a spinner here; transcribing/sending thinking
                 lives in the presence bar + thread row (no extra orbit in the composer). */}
             {requesting ? (
-              <ActivityIndicator size="small" color={colors.cream} />
+              <ActivityIndicator size="small" color={colors.white} />
             ) : (
-              <MicIcon size={24} color={colors.cream} />
+              <MicIcon size={24} color={colors.white} />
             )}
           </PressBounce>
 
@@ -206,14 +206,14 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    borderWidth: 2.5,
+    borderWidth: 1,
     borderColor: colors.ink,
-    backgroundColor: colors.vermilion,
+    backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.cardSmall,
+    ...shadows.primary,
   },
-  micBtnActive: { backgroundColor: colors.leaf },
+  micBtnActive: { backgroundColor: colors.leaf, borderColor: colors.leaf },
   cancelBtn: {
     width: 40,
     height: 48,
@@ -226,8 +226,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     maxHeight: 104,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: radii.lg,
     backgroundColor: colors.white,
     paddingHorizontal: 12,
@@ -242,9 +242,9 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    borderWidth: 2.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.marigold,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.cardSmall,
@@ -257,8 +257,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: radii.pill,
     backgroundColor: colors.vermilionSoft,
   },

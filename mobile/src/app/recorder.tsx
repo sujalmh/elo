@@ -29,7 +29,6 @@ import { CheckIcon, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { VintageMic, SkillGlyph } from '@/components/painted/Glyphs';
 import { OllieStamp } from '@/components/painted/Ollie';
-import { FieldDecor } from '@/components/painted/Scenes';
 import { FluidBars, PulseRings, WaveBars } from '@/components/painted/Motion';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { recorderPromptFor } from '@/lib/ollie';
@@ -625,9 +624,6 @@ export default function RecorderScreen() {
       keyboard
       scrollRef={scrollRef}
       bottomPad={compactTyped ? 20 : 44}
-      background={colors.vermilion}
-      lightStatusBar
-      decor={<FieldDecor tone="vermilion" />}
       contentStyle={styles.screenContent}
       footer={
         typedMode && !showRecall ? (
@@ -642,7 +638,6 @@ export default function RecorderScreen() {
     >
       <TopBar
         title="Record your proof"
-        tone="light"
         onBack={() => {
           if (router.canGoBack()) router.back();
           else router.replace('/' as never);
@@ -865,7 +860,7 @@ export default function RecorderScreen() {
               multiline
               maxLength={4000}
               editable={!submitting}
-              inputStyle={{ minHeight: 120, backgroundColor: '#FFF9EE' }}
+              inputStyle={{ minHeight: 120, backgroundColor: colors.white }}
               hint={`${typedWords}/${TYPED_PROOF_MIN_WORDS} words minimum`}
             />
             {submitError ? <ErrorBanner message={submitError} /> : null}
@@ -947,7 +942,7 @@ export default function RecorderScreen() {
         <View style={styles.recordArea}>
           {/* Studio dial: 28-tick marigold progress ring around the painted mic */}
           <View style={styles.dialBox}>
-            <PulseRings active={recording} size={DIAL_RING} color={colors.cream} />
+            <PulseRings active={recording} size={DIAL_RING} color={colors.indigoSoft} />
             <StudioDial
               size={DIAL_SIZE}
               progress={progress}
@@ -1004,8 +999,8 @@ export default function RecorderScreen() {
               height={36}
               barWidth={4}
               gap={4}
-              color="rgba(251,241,222,0.78)"
-              activeColor={colors.marigoldLight}
+              color="rgba(39,40,56,0.22)"
+              activeColor={colors.indigo}
               seed={5}
             />
           </View>
@@ -1104,7 +1099,7 @@ function StudioDial({
               y1={c - r}
               x2={c}
               y2={c - r + 12}
-              stroke={lit ? colors.marigoldLight : 'rgba(251,241,222,0.42)'}
+              stroke={lit ? colors.indigo : 'rgba(39,40,56,0.16)'}
               strokeWidth={lit ? 5.4 : 4.4}
               strokeLinecap="round"
               transform={`rotate(${(i * 360) / ticks} ${c} ${c})`}
@@ -1132,7 +1127,7 @@ function StudioDial({
         ]}
       >
         {busy ? (
-          <ActivityIndicator size="large" color={colors.cream} />
+          <ActivityIndicator size="large" color={colors.white} />
         ) : active ? (
           <View style={styles.stopSquare} />
         ) : (
@@ -1153,14 +1148,15 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 13,
-    borderWidth: 2.2,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.cardSmall,
   },
-  skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 23, color: colors.cream },
-  skillMeta: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(251,241,222,0.86)', marginTop: 1 },
+  skillName: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 23, color: colors.ink },
+  skillMeta: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 1 },
 
   eventTitle: {
     fontFamily: fonts.display,
@@ -1168,7 +1164,7 @@ const styles = StyleSheet.create({
     fontSize: 36,
     lineHeight: 40,
     letterSpacing: -0.6,
-    color: colors.cream,
+    color: colors.ink,
     marginTop: 16,
   },
   eventTitleCompact: { fontSize: 30, lineHeight: 34, marginTop: 8 },
@@ -1176,7 +1172,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 14.5,
     lineHeight: 20,
-    color: 'rgba(251,241,222,0.9)',
+    color: colors.inkSoft,
     marginTop: 4,
     maxWidth: 330,
   },
@@ -1188,8 +1184,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     backgroundColor: colors.butter,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1211,9 +1207,9 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.marigoldSoft,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.butterSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1225,7 +1221,7 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     letterSpacing: 1.1,
     textTransform: 'uppercase',
-    color: colors.marigoldLight,
+    color: colors.vermilionDeep,
     marginTop: 18,
   },
   recallTitle: {
@@ -1233,21 +1229,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 28,
     lineHeight: 33,
-    color: colors.cream,
+    color: colors.ink,
     marginTop: 4,
   },
   recallSub: {
     fontFamily: fonts.medium,
     fontSize: 14.5,
     lineHeight: 20,
-    color: 'rgba(251,241,222,0.9)',
+    color: colors.inkSoft,
     marginTop: 4,
   },
   recallFine: {
     fontFamily: fonts.medium,
     fontSize: 12,
     lineHeight: 17,
-    color: 'rgba(251,241,222,0.8)',
+    color: colors.inkSoft,
     textAlign: 'center',
     marginTop: 8,
   },
@@ -1256,9 +1252,9 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.marigold,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1268,12 +1264,12 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 8,
     marginTop: 10,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
   },
 
   cardHeading: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 25, color: colors.ink },
@@ -1285,10 +1281,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 8,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 14,
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
@@ -1309,30 +1305,26 @@ const styles = StyleSheet.create({
   dialBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3.5,
-    borderColor: colors.ink,
-    shadowColor: colors.ink,
-    shadowOffset: { width: 3, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 4,
+    borderWidth: 3,
+    borderColor: colors.white,
+    ...shadows.primary,
   },
-  stopSquare: { width: 44, height: 44, borderRadius: 11, backgroundColor: colors.cream },
+  stopSquare: { width: 44, height: 44, borderRadius: 11, backgroundColor: colors.white },
   clock: {
     fontFamily: fonts.display,
     fontWeight: '700',
     fontSize: 52,
     lineHeight: 56,
     letterSpacing: -1,
-    color: colors.cream,
+    color: colors.ink,
     marginTop: 2,
   },
-  clockTotal: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, color: 'rgba(251,241,222,0.75)', letterSpacing: 0 },
+  clockTotal: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, color: colors.inkSoft, letterSpacing: 0 },
   statusLine: {
     fontFamily: fonts.medium,
     fontSize: 14,
     lineHeight: 19,
-    color: 'rgba(251,241,222,0.92)',
+    color: colors.inkSoft,
     textAlign: 'center',
     marginTop: 4,
     maxWidth: 300,
@@ -1340,14 +1332,14 @@ const styles = StyleSheet.create({
 
   cuesCard: {
     alignSelf: 'stretch',
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     borderRadius: 20,
-    borderWidth: 2.4,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     padding: 10,
     marginTop: 16,
     gap: 4,
-    ...shadows.cardSmall,
+    ...shadows.card,
   },
   cueRow: {
     flexDirection: 'row',
@@ -1356,32 +1348,32 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     paddingHorizontal: 8,
     paddingVertical: 7,
-    borderWidth: 2,
+    borderWidth: 1,
     borderColor: 'transparent',
   },
-  cueRowActive: { backgroundColor: colors.marigold, borderColor: colors.ink },
+  cueRowActive: { backgroundColor: colors.butterSoft, borderColor: 'rgba(39,40,56,0.08)' },
   cueDot: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     backgroundColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cueDotActive: { backgroundColor: colors.ink },
+  cueDotActive: { backgroundColor: colors.ink, borderColor: colors.ink },
   cueDotText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
-  cueDotTextActive: { color: colors.cream },
+  cueDotTextActive: { color: colors.white },
   cueText: { flex: 1, fontFamily: fonts.body, fontSize: 15.5, lineHeight: 20, color: colors.ink },
   cueTextActive: { fontFamily: fonts.bold, color: colors.ink },
 
   waveWrap: { marginTop: 14, alignItems: 'center' },
-  tapHint: { fontFamily: fonts.display, fontWeight: '700', fontSize: 16, color: colors.cream, marginTop: 8 },
+  tapHint: { fontFamily: fonts.display, fontWeight: '700', fontSize: 16, color: colors.ink, marginTop: 8 },
   lightLink: {
     fontFamily: fonts.semibold,
     fontSize: 15,
-    color: colors.cream,
+    color: colors.indigoDeep,
     textDecorationLine: 'underline',
   },
   olliePromptCard: {
@@ -1389,21 +1381,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     marginTop: 14,
-    backgroundColor: colors.cream,
-    borderWidth: 2.4,
-    borderColor: colors.ink,
-    borderRadius: 16,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    ...shadows.cardSmall,
+    ...shadows.card,
   },
   olliePromptOwl: {
     width: 42,
     height: 42,
     borderRadius: 21,
     backgroundColor: colors.butter,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1425,9 +1417,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.marigoldSoft,
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.butterSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -45,7 +45,6 @@ import { CheckIcon, LeafCheck, MicIcon, OwlMark, VolumeIcon } from '@/components
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { Barcode, Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
-import { FieldDecor } from '@/components/painted/Scenes';
 import { ConfettiBurst, CountUp, PopIn, Reveal, StampIn } from '@/components/painted/Motion';
 import { eventLabel, proofFailureReason } from '@/lib/format';
 
@@ -608,14 +607,8 @@ export default function ReceiptScreen() {
 
   if (isNeedsCrewmate) {
     return (
-      <Screen
-        bottomPad={48}
-        background={colors.indigo}
-        lightStatusBar
-        decor={<FieldDecor tone="indigo" />}
-        contentStyle={{ paddingHorizontal: 20 }}
-      >
-        <TopBar title="Proof card" tone="light" onBack={() => router.dismissTo('/' as never)} />
+      <Screen bottomPad={48} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
+        <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.sealedCard}>
           <View style={styles.sealedSealWrap}>
             <StampIn delay={160} restRotate="-6deg" fromRotate="-24deg">
@@ -676,7 +669,7 @@ export default function ReceiptScreen() {
           onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 10 }}
         />
-        <SarvamLine dark testID="receipt-sarvam-line" />
+        <SarvamLine testID="receipt-sarvam-line" />
       </Screen>
     );
   }
@@ -711,16 +704,9 @@ export default function ReceiptScreen() {
   const previewBeat = card?.preview.beat ?? null;
 
   return (
-    <Screen
-      bottomPad={50}
-      background={colors.indigo}
-      lightStatusBar
-      decor={<FieldDecor tone="indigo" />}
-      contentStyle={{ paddingHorizontal: 20 }}
-    >
+    <Screen bottomPad={50} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
       <TopBar
         title="Proof card"
-        tone="light"
         onBack={() => router.dismissTo('/' as never)}
         right={
           <Pressable
@@ -798,11 +784,11 @@ export default function ReceiptScreen() {
           <View style={styles.checkList}>
             {CHECK_KEYS.map((key) => {
               const val = proof.checks?.[key]?.value ?? grid?.[key] ?? null;
-              const chipBg = val === 2 ? colors.leaf : val === 1 ? colors.marigold : colors.paper;
+              const chipBg = val === 2 ? colors.leafDeep : val === 1 ? colors.butter : colors.paper;
               return (
                 <View key={key} style={styles.checkRow}>
                   <View style={[styles.checkChip, { backgroundColor: chipBg }]}>
-                    <Text style={[styles.checkChipText, val === 2 ? { color: colors.cream } : null]}>
+                    <Text style={[styles.checkChipText, val === 2 ? { color: colors.white } : null]}>
                       {val ?? '—'}
                     </Text>
                   </View>
@@ -1077,33 +1063,29 @@ const styles = StyleSheet.create({
   doneLink: {
     fontFamily: fonts.semibold,
     fontSize: 14.5,
-    color: colors.cream,
+    color: colors.ink,
     textDecorationLine: 'underline',
   },
   linkBtn: { alignSelf: 'center', marginTop: 16, paddingHorizontal: 10, paddingVertical: 4 },
   backLink: {
     fontFamily: fonts.semibold,
     fontSize: 14.5,
-    color: colors.cream,
+    color: colors.indigoDeep,
     textDecorationLine: 'underline',
   },
 
   /* ---------------- Painted Proof Card ---------------- */
   proofCard: {
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     borderRadius: 22,
-    borderWidth: 2.6,
-    borderColor: colors.ink,
+    borderWidth: 1.5,
+    borderColor: 'rgba(39,40,56,0.18)',
     paddingHorizontal: 14,
     paddingBottom: 14,
     paddingTop: 4,
     marginTop: 26,
     transform: [{ rotate: '-1.1deg' }],
-    shadowColor: colors.ink,
-    shadowOffset: { width: 5, height: 6 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 6,
+    ...shadows.hero,
   },
   proofCardCompact: {
     marginTop: 22,
@@ -1111,7 +1093,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingBottom: 12,
     transform: [{ rotate: '-0.8deg' }],
-    shadowOffset: { width: 3, height: 4 },
   },
   cardInnerLine: {
     position: 'absolute',
@@ -1147,9 +1128,9 @@ const styles = StyleSheet.create({
   archFrame: {
     marginTop: 12,
     borderRadius: 999,
-    borderWidth: 3,
-    borderColor: colors.ink,
-    backgroundColor: colors.marigold,
+    borderWidth: 2,
+    borderColor: 'rgba(39,40,56,0.12)',
+    backgroundColor: colors.butter,
     padding: 5,
     paddingBottom: 5,
   },
@@ -1161,17 +1142,17 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 16,
     overflow: 'hidden',
     backgroundColor: colors.paper,
-    borderWidth: 2.2,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
   archImage: { width: '100%', height: '100%' },
   photoTag: {
     position: 'absolute',
     top: 12,
     left: 12,
-    backgroundColor: colors.cream,
-    borderWidth: 1.6,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1182,9 +1163,9 @@ const styles = StyleSheet.create({
     left: 10,
     right: 10,
     bottom: 10,
-    backgroundColor: colors.cream,
-    borderWidth: 2,
-    borderColor: colors.ink,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     borderRadius: 12,
     paddingVertical: 5,
     paddingHorizontal: 10,
@@ -1280,7 +1261,7 @@ const styles = StyleSheet.create({
   },
   trackerItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   trackerDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'rgba(251,241,222,0.6)' },
-  trackerText: { fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 18, color: colors.cream },
+  trackerText: { fontFamily: fonts.semibold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
   notebookLine: {
     fontFamily: fonts.displayItalic,
     fontSize: 14,
@@ -1319,16 +1300,16 @@ const styles = StyleSheet.create({
 
   /* ---------------- Needs a Crewmate ---------------- */
   sealedCard: {
-    backgroundColor: colors.cream,
+    backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 2.6,
-    borderColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.hairline,
     paddingHorizontal: 20,
     paddingBottom: 20,
     paddingTop: 12,
     marginTop: 68,
     alignItems: 'center',
-    ...shadows.card,
+    ...shadows.hero,
   },
   sealedSealWrap: { marginTop: -100, marginBottom: 8 },
   sealedTitle: {

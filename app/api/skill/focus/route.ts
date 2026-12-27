@@ -1,4 +1,4 @@
-// PATCH /api/skill/focus — pick the active focus milestone from the ladder's can-do items.
+// PATCH /api/skill/focus — set the active focus statement (any 1–300 chars; ladder can-dos are quick picks).
 
 import type { UpdateSkillFocusRequest, UpdateSkillFocusResponse } from '@/lib/contracts';
 import { json, withRoute } from '@/lib/http';

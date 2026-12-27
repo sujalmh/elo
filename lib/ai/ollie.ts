@@ -189,7 +189,7 @@ Rules:
   * {"type":"add_skill","name":"<2-60 chars>","declaredLevel":"new"|"some"|"comfortable"|null} when they ask to add/track a new skill; skillName null; all other fields null.
   * {"type":"update_plan","skillName":"<shelf skill or null for today's skill>","minutesTarget":<int 5-120 or null>,"daysOfWeek":<7 booleans or null>,"preferredTime":"HH:MM" (06:00-21:59) or null,"cueAfter":<short string or null>,"cuePlace":<short string or null>,"ifThenText":null,"name":null,"declaredLevel":null,"focusMilestone":null} when they ask to change minutes, days, time, cues or their plan. Fill only the fields they asked to change; leave the rest null.
   * {"type":"select_skill","skillName":"<exact name from state.shelf>"} when they ask to switch Today to another skill; all other fields null.
-  * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<exact can-do statement from that skill's ladder_can_do list in state>"} when they ask to change their focus; all other fields null.
+  * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<1-300 char focus statement in the learner's own words; fall back to a ladder_can_do option if they didn't give one>"} when they ask to change their focus; all other fields null.
 - If no action is clearly requested, every action field can be omitted only by setting action to null. Never apply more than one change.`;
 
 export const PROGRESS_SYSTEM = `${OLLIE_PREAMBLE}
@@ -199,7 +199,7 @@ Rules:
 - reply is exactly 2 short sentences: analyse the real numbers in state (name the skill, quote only numbers that appear in state, never invent or average anything yourself), then give ONE practical, doable suggestion for today or the next session.
 - If there is little or no data yet, welcome them warmly and suggest one concrete first step instead of analysing.
 - suggestions: 2-4 short tappable replies (each at most 40 characters) that fit this skill and these numbers.
-- action: apply the same action rules as the coach — propose AT MOST ONE concrete change only when the learner clearly asks for it; otherwise action is null. Otherwise null fields as described: add_skill uses name + declaredLevel; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone from state ladder_can_do.`;
+- action: apply the same action rules as the coach — propose AT MOST ONE concrete change only when the learner clearly asks for it; otherwise action is null. Otherwise null fields as described: add_skill uses name + declaredLevel; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone (1-300 chars, the learner's own words or a ladder_can_do option).`;
 
 /* ------------------------------------------------------------------ */
 /* Strict JSON schemas                                                  */

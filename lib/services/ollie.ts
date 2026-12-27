@@ -372,7 +372,7 @@ async function applyOllieAction(params: {
           await updateSkillFocus(userId, { focusMilestone: action.focusMilestone, skillId: matched.skill.id }, admin);
         } catch (error) {
           if (error instanceof AppError && error.code === 'validation_error') {
-            return { type: 'error', detail: `That focus isn't on ${matched.skill.name}'s ladder yet.` };
+            return { type: 'error', detail: 'Keep your focus to 300 characters or fewer.' };
           }
           throw error;
         }

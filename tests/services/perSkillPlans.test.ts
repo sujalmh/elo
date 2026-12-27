@@ -3,6 +3,7 @@ import {
   DEFAULT_ADD_SKILL_PLAN,
   addSkillSchema,
   onboardingCompleteSchema,
+  updateSkillFocusSchema,
 } from '@/lib/services/profiles';
 
 const BASE_PLAN = {
@@ -18,6 +19,20 @@ const BASE_SKILL = {
   name: 'Guitar',
   declaredLevel: 'some' as const,
 };
+
+describe('focus freedom schema', () => {
+  it('accepts a custom focus statement of 1–300 characters', () => {
+    const custom = 'Play one full song without stopping, even if I miss a note';
+    expect(updateSkillFocusSchema.parse({ focusMilestone: custom })).toEqual({ focusMilestone: custom });
+    expect(updateSkillFocusSchema.parse({ focusMilestone: 'x'.repeat(300) }).focusMilestone).toHaveLength(300);
+  });
+
+  it('rejects empty or overlong focus text', () => {
+    expect(updateSkillFocusSchema.safeParse({ focusMilestone: '' }).success).toBe(false);
+    expect(updateSkillFocusSchema.safeParse({ focusMilestone: '   ' }).success).toBe(false);
+    expect(updateSkillFocusSchema.safeParse({ focusMilestone: 'x'.repeat(301) }).success).toBe(false);
+  });
+});
 
 describe('per-skill schedule schemas', () => {
   it('parses onboarding skills with and without their own plan', () => {

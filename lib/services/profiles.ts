@@ -736,9 +736,7 @@ export async function updateSkillFocus(
   const { focusMilestone, skillId } = parseInput(updateSkillFocusSchema, input, 'Focus update');
   const { skill } = await getActiveSkillAndPlan(userId, admin, skillId);
   if (!skill) throw new AppError('conflict', 'Finish onboarding before choosing a focus.');
-  if (!ladderCanDos(skill.ladder).includes(focusMilestone)) {
-    throw AppError.validation('Choose a focus from your ladder.');
-  }
+  /* Focus freedom: any 1–300 character statement is allowed, not only ladder can-dos. */
 
   const { data: row, error } = await admin
     .from('skills')

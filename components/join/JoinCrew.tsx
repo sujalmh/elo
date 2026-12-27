@@ -296,6 +296,7 @@ export function JoinCrew({
         mode={authMode}
         onClose={() => setAuthMode(null)}
         onSignedIn={handleSignedIn}
+        onAuthRequested={setAuthMode}
       />
     </div>
   );

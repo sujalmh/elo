@@ -86,6 +86,119 @@ export function isGoogleConfigured(): boolean {
   return readGoogleFirebaseConfig() !== null;
 }
 
+export interface GoogleAuthLocationLike {
+  host: string;
+  protocol: string;
+}
+
+function isFirebaseHostedDomain(domain: string): boolean {
+  const host = domain.trim().toLowerCase().replace(/:\d+$/, '');
+  return (
+    host === 'firebaseapp.com' ||
+    host.endsWith('.firebaseapp.com') ||
+    host === 'web.app' ||
+    host.endsWith('.web.app')
+  );
+}
+
+function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase();
+  const hostname = normalized.startsWith('[')
+    ? normalized.slice(0, normalized.indexOf(']') + 1)
+    : normalized.split(':')[0];
+  return (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]'
+  );
+}
+
+function hostFromUrl(value: string | undefined): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Which Firebase authDomain to use for this page load.
+ *
+ * Browsers partition third-party storage, so the hidden helper iframe at
+ * `<project>.firebaseapp.com/__/auth/iframe` cannot read the redirect result written by
+ * the handler on that origin, and `getRedirectResult()` silently returns null. We proxy
+ * `/__/auth/*` through this app (next.config.ts), so on the canonical HTTPS deployment we
+ * point `authDomain` at our own host and the helper becomes same-origin.
+ *
+ * Localhost and preview hosts keep the Firebase-hosted helper because Google OAuth only
+ * authorizes the production `/__/auth/handler` callback URI; their popup flow keeps
+ * working unchanged. A non-Firebase authDomain already configured explicitly is used as-is.
+ */
+export function resolveGoogleAuthDomain(
+  configuredAuthDomain: string,
+  location: GoogleAuthLocationLike | null = typeof window !== 'undefined' ? window.location : null,
+  appUrl: string | undefined = process.env.NEXT_PUBLIC_APP_URL,
+): string {
+  const configured = configuredAuthDomain.trim();
+  if (!configured) return configured;
+  if (!isFirebaseHostedDomain(configured)) return configured;
+  if (!location) return configured;
+  if (location.protocol !== 'https:') return configured;
+
+  const host = location.host.trim().toLowerCase();
+  if (!host || isLoopbackHost(host)) return configured;
+
+  // Only switch the canonical public host to same-origin. Preview deployments (different
+  // host) keep the Firebase-hosted helper so their popup sign-in keeps working.
+  const configuredAppHost = hostFromUrl(appUrl);
+  if (configuredAppHost && !isLoopbackHost(configuredAppHost) && configuredAppHost !== host) {
+    return configured;
+  }
+
+  return host;
+}
+
+function isSameOriginAuthDomain(authDomain: string): boolean {
+  if (typeof window === 'undefined' || window.location.protocol !== 'https:') return false;
+  return authDomain.trim().toLowerCase() === window.location.host.toLowerCase();
+}
+
+const REDIRECT_PENDING_KEY = 'elo:google-redirect-pending';
+const REDIRECT_PENDING_TTL_MS = 15 * 60_000;
+
+/** Marks the tab as mid-redirect so a silent null result can surface a real error. */
+function markRedirectPending(): void {
+  try {
+    window.sessionStorage.setItem(REDIRECT_PENDING_KEY, String(Date.now()));
+  } catch {
+    /* storage unavailable: nothing to mark */
+  }
+}
+
+function clearRedirectPending(): void {
+  try {
+    window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function consumeRedirectPending(): boolean {
+  try {
+    const raw = window.sessionStorage.getItem(REDIRECT_PENDING_KEY);
+    if (!raw) return false;
+    window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+    const startedAt = Number(raw);
+    return Number.isFinite(startedAt) && Date.now() - startedAt < REDIRECT_PENDING_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
 let firebaseAuthPromise: Promise<FirebaseAuthLike> | null = null;
 
 /** Lazy singleton Firebase Auth for this page load. Only ever called from browser handlers. */
@@ -99,10 +212,15 @@ export async function getFirebaseAuth(): Promise<FirebaseAuthLike> {
     });
   }
 
+  const resolvedConfig: GoogleFirebaseConfig = {
+    ...config,
+    authDomain: resolveGoogleAuthDomain(config.authDomain),
+  };
+
   const pending = (async () => {
     const [appSdk, authSdk] = await Promise.all([import('firebase/app'), import('firebase/auth')]);
     const existing = appSdk.getApps().find((app) => app.name === APP_NAME);
-    const app = existing ?? appSdk.initializeApp(config, APP_NAME);
+    const app = existing ?? appSdk.initializeApp(resolvedConfig, APP_NAME);
     return authSdk.getAuth(app);
   })();
 
@@ -159,6 +277,11 @@ export async function signOutGoogleClient(): Promise<void> {
  * Opens the Google account chooser in a popup. If the browser blocks popups
  * (or the environment can't support them) we fall back to a full-page redirect,
  * which is resolved on the next load by `resolveGoogleRedirect`.
+ *
+ * The redirect fallback only runs when the auth helper is same-origin (production):
+ * on localhost/preview hosts the cross-origin helper would lose the result to browser
+ * storage partitioning, so we surface the blocked-popup error instead of stranding
+ * the learner on Google's page.
  */
 export async function signInWithGooglePopup(): Promise<GooglePopupResult> {
   try {
@@ -174,10 +297,17 @@ export async function signInWithGooglePopup(): Promise<GooglePopupResult> {
       const code = readErrorCode(error);
       if (CANCELLED_CODES.has(code)) return { kind: 'cancelled' };
       if (REDIRECT_FALLBACK_CODES.has(code)) {
+        const config = readGoogleFirebaseConfig();
+        const resolvedDomain = config ? resolveGoogleAuthDomain(config.authDomain) : '';
+        if (!isSameOriginAuthDomain(resolvedDomain)) {
+          return { kind: 'error', code };
+        }
+        markRedirectPending();
         try {
           await authSdk.signInWithRedirect(auth, provider);
           return { kind: 'redirect' };
         } catch (redirectError) {
+          clearRedirectPending();
           return { kind: 'error', code: readErrorCode(redirectError) || code };
         }
       }
@@ -193,8 +323,20 @@ export async function resolveGoogleRedirect(): Promise<GoogleRedirectResult> {
   if (!isGoogleConfigured()) return { kind: 'none' };
   try {
     const [authSdk, auth] = await Promise.all([import('firebase/auth'), getFirebaseAuth()]);
-    const credential = await authSdk.getRedirectResult(auth);
-    if (credential && credential.user) return { kind: 'user', user: credential.user };
+    let credential: Awaited<ReturnType<typeof authSdk.getRedirectResult>>;
+    try {
+      credential = await authSdk.getRedirectResult(auth);
+    } catch (error) {
+      clearRedirectPending();
+      return { kind: 'error', code: readErrorCode(error) };
+    }
+    if (credential && credential.user) {
+      clearRedirectPending();
+      return { kind: 'user', user: credential.user };
+    }
+    if (consumeRedirectPending()) {
+      return { kind: 'error', code: 'auth/redirect-result-missing' };
+    }
     return { kind: 'none' };
   } catch (error) {
     return { kind: 'error', code: readErrorCode(error) };

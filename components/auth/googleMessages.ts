@@ -27,6 +27,9 @@ const GOOGLE_DEFAULT_MESSAGE =
 const GOOGLE_BLOCKED_MESSAGE =
   'Your browser blocked the Google sign-in window. Allow pop-ups for Elo and try again, or use email and password.';
 
+const GOOGLE_REDIRECT_MISSING_MESSAGE =
+  "Google sign-in didn't finish in this browser. Allow pop-ups for Elo and try again, or use email and password.";
+
 /**
  * Warm, specific copy for Google sign-in failures. Server messages for 400/429/503
  * are already written for people, so they win when present; everything else maps
@@ -58,9 +61,12 @@ export function googleErrorMessage(input: GoogleErrorInput = {}): string {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
     case 'auth/user-cancelled':
+    case 'auth/redirect-cancelled-by-user':
       return GOOGLE_CANCELLED_MESSAGE;
     case 'auth/popup-blocked':
       return GOOGLE_BLOCKED_MESSAGE;
+    case 'auth/redirect-result-missing':
+      return GOOGLE_REDIRECT_MISSING_MESSAGE;
     case 'auth/network-request-failed':
     case 'auth/timeout':
       return GOOGLE_NETWORK_MESSAGE;

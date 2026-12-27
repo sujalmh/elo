@@ -33,6 +33,11 @@ export interface AuthDialogProps {
    * default router.push/router.refresh so callers (e.g. the invite landing) can route onward.
    */
   onSignedIn?: (res: Extract<AuthResponse, { status: 'signed_in' }>) => void;
+  /**
+   * Optional handler to open the dialog when a redirect-based Google sign-in returns with
+   * an error while the dialog is closed, so the learner actually sees what went wrong.
+   */
+  onAuthRequested?: (mode: AuthMode) => void;
 }
 
 const NETWORK_ERROR = "Couldn't reach Elo. Check your connection and try again.";
@@ -111,7 +116,7 @@ export function AuthDialog(props: AuthDialogProps) {
   return <AuthDialogBody key={props.mode ?? 'closed'} {...props} />;
 }
 
-function AuthDialogBody({ mode, onClose, onSignedIn }: AuthDialogProps) {
+function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDialogProps) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<AuthMode>(mode ?? 'signup');
@@ -175,6 +180,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn }: AuthDialogProps) {
           setError(outcome.message);
         } else {
           pendingGoogleRedirectError = outcome.message;
+          onAuthRequested?.('signin');
         }
         return;
       }

@@ -277,7 +277,11 @@ export function LandingScreen() {
         </div>
       </footer>
 
-      <AuthDialog mode={authMode} onClose={() => setAuthMode(null)} />
+      <AuthDialog
+        mode={authMode}
+        onClose={() => setAuthMode(null)}
+        onAuthRequested={setAuthMode}
+      />
     </div>
   );
 }

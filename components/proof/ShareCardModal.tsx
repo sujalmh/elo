@@ -153,17 +153,21 @@ export function ShareCardModal({
   const uncertain = proof.uncertain ?? null;
   const existingCard = receipt.share.card;
 
+  const savedQuote = existingCard?.preview?.quote?.trim() ?? '';
   const initial = useMemo(() => {
+    /* Reopening the sheet must not silently overwrite a line the learner already saved on
+       their card (e.g. a custom quote) — prefer the existing card's quote when there is one. */
+    const preferred = savedQuote || receipt.quote || '';
     if (candidates.length > 0) {
-      if (receipt.quote) {
-        const exact = candidates.findIndex((candidate) => candidate === receipt.quote);
+      if (preferred) {
+        const exact = candidates.findIndex((candidate) => candidate === preferred);
         if (exact >= 0) return { index: exact as number | null, custom: '' };
-        return { index: null, custom: receipt.quote };
+        return { index: null, custom: preferred };
       }
       return { index: 0 as number | null, custom: '' };
     }
-    return { index: null, custom: receipt.quote ?? '' };
-  }, [candidates, receipt.quote]);
+    return { index: null, custom: preferred };
+  }, [candidates, receipt.quote, savedQuote]);
 
   const [selectedIndex, setSelectedIndex] = useState<number | null>(initial.index);
   const [customText, setCustomText] = useState(initial.custom);

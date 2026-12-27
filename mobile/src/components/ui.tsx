@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Dimensions,
+  Easing,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -82,6 +86,39 @@ export function Screen({
   scrollRef,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  /* Explicit keyboard padding: KeyboardAvoidingView's padding behaviour was unreliable in
+     Expo Go on iOS here (onboarding composer + sign-up fields sat under the keyboard), so we
+     track the keyboard height ourselves and shrink this screen's body by exactly that much. */
+  const [keyboardPad] = useState(() => new Animated.Value(0));
+  const sceneHeightRef = useRef(0);
+  useEffect(() => {
+    if (!keyboard) {
+      keyboardPad.setValue(0);
+      return undefined;
+    }
+    const ios = Platform.OS === 'ios';
+    const animatePad = (toValue: number) => {
+      Animated.timing(keyboardPad, {
+        toValue: Math.max(0, toValue),
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    };
+    const showSub = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
+      const kb = event?.endCoordinates?.height ?? 0;
+      /* Tab scenes are shorter than the window (the dock sits below): pad only by the overlap
+         between the keyboard top and this screen's bottom, not the whole keyboard height. */
+      const sceneH = sceneHeightRef.current;
+      const windowH = Dimensions.get('window').height;
+      animatePad(sceneH > 0 ? sceneH + kb - windowH : kb);
+    });
+    const hideSub = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => animatePad(0));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [keyboard, keyboardPad]);
   const inner = scroll ? (
     <ScrollView
       ref={scrollRef}
@@ -109,22 +146,20 @@ export function Screen({
     </>
   );
   return (
-    <SafeAreaView edges={['top']} style={[styles.screen, background ? { backgroundColor: background } : null]}>
+    <SafeAreaView
+      edges={['top']}
+      onLayout={(event) => {
+        sceneHeightRef.current = event.nativeEvent.layout.height;
+      }}
+      style={[styles.screen, background ? { backgroundColor: background } : null]}
+    >
       <StatusBar style={lightStatusBar ? 'light' : 'dark'} />
       {decor ? (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           {decor}
         </View>
       ) : null}
-      {keyboard ? (
-        /* Expo apps are edge-to-edge on Android, so the window no longer resizes for the
-           keyboard: `padding` is needed on both platforms to lift inputs and footers. */
-        <KeyboardAvoidingView style={styles.flex} behavior="padding">
-          {body}
-        </KeyboardAvoidingView>
-      ) : (
-        body
-      )}
+      {keyboard ? <Animated.View style={[styles.flex, { paddingBottom: keyboardPad }]}>{body}</Animated.View> : body}
     </SafeAreaView>
   );
 }

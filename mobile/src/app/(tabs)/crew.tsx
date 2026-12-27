@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -62,6 +62,13 @@ export default function CrewScreen() {
   const [cheeringId, setCheeringId] = useState<string | null>(null);
   const [witnessBusyId, setWitnessBusyId] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    },
+    [],
+  );
 
   const loadAll = useCallback(async () => {
     setLoadError(null);
@@ -97,7 +104,8 @@ export default function CrewScreen() {
     if (!overview?.crew.invite) return;
     await Clipboard.setStringAsync(overview.crew.invite.url);
     setCopiedInvite(true);
-    setTimeout(() => setCopiedInvite(false), 1800);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopiedInvite(false), 2200);
   };
 
   const openRename = () => {
@@ -361,16 +369,24 @@ export default function CrewScreen() {
 
         {crew.invite ? (
           <Pressable
+            testID="crew-invite-copy"
             accessibilityRole="button"
-            accessibilityLabel="Copy Crew invite link"
+            accessibilityLabel={copiedInvite ? 'Invite link copied' : 'Copy Crew invite link'}
+            accessibilityLiveRegion="polite"
             onPress={() => void copyInvite()}
-            style={({ pressed }) => [styles.inviteTag, pressed && { opacity: 0.85 }]}
+            style={({ pressed }) => [
+              styles.inviteTag,
+              copiedInvite && styles.inviteTagCopied,
+              pressed && { opacity: 0.85 },
+            ]}
             hitSlop={6}
           >
             <Text style={styles.inviteCode}>Code {crew.invite.code}</Text>
-            <View style={styles.inviteCopy}>
-              {copiedInvite ? <CheckIcon size={14} color={colors.ink} /> : null}
-              <Text style={styles.inviteCopyText}>{copiedInvite ? 'Link copied' : 'Copy invite link'}</Text>
+            <View style={[styles.inviteCopy, copiedInvite && styles.inviteCopyOn]}>
+              {copiedInvite ? <CheckIcon size={14} color={colors.cream} /> : null}
+              <Text style={[styles.inviteCopyText, copiedInvite && styles.inviteCopyTextOn]}>
+                {copiedInvite ? 'Copied!' : 'Copy invite link'}
+              </Text>
             </View>
           </Pressable>
         ) : null}
@@ -1019,8 +1035,20 @@ const styles = StyleSheet.create({
   inviteCode: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, letterSpacing: 1.6, color: colors.ink },
   manageRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
   manageDivider: { height: 1.5, backgroundColor: 'rgba(27,26,47,0.10)', marginVertical: 2 },
+  inviteTagCopied: { backgroundColor: colors.marigold },
   inviteCopy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  inviteCopyOn: {
+    backgroundColor: colors.ink,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   inviteCopyText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.indigo, textDecorationLine: 'underline' },
+  inviteCopyTextOn: {
+    fontFamily: fonts.bold,
+    color: colors.cream,
+    textDecorationLine: 'none',
+  },
 
   trailFrame: {
     marginTop: 16,

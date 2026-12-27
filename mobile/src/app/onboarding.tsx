@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -167,6 +167,21 @@ export default function OnboardingScreen() {
     const timer = setTimeout(revealChat, 200);
     return () => clearTimeout(timer);
   }, [messages.length, sending]);
+
+  /* Keyboard opens (typed composer focus): the screen body shrinks above the keyboard and the
+     active conversation scrolls into view once the keyboard animation has settled. */
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const showSub = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => {
+      timers.push(setTimeout(revealChat, 220));
+      timers.push(setTimeout(revealChat, 440));
+    });
+    return () => {
+      showSub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, []);
 
   const idRef = useRef(0);
   const nextId = (role: 'u' | 'a') => {
@@ -472,7 +487,9 @@ export default function OnboardingScreen() {
                 error={voiceError}
                 onSend={(text) => void sendTurn(text)}
                 onFocus={() => {
+                  setTimeout(revealChat, 120);
                   setTimeout(revealChat, 320);
+                  setTimeout(revealChat, 560);
                 }}
               />
             </View>

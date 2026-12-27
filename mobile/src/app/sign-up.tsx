@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -26,6 +26,15 @@ export default function SignUpScreen() {
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+
+  /* Keep the focused field + Create account button above the keyboard once it settles. */
+  const scrollFormIntoView = useCallback(() => {
+    const timers = [80, 300, 560].map((ms) =>
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), ms),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   const googleSignIn = async () => {
     if (busy || googleBusy) return;
@@ -107,6 +116,7 @@ export default function SignUpScreen() {
   return (
     <Screen
       keyboard
+      scrollRef={scrollRef}
       bottomPad={40}
       background={colors.indigo}
       lightStatusBar
@@ -155,6 +165,7 @@ export default function SignUpScreen() {
             textContentType="name"
             maxLength={40}
             editable={!busy && !googleBusy}
+            onFocus={scrollFormIntoView}
             inputStyle={styles.input}
           />
           <Field
@@ -171,6 +182,7 @@ export default function SignUpScreen() {
             keyboardType="email-address"
             autoComplete="email"
             textContentType="emailAddress"
+            onFocus={scrollFormIntoView}
             editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
@@ -188,6 +200,7 @@ export default function SignUpScreen() {
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
+            onFocus={scrollFormIntoView}
             editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />

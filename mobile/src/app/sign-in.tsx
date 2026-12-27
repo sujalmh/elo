@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -23,6 +23,15 @@ export default function SignInScreen() {
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+
+  /* Keep the focused field + Sign in button above the keyboard once it settles. */
+  const scrollFormIntoView = useCallback(() => {
+    const timers = [80, 300, 560].map((ms) =>
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), ms),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, []);
 
   const googleSignIn = async () => {
     if (busy || googleBusy) return;
@@ -101,6 +110,7 @@ export default function SignInScreen() {
   return (
     <Screen
       keyboard
+      scrollRef={scrollRef}
       bottomPad={36}
       background={colors.indigo}
       lightStatusBar
@@ -150,6 +160,7 @@ export default function SignInScreen() {
             autoComplete="email"
             textContentType="emailAddress"
             returnKeyType="next"
+            onFocus={scrollFormIntoView}
             editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />
@@ -168,6 +179,7 @@ export default function SignInScreen() {
             textContentType="password"
             returnKeyType="go"
             onSubmitEditing={() => void submit()}
+            onFocus={scrollFormIntoView}
             editable={!busy && !googleBusy}
             inputStyle={styles.input}
           />

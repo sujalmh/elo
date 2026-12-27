@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/Button';
 import {
   exchangeGoogleIdToken,
   getGoogleRedirectOutcome,
+  hasPendingGoogleRedirect,
   isGoogleConfigured,
   signInWithGooglePopup,
   type GoogleRedirectOutcome,
@@ -127,6 +128,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleRedirectChecking, setGoogleRedirectChecking] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -174,8 +176,12 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
   // AuthDialog mounted; a returned user is routed straight to onboarding/today.
   useEffect(() => {
     function applyOutcome(outcome: GoogleRedirectOutcome) {
-      if (outcome.kind === 'none') return;
+      if (outcome.kind === 'none') {
+        setGoogleRedirectChecking(false);
+        return;
+      }
       if (outcome.kind === 'error') {
+        setGoogleRedirectChecking(false);
         if (modeRef.current) {
           setError(outcome.message);
         } else {
@@ -186,6 +192,9 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
       }
       if (redirectApplied) return;
       redirectApplied = true;
+      // Keep the overlay up through the route handoff so the landing page never
+      // flashes back while the next route loads.
+      setGoogleRedirectChecking(true);
       setError(null);
       setNotice(null);
       setGoogleLoading(true);
@@ -201,10 +210,14 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
       if (redirectOutcome.kind !== 'none') applyOutcome(redirectOutcome);
     } else if (!redirectStarted) {
       redirectStarted = true;
+      if (hasPendingGoogleRedirect()) setGoogleRedirectChecking(true);
       void getGoogleRedirectOutcome().then((outcome) => {
         redirectOutcome = outcome;
         publishRedirectOutcome(outcome);
       });
+    } else if (hasPendingGoogleRedirect()) {
+      // Remounted while an earlier redirect resolution is still in flight.
+      setGoogleRedirectChecking(true);
     }
 
     return () => {
@@ -413,13 +426,31 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
   ) : null;
 
   return (
-    <dialog
-      ref={dialogRef}
-      className={styles.dialog}
-      aria-labelledby="auth-title"
-      onClose={onClose}
-      onClick={handleBackdropClick}
-    >
+    <>
+      {googleRedirectChecking ? (
+        <div
+          className={styles.googleReturnOverlay}
+          role="status"
+          aria-live="assertive"
+          aria-busy="true"
+          data-testid="google-redirect-loading"
+        >
+          <div className={styles.googleReturnCard}>
+            <span className={styles.googleReturnSpinner} aria-hidden="true" />
+            <p className={styles.googleReturnTitle}>Finishing Google sign-in…</p>
+            <p className={styles.googleReturnCopy}>
+              Hang on a moment — you&apos;re being signed in. No need to try again.
+            </p>
+          </div>
+        </div>
+      ) : null}
+      <dialog
+        ref={dialogRef}
+        className={styles.dialog}
+        aria-labelledby="auth-title"
+        onClose={onClose}
+        onClick={handleBackdropClick}
+      >
       <div className={styles.card}>
         <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
           <svg
@@ -633,8 +664,9 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
               </Button>
             </form>
           )}
+          </div>
         </div>
-      </div>
-    </dialog>
+      </dialog>
+    </>
   );
 }

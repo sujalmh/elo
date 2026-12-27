@@ -199,6 +199,26 @@ function consumeRedirectPending(): boolean {
   }
 }
 
+/**
+ * True while this tab is returning from a redirect sign-in and the result is still
+ * being resolved (no mutation), so the UI can show a "finishing sign-in" state.
+ */
+export function hasPendingGoogleRedirect(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.sessionStorage.getItem(REDIRECT_PENDING_KEY);
+    if (!raw) return false;
+    const startedAt = Number(raw);
+    if (!Number.isFinite(startedAt) || Date.now() - startedAt >= REDIRECT_PENDING_TTL_MS) {
+      window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let firebaseAuthPromise: Promise<FirebaseAuthLike> | null = null;
 
 /** Lazy singleton Firebase Auth for this page load. Only ever called from browser handlers. */
@@ -331,7 +351,8 @@ export async function resolveGoogleRedirect(): Promise<GoogleRedirectResult> {
       return { kind: 'error', code: readErrorCode(error) };
     }
     if (credential && credential.user) {
-      clearRedirectPending();
+      // Keep the pending marker until the token exchange finishes so the returning
+      // page keeps showing its "finishing sign-in" state through the network call.
       return { kind: 'user', user: credential.user };
     }
     if (consumeRedirectPending()) {
@@ -423,31 +444,35 @@ export function getGoogleRedirectOutcome(): Promise<GoogleRedirectOutcome> {
   if (redirectOutcomePromise) return redirectOutcomePromise;
 
   redirectOutcomePromise = (async (): Promise<GoogleRedirectOutcome> => {
-    const resolved = await resolveGoogleRedirect();
+    try {
+      const resolved = await resolveGoogleRedirect();
 
-    if (resolved.kind === 'none') return { kind: 'none' };
+      if (resolved.kind === 'none') return { kind: 'none' };
 
-    if (resolved.kind === 'error') {
-      return { kind: 'error', message: googleErrorMessage({ code: resolved.code }) };
+      if (resolved.kind === 'error') {
+        return { kind: 'error', message: googleErrorMessage({ code: resolved.code }) };
+      }
+
+      const exchanged = await exchangeGoogleIdToken(resolved.user);
+      if (!exchanged.ok) {
+        return {
+          kind: 'error',
+          message: googleErrorMessage({
+            status: exchanged.status,
+            code: exchanged.code,
+            message: exchanged.message,
+          }),
+        };
+      }
+
+      if (exchanged.data.status === 'signed_in') {
+        return { kind: 'signed_in', data: exchanged.data };
+      }
+
+      return { kind: 'error', message: googleErrorMessage({}) };
+    } finally {
+      clearRedirectPending();
     }
-
-    const exchanged = await exchangeGoogleIdToken(resolved.user);
-    if (!exchanged.ok) {
-      return {
-        kind: 'error',
-        message: googleErrorMessage({
-          status: exchanged.status,
-          code: exchanged.code,
-          message: exchanged.message,
-        }),
-      };
-    }
-
-    if (exchanged.data.status === 'signed_in') {
-      return { kind: 'signed_in', data: exchanged.data };
-    }
-
-    return { kind: 'error', message: googleErrorMessage({}) };
   })();
 
   return redirectOutcomePromise;

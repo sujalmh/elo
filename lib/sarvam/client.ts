@@ -7,6 +7,8 @@
 //   - cost estimation from Sarvam PAYG rates.
 //
 // Never import from client components. Never log request bodies, transcripts, audio, or secrets.
+// Never add Sarvam's paid translation API here: UI strings are static JSON dictionaries under
+// lib/i18n/translations and are translated at build/development time only (zero runtime cost).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SarvamAIClient } from 'sarvamai';

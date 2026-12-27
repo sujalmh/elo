@@ -46,6 +46,7 @@ export const ollieChatRequestSchema = z.object({
     .max(20),
   proposal: z.record(z.string(), z.unknown()).optional(),
   skillId: z.string().trim().min(1).max(64).optional(),
+  skipAudio: z.boolean().optional(),
 });
 
 /** POST /api/ollie/speak body. */
@@ -190,7 +191,8 @@ Rules:
   * {"type":"update_plan","skillName":"<shelf skill or null for today's skill>","minutesTarget":<int 5-120 or null>,"daysOfWeek":<7 booleans or null>,"preferredTime":"HH:MM" (06:00-21:59) or null,"cueAfter":<short string or null>,"cuePlace":<short string or null>,"ifThenText":null,"name":null,"declaredLevel":null,"focusMilestone":null} when they ask to change minutes, days, time, cues or their plan. Fill only the fields they asked to change; leave the rest null.
   * {"type":"select_skill","skillName":"<exact name from state.shelf>"} when they ask to switch Today to another skill; all other fields null.
   * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<1-300 char focus statement in the learner's own words; fall back to a ladder_can_do option if they didn't give one>"} when they ask to change their focus; all other fields null.
-- If no action is clearly requested, every action field can be omitted only by setting action to null. Never apply more than one change.`;
+- If no action is clearly requested, every action field can be omitted only by setting action to null. Never apply more than one change.
+- When the learner asks for focus ideas or suggestions: reply with exactly 3 numbered lines ("1. ...", "2. ...", "3. ..."), each a short imperative focus statement of 70 characters or fewer that they could practise this week. Make the three genuinely different in angle (for example a small concrete skill moment, a playful or creative variation, and a share-or-perform challenge). Do not reuse, quote or paraphrase the learner's current focus or existing ladder can-dos, and never write phrases like "just like your current focus". Numbered lines are the one allowed exception to the no-bullets voice rule here. Set action to null.`;
 
 export const PROGRESS_SYSTEM = `${OLLIE_PREAMBLE}
 

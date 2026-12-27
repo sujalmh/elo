@@ -516,6 +516,8 @@ export interface OllieChatRequest {
   messages: OllieChatMessage[];
   proposal?: OnboardingProposal;
   skillId?: string;
+  /** Skip Bulbul TTS when the reply is only brainstorm text (e.g. focus ideas on mobile). */
+  skipAudio?: boolean;
 }
 export interface OllieActionSummary {
   type: 'add_skill' | 'update_plan' | 'select_skill' | 'set_focus' | 'error';

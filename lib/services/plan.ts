@@ -31,6 +31,9 @@ export function buildTwoMinPlan(
   const focusMilestone =
     skill.focusMilestone.trim() ||
     `${skill.name.trim() || 'your skill'}: one small step from today's ladder`;
+  /* Join focus into a sentence without doubling punctuation ("parts.,"): strip trailing
+     sentence punctuation for the action copy only — the returned focusMilestone stays verbatim. */
+  const focusInAction = focusMilestone.replace(/[\s.!?…]+$/, '') || focusMilestone;
 
   const struggle = firstSentence(latest?.feedback?.perCheck?.struggle);
   const ollie = firstSentence(latest?.feedback?.ollieLine);
@@ -38,13 +41,13 @@ export function buildTwoMinPlan(
 
   let action: string;
   if (struggle) {
-    action = `Spend 2 minutes on ${focusMilestone}. Then try one small fix: ${struggle}`;
+    action = `Spend 2 minutes on ${focusInAction}. Then try one small fix: ${struggle}`;
   } else if (ollie) {
-    action = `Spend 2 minutes on ${focusMilestone}. ${ollie}`;
+    action = `Spend 2 minutes on ${focusInAction}. ${ollie}`;
   } else if (quote) {
-    action = `Spend 2 minutes on ${focusMilestone}, then say one line like “${quote}” out loud.`;
+    action = `Spend 2 minutes on ${focusInAction}, then say one line like “${quote}” out loud.`;
   } else {
-    action = `Spend 2 minutes on ${focusMilestone}, then say one thing you noticed out loud.`;
+    action = `Spend 2 minutes on ${focusInAction}, then say one thing you noticed out loud.`;
   }
 
   return { minutes: 2, action: action.slice(0, 320), focusMilestone };

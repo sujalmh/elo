@@ -4,7 +4,7 @@ import type {
   OllieSurface,
   OnboardingProposal,
   ProofMode,
-} from '@/api/contracts';
+} from '../api/contracts';
 
 /**
  * Pure helpers for Ollie conversations on mobile: onboarding proposal normalisation,
@@ -458,12 +458,16 @@ export function recorderPromptFor(event: EventType, mode: ProofMode, skillName: 
 
 const FOCUS_META_PREFIX =
   /^(here are|here's|sure|absolutely|great|of course|try these|three ideas|focus ideas|ideas|some ideas|a few ideas)\b/i;
+/** Phrases that echo the current focus or ladder instead of proposing a fresh idea. */
+const FOCUS_META_BAN =
+  /\b(current focus|just like your|like your current|your ladder|from your ladder|existing focus|as you already|same as your)\b/i;
 
 function cleanFocusIdea(raw: string): string {
   return String(raw ?? '')
     .replace(/\r/g, '')
     .replace(/^[\s>*-]+/, '')
     .replace(/^\d+\s*[.)]\s*/, '')
+    .replace(/^(?:idea|focus)\s*\d*\s*[:\-–]\s*/i, '')
     .replace(/^["“]|["”]$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -474,27 +478,74 @@ function acceptFocusIdea(raw: string, maxLen: number): string {
   if (!idea || idea.length < 3 || idea.length > maxLen) return '';
   if (/[:：?]$/.test(idea)) return '';
   if (FOCUS_META_PREFIX.test(idea)) return '';
+  if (FOCUS_META_BAN.test(idea)) return '';
   return idea;
+}
+
+const FOCUS_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'and', 'or', 'of', 'on', 'in', 'for', 'my', 'your', 'with', 'at', 'by',
+  'one', 'it', 'that', 'this', 'then', 'just', 'like', 'can', 'do', 'up',
+]);
+
+function focusTokens(idea: string): Set<string> {
+  return new Set(
+    cleanFocusIdea(idea)
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((token) => token.length > 1 && !FOCUS_STOP_WORDS.has(token)),
+  );
+}
+
+/** True when two focus statements share most of their meaningful words (paraphrases). */
+function focusTooSimilar(a: string, b: string): boolean {
+  const ta = focusTokens(a);
+  const tb = focusTokens(b);
+  if (ta.size === 0 || tb.size === 0) return false;
+  let shared = 0;
+  for (const token of ta) {
+    if (tb.has(token)) shared += 1;
+  }
+  return shared / Math.min(ta.size, tb.size) >= 0.6;
+}
+
+/**
+ * Coach-chat prompt for "Ask Ollie for ideas": asks for three genuinely different, short,
+ * personal focus statements — explicitly not the current focus and not ladder can-dos.
+ */
+export function focusIdeasPrompt(skillName: string): string {
+  const skill = skillName.trim() || 'this skill';
+  return [
+    `Give me 3 genuinely different focus ideas for ${skill} that I can practise this week.`,
+    'Each idea must be a fresh, specific, personal action written as a short imperative I could say out loud, 3 to 9 words, 70 characters or fewer.',
+    'Vary the angle across the three: for example one small concrete skill moment, one playful or creative variation, and one share-or-perform challenge.',
+    'Do not repeat, quote or paraphrase my current focus, and do not copy can-do statements from my ladder.',
+    'Never write phrases like "just like your current focus".',
+    'Reply with exactly 3 numbered lines (1. 2. 3.) and nothing else.',
+  ].join(' ');
 }
 
 /**
  * Turns an Ollie chat reply + suggestions into up to 3 varied, tappable focus ideas.
  * Numbered/bulleted lines in the reply win; otherwise short suggestions; if Ollie is
- * unavailable or terse, spreads picks across the ladder so there are always 3 choices.
+ * unavailable or terse, spreads picks across the ladder. Ideas that echo `currentFocus`
+ * or duplicate each other are dropped so the three choices feel genuinely different.
  */
 export function extractFocusIdeas(
   reply: string | null | undefined,
   suggestions: string[] | null | undefined,
   ladderCanDos: string[],
+  currentFocus?: string | null,
 ): string[] {
   const out: string[] = [];
-  const seen = new Set<string>();
+  const focus = typeof currentFocus === 'string' ? currentFocus.trim() : '';
   const push = (raw: string, maxLen = 300) => {
     const idea = acceptFocusIdea(raw, maxLen);
     if (!idea) return;
+    if (focus && focusTooSimilar(idea, focus)) return;
+    if (out.some((existing) => focusTooSimilar(idea, existing))) return;
     const key = idea.toLowerCase().replace(/[.!?]+$/, '');
-    if (!key || seen.has(key)) return;
-    seen.add(key);
+    if (!key || out.some((existing) => existing.toLowerCase().replace(/[.!?]+$/, '') === key)) return;
     out.push(idea);
   };
 
@@ -518,11 +569,12 @@ export function extractFocusIdeas(
     const ladder = Array.from(
       new Set((Array.isArray(ladderCanDos) ? ladderCanDos : []).map(cleanFocusIdea).filter(Boolean)),
     );
+    const fresh = focus ? ladder.filter((item) => !focusTooSimilar(item, focus)) : ladder;
     const spread =
-      ladder.length <= 3
-        ? ladder
-        : [ladder[0], ladder[Math.floor(ladder.length / 2)], ladder[ladder.length - 1]];
-    for (const item of [...spread, ...ladder]) {
+      fresh.length <= 3
+        ? fresh
+        : [fresh[0], fresh[Math.floor(fresh.length / 2)], fresh[fresh.length - 1]];
+    for (const item of [...spread, ...fresh, ...ladder]) {
       if (out.length >= 3) break;
       push(item, 300);
     }

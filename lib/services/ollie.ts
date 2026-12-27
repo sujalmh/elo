@@ -467,14 +467,18 @@ async function handleCoachChat(params: {
     actions = [summary];
   }
 
-  const audioUrl = await synthesizeReplyAudio({
-    admin,
-    userId,
-    reply,
-    language,
-    route: `ollie.chat.${surface}`,
-    pathPrefix: 'ollie/chat',
-  });
+  /* Brainstorm helpers (e.g. mobile "Ask Ollie for ideas") only need text: skipping Bulbul
+     keeps the idea round-trip fast and avoids synthesising a list nobody plays aloud. */
+  const audioUrl = request.skipAudio
+    ? null
+    : await synthesizeReplyAudio({
+        admin,
+        userId,
+        reply,
+        language,
+        route: `ollie.chat.${surface}`,
+        pathPrefix: 'ollie/chat',
+      });
 
   return { reply, audioUrl, languageCode: language, suggestions, actions };
 }

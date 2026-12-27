@@ -221,6 +221,8 @@ export const API = {
   ollie: {
     chat: '/api/ollie/chat',
     speak: '/api/ollie/speak',
+    /** GET /api/ollie/brief — Ollie's short deterministic daily hello (text + Bulbul audio). */
+    brief: '/api/ollie/brief',
   },
   voice: {
     transcribe: '/api/voice/transcribe',
@@ -766,6 +768,24 @@ export interface OllieSpeakRequest {
 export interface OllieSpeakResponse {
   audioUrl: string | null;
   languageCode: OllieLang;
+}
+
+/**
+ * GET /api/ollie/brief — Ollie's short daily hello built deterministically from the learner's
+ * state (no LLM call) and voiced with Bulbul when available. `text` is always English (≤220 chars);
+ * `textNative` is the same brief in the learner's ollieLang native script when one exists (≤220).
+ */
+export interface OllieBriefResponse {
+  /** English brief (≤220 characters). */
+  text: string;
+  /** Native-script brief (≤220 characters); omitted for English or when no native template exists. */
+  textNative?: string;
+  /** Bulbul MP3 signed URL; null when TTS failed (show text instead). */
+  audioUrl: string | null;
+  /** Language of the voiced line: the learner's ollieLang when native text exists, else en-IN. */
+  languageCode: OllieLang;
+  /** The Proof Day this brief is for (YYYY-MM-DD, IST). */
+  date: string;
 }
 
 /** POST /api/voice/transcribe — multipart form field `audio` (+ optional `languageCode`). */

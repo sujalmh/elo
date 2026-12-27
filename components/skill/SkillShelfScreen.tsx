@@ -20,6 +20,7 @@ import {
   type TodayState,
 } from '@/lib/contracts';
 import { useOllieChat } from '@/components/ollie/OllieChatProvider';
+import { useProfileLanguage } from '@/lib/i18n/LanguageProvider';
 import { LeafSprig, Rosette, Star4 } from '@/components/brand/Motifs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { BackButton } from '@/components/ui/BackButton';
@@ -188,6 +189,7 @@ export function SkillShelfScreen({
 }: SkillShelfScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
+  useProfileLanguage(profile.ollieLang);
   const uid = useId();
   const focusInputId = `${uid}-focus`;
 

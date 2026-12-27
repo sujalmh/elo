@@ -20,6 +20,7 @@ import type {
   VoiceTranscribeResponse,
 } from '@/lib/contracts';
 import { ALLOWED_AUDIO_MIME, MAX_AUDIO_BYTES, isOllieLang } from '@/lib/domain/types';
+import { languageForText, replyLanguageFor } from '@/lib/domain/languages';
 import { AppError } from '@/lib/domain/errors';
 import {
   STARTER_SKILL_NAMES,
@@ -177,11 +178,12 @@ async function handleOnboardingChat(params: {
     suggestions = sanitizeSuggestions(fallback.suggestions, defaultOnboardingSuggestions(proposal));
   }
 
+  const replyLanguage = replyLanguageFor(reply, request.messages, language);
   const audioUrl = await synthesizeReplyAudio({
     admin,
     userId,
     reply,
-    language,
+    language: replyLanguage,
     route: 'ollie.chat.onboarding',
     pathPrefix: 'ollie/chat',
   });
@@ -189,7 +191,7 @@ async function handleOnboardingChat(params: {
   return {
     reply,
     audioUrl,
-    languageCode: language,
+    languageCode: replyLanguage,
     suggestions,
     ready: proposal.skills.length >= 1,
     proposal,
@@ -467,16 +469,17 @@ async function handleCoachChat(params: {
     actions = [summary];
   }
 
+  const replyLanguage = replyLanguageFor(reply, request.messages, language);
   const audioUrl = await synthesizeReplyAudio({
     admin,
     userId,
     reply,
-    language,
+    language: replyLanguage,
     route: `ollie.chat.${surface}`,
     pathPrefix: 'ollie/chat',
   });
 
-  return { reply, audioUrl, languageCode: language, suggestions, actions };
+  return { reply, audioUrl, languageCode: replyLanguage, suggestions, actions };
 }
 
 /* ------------------------------------------------------------------ */
@@ -539,8 +542,9 @@ export async function handleOllieSpeak(
     profileLanguage = null;
   }
   const requested = isOllieLang(input.languageCode) ? input.languageCode : null;
-  const effectiveLanguage: OllieLang = requested ?? profileLanguage ?? 'en-IN';
+  const fallbackLanguage = profileLanguage ?? 'en-IN';
   const text = cleanSpeechText(input.text, 400);
+  const effectiveLanguage: OllieLang = requested ?? languageForText(text, fallbackLanguage);
 
   const audioUrl = await synthesizeReplyAudio({
     admin,

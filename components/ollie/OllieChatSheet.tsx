@@ -186,7 +186,7 @@ export function OllieChatSheet({
             <OllieComposer
               onSend={(text) => void thread.sendMessage(text)}
               sending={thread.sending}
-              languageCode={languageCode ?? 'en-IN'}
+              languageCode={languageCode}
               ids={{ input: 'ollie-chat-input', send: 'ollie-chat-send', mic: 'ollie-chat-mic' }}
               placeholder="Ask Ollie anything…"
               inputAriaLabel="Message Ollie"

@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   API,
   OLLIE_LANGS,
-  OLLIE_LANG_LABELS,
   PAGES,
   type CrewSummary,
   type HabitPlan,
@@ -25,6 +24,8 @@ import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
 import { adaptIfThenText } from '@/components/skills/planIfThen';
 import { clearAllDrafts } from '@/components/recorder/drafts';
 import { signOutGoogleClient } from '@/components/auth/googleAuth';
+import { APP_LANGUAGES, normalizeAppLanguage } from '@/lib/domain/languages';
+import { useAppLanguage, useProfileLanguage, useTf } from '@/lib/i18n/LanguageProvider';
 import { ContactSettingsCard } from './ContactSettingsCard';
 import styles from './SettingsScreen.module.css';
 
@@ -142,6 +143,9 @@ async function clearLocalAccountResidue(): Promise<void> {
 export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenProps) {
   const router = useRouter();
   const uid = useId();
+  const { setLanguage, resetLanguage } = useAppLanguage();
+  const tf = useTf();
+  useProfileLanguage(profile.ollieLang);
 
   const skillList = skills ?? [];
   const initialSkill = skillList.find((skill) => skill.isSelected) ?? skillList[0] ?? null;
@@ -234,7 +238,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
       return;
     }
     if (!OLLIE_LANGS.includes(ollieLang)) {
-      setProfileError("Pick one of Ollie's languages.");
+      setProfileError('Pick a language from the list.');
       return;
     }
 
@@ -252,6 +256,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
       if (res.ok && data && 'profile' in data && data.profile) {
         setDisplayName(data.profile.displayName);
         setOllieLang(data.profile.ollieLang);
+        setLanguage(normalizeAppLanguage(data.profile.ollieLang));
         setProfileSaving(false);
         announceProfile('Saved.');
         return;
@@ -424,6 +429,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         | null;
       if (res.ok && data && 'ok' in data && data.ok) {
         await clearLocalAccountResidue();
+        resetLanguage();
         router.replace(PAGES.landing);
         router.refresh();
         return;
@@ -447,6 +453,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         | null;
       if (res.ok && (!data || !('error' in data))) {
         await clearLocalAccountResidue();
+        resetLanguage();
         router.replace(PAGES.landing);
         router.refresh();
         return;
@@ -516,25 +523,33 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor={`${uid}-lang`}>
-                Ollie&apos;s language
+                App language
               </label>
               <select
                 id={`${uid}-lang`}
                 name="ollieLang"
                 className={styles.select}
                 value={ollieLang}
+                data-no-translate
+                aria-describedby={`${uid}-lang-help`}
                 onChange={(event) => {
                   setOllieLang(event.target.value as OllieLang);
                   setProfileError(null);
                   setProfileStatus(null);
                 }}
               >
-                {OLLIE_LANGS.map((code) => (
-                  <option key={code} value={code}>
-                    {OLLIE_LANG_LABELS[code]}
+                {APP_LANGUAGES.map((language) => (
+                  <option key={language.code} value={language.code}>
+                    {language.code === 'en-IN'
+                      ? language.label
+                      : `${language.nativeName} (${language.label})`}
                   </option>
                 ))}
               </select>
+              <p id={`${uid}-lang-help`} className={styles.helper}>
+                Changes the language across the app. Ollie also replies in whichever language you
+                write in, and switches back to this language when your message is too short to tell.
+              </p>
             </div>
 
             <ErrorLine text={profileError} />
@@ -742,7 +757,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
           </h2>
           <div className={styles.reminderRow}>
             <p className={styles.reminderText}>
-              Reminder at {savedTime} on your practice days.
+              {tf('Reminder at {0} on your practice days.', savedTime)}
             </p>
             <a href={API.remindersIcs} download className={styles.textLink}>
               Download .ics
@@ -765,7 +780,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
             <p className={styles.crewName}>{crew.name}</p>
             <div className={styles.metaRow}>
               <span className={styles.metaItem}>
-                {crew.memberCount} of {crew.maxMembers} members
+                {tf('{0} of {1} members', crew.memberCount, crew.maxMembers)}
               </span>
               <span className={styles.roleTag}>{roleLine}</span>
             </div>

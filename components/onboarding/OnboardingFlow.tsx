@@ -13,6 +13,7 @@ import {
   type UpdatePlanRequest,
 } from '@/lib/contracts';
 import { isOllieLang } from '@/lib/domain/types';
+import { useProfileLanguage } from '@/lib/i18n/LanguageProvider';
 import { Owl } from '@/components/brand/Owl';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
@@ -92,6 +93,7 @@ export function OnboardingFlow({
 }: OnboardingFlowProps) {
   const router = useRouter();
   const audio = useOllieAudio();
+  useProfileLanguage(initialProfile.ollieLang);
 
   // In dev preview, `?step=chat` passes the fixture Crew so the gate is skipped.
   const [crew, setCrew] = useState<CrewSummary | null>(initialCrew);
@@ -495,7 +497,6 @@ export function OnboardingFlow({
               <OllieComposer
                 onSend={(text) => void thread.sendMessage(text)}
                 sending={thread.sending}
-                languageCode={initialProfile.ollieLang ?? 'en-IN'}
                 ids={{ input: 'onboarding-input', send: 'onboarding-send', mic: 'onboarding-mic' }}
                 placeholder="Name a skill…"
                 inputAriaLabel="Tell Ollie what you want to get better at"

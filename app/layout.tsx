@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Fraunces, Instrument_Sans } from 'next/font/google';
 import { OG_IMAGE, SITE_DESCRIPTION, SITE_TITLE, siteOrigin } from '@/lib/seo';
+import { AppLanguageProvider } from '@/lib/i18n/LanguageProvider';
+import { getRequestAppLanguage } from '@/lib/i18n/server';
 import './globals.css';
 
 const fraunces = Fraunces({
@@ -45,10 +47,13 @@ export const viewport: Viewport = {
   themeColor: '#1E2A78',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const initialLanguage = await getRequestAppLanguage();
   return (
-    <html lang="en" className={`${fraunces.variable} ${instrumentSans.variable}`}>
-      <body>{children}</body>
+    <html lang={initialLanguage} className={`${fraunces.variable} ${instrumentSans.variable}`}>
+      <body>
+        <AppLanguageProvider initialLanguage={initialLanguage}>{children}</AppLanguageProvider>
+      </body>
     </html>
   );
 }

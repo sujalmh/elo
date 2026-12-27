@@ -22,6 +22,8 @@ import {
 } from '@/components/auth/googleAuth';
 import { GOOGLE_CANCELLED_MESSAGE, googleErrorMessage } from '@/components/auth/googleMessages';
 import { GoogleGlyph } from '@/components/auth/GoogleGlyph';
+import { normalizeAppLanguage } from '@/lib/domain/languages';
+import { useAppLanguage } from '@/lib/i18n/LanguageProvider';
 import styles from './AuthDialog.module.css';
 
 export type AuthMode = 'signup' | 'signin';
@@ -88,6 +90,7 @@ export function AuthDialog(props: AuthDialogProps) {
 
 function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDialogProps) {
   const router = useRouter();
+  const { setLanguage } = useAppLanguage();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [tab, setTab] = useState<AuthMode>(mode ?? 'signup');
   const [displayName, setDisplayName] = useState('');
@@ -220,6 +223,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
 
   /** Shared post-auth handoff for email and Google: caller hook, or the standard redirect. */
   function finishSignedIn(data: Extract<AuthResponse, { status: 'signed_in' }>) {
+    setLanguage(normalizeAppLanguage(data.profile.ollieLang));
     if (onSignedIn) {
       onSignedIn(data);
       return; // keep the buttons busy while the caller routes onward

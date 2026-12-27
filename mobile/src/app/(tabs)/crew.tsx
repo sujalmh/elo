@@ -242,6 +242,7 @@ export default function CrewScreen() {
     line: string;
     badge: string;
     tone: 'leaf' | 'marigold' | 'neutral' | 'vermilion' | 'indigo' | 'sky';
+    rank?: number | null;
   }[] = [];
   for (const entry of todayBoard.ranked) {
     boardRows.push({
@@ -252,6 +253,7 @@ export default function CrewScreen() {
       line: `${entry.skillName ?? 'Skill'}${entry.isDailyChamp ? ' · Daily champ' : ''}`,
       badge: entry.proofScore.toFixed(1),
       tone: 'leaf',
+      rank: entry.rank,
     });
   }
   for (const entry of todayBoard.baselineToday) {
@@ -321,13 +323,38 @@ export default function CrewScreen() {
           </View>
         </View>
 
-        <Text style={styles.crewName} numberOfLines={2}>
-          {crew.name}
-        </Text>
-        <Text style={styles.crewMeta} numberOfLines={2}>
-          {crew.memberCount} of {crew.maxMembers} members · {eventLabel(season.event)} · Day {season.day} of{' '}
-          {season.totalDays}
-        </Text>
+        <Reveal delay={20} y={10}>
+          <Text style={styles.crewName} numberOfLines={2}>
+            {crew.name}
+          </Text>
+          <Text style={styles.crewMeta} numberOfLines={2}>
+            {crew.memberCount} of {crew.maxMembers} members · {eventLabel(season.event)} · Day {season.day} of{' '}
+            {season.totalDays}
+          </Text>
+        </Reveal>
+
+        {/* Crewmate medallion stack — makes the Crew feel like people, not a list */}
+        {overview.members.length > 0 ? (
+          <Reveal delay={55} y={8}>
+            <View style={styles.memberStackRow}>
+              <View style={styles.memberStack}>
+                {overview.members.slice(0, 5).map((member, index) => (
+                  <View
+                    key={member.userId}
+                    style={[styles.stackAvatar, index > 0 && { marginLeft: -10 }, member.isMe && styles.stackAvatarMe]}
+                  >
+                    <Avatar name={member.displayName} color={member.avatarColor} size={28} />
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.memberStackText} numberOfLines={1}>
+                {overview.members.length === 1
+                  ? 'Just you so far — invite a Crewmate'
+                  : `${overview.members.length} Crewmates pulling together`}
+              </Text>
+            </View>
+          </Reveal>
+        ) : null}
 
         {crew.invite ? (
           <Pressable
@@ -357,29 +384,46 @@ export default function CrewScreen() {
         ) : null}
 
         {/* Painted trail hero with summit trophy */}
-        <Reveal delay={40} y={16}>
+        <Reveal delay={80} y={16}>
           <View style={styles.trailFrame}>
             <Image source={CREW_TRAIL} style={styles.trailImage} resizeMode="cover" />
+            <View style={styles.trailShade} pointerEvents="none" />
             <View style={styles.trailRibbon}>
               <Ribbon tone="cream" textStyle={styles.trailRibbonText}>
                 Season League
               </Ribbon>
+            </View>
+            <View style={styles.trailStar} pointerEvents="none">
+              <Star4 size={20} color={colors.marigoldLight} />
             </View>
             <PopIn delay={220} from={0.4} style={styles.trophyWrap}>
               <View style={styles.trophyPlate}>
                 <Trophy size={36} />
               </View>
             </PopIn>
+            <View style={styles.trailCaption}>
+              <Text style={styles.trailCaptionText} numberOfLines={1}>
+                {eventLabel(season.event)} · Day {season.day} of {season.totalDays}
+              </Text>
+            </View>
           </View>
         </Reveal>
 
         {/* Crew streak card overlapping the trail */}
-        <Reveal delay={140} y={14}>
+        <Reveal delay={170} y={14}>
           <View style={styles.streakCard}>
-            <Text style={styles.streakKicker}>Crew streak</Text>
+            <View style={styles.streakHeadRow}>
+              <View style={styles.streakFlameBadge}>
+                <Flame size={18} color={colors.vermilion} inner={colors.marigoldLight} />
+              </View>
+              <Text style={styles.streakKicker}>CREW STREAK</Text>
+              <View style={styles.streakHeadRule} />
+            </View>
             <View style={styles.streakTop}>
               <View style={styles.streakNumCol}>
-                <Text style={styles.streakNumber}>{crewStreak.current}</Text>
+                <PopIn delay={240} from={0.65}>
+                  <Text style={styles.streakNumber}>{crewStreak.current}</Text>
+                </PopIn>
                 <Text style={styles.streakUnit}>
                   {crewStreak.current === 1 ? 'day' : 'days'} in a row
                 </Text>
@@ -397,7 +441,14 @@ export default function CrewScreen() {
             </View>
             {crewStreak.todayRequired > 0 ? (
               <View style={styles.streakTrack}>
-                <View style={[styles.streakFill, { width: `${Math.round(Math.min(1, streakPct) * 100)}%` }]} />
+                <Reveal
+                  delay={300}
+                  y={0}
+                  duration={520}
+                  style={[styles.streakFillWrap, { width: `${Math.round(Math.min(1, streakPct) * 100)}%` }]}
+                >
+                  <View style={[styles.streakFill, { width: '100%' }]} />
+                </Reveal>
               </View>
             ) : null}
             <Text style={styles.streakNote}>{crewStreak.explanation}</Text>
@@ -457,16 +508,22 @@ export default function CrewScreen() {
         ) : null}
 
         {/* Group activities */}
-        <View style={styles.sectionHead}>
-          <Text style={styles.sectionTitle}>Group activities</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push('/activity-new?kind=group' as never)}
-            hitSlop={8}
-          >
-            <Text style={styles.sectionLink}>+ Plan</Text>
-          </Pressable>
-        </View>
+        <Reveal delay={60} y={10}>
+          <View style={styles.sectionHead}>
+            <View style={styles.sectionTitleRow}>
+              <Star4 size={14} color={colors.vermilion} />
+              <Text style={styles.sectionTitle}>Group activities</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/activity-new?kind=group' as never)}
+              hitSlop={8}
+              style={styles.sectionActionPill}
+            >
+              <Text style={styles.sectionLink}>+ Plan</Text>
+            </Pressable>
+          </View>
+        </Reveal>
         {actError ? <ErrorBanner message={actError} onRetry={() => void loadAll()} /> : null}
         {activities.length === 0 ? (
           <Card tone="paper">
@@ -494,84 +551,199 @@ export default function CrewScreen() {
         )}
 
         {/* Today's board */}
-        <View style={[styles.sectionHead, { marginTop: 24 }]}>
-          <Text style={styles.sectionTitle}>Today&apos;s board</Text>
-        </View>
+        <Reveal delay={80} y={10}>
+          <View style={[styles.sectionHead, { marginTop: 24 }]}>
+            <View style={styles.sectionTitleRow}>
+              <Star4 size={14} color={colors.vermilion} />
+              <Text style={styles.sectionTitle}>Today&apos;s board</Text>
+            </View>
+            <Text style={styles.sectionCaption}>Proofs in today · ranked by score</Text>
+          </View>
+        </Reveal>
         {boardRows.length === 0 ? (
-          <Card tone="paper">
-            <Txt variant="small">No one has an entry today yet.</Txt>
-          </Card>
+          <Reveal delay={100} y={10}>
+            <Card tone="paper">
+              <Txt variant="small">No one has an entry today yet. Log a proof to open the board.</Txt>
+            </Card>
+          </Reveal>
         ) : (
           <Card padded={false} style={{ overflow: 'hidden' }}>
-            {boardRows.map((row, index) => (
-              <View
-                key={row.key}
-                style={[styles.boardRow, index < boardRows.length - 1 && styles.rowBorder]}
-              >
-                <Avatar name={row.name} color={row.color} size={34} />
-                <View style={styles.flex}>
-                  <Text style={styles.rowName} numberOfLines={1}>
-                    {row.name}
-                    {row.isMe ? ' (you)' : ''}
-                  </Text>
-                  <Text style={styles.rowMeta} numberOfLines={1}>
-                    {row.line}
-                  </Text>
-                </View>
-                {/^[0-9.]+$/.test(row.badge) ? (
-                  <Text style={styles.boardScore}>{row.badge}</Text>
-                ) : (
-                  <Text style={styles.boardStatus}>{row.badge}</Text>
-                )}
-              </View>
-            ))}
+            {boardRows.map((row, index) => {
+              const numeric = /^[0-9.]+$/.test(row.badge);
+              const isChampion = row.rank === 1;
+              const medalStyle =
+                row.rank === 1
+                  ? styles.boardRankGold
+                  : row.rank === 2
+                    ? styles.boardRankSilver
+                    : row.rank === 3
+                      ? styles.boardRankBronze
+                      : null;
+              const ringColor =
+                row.tone === 'leaf'
+                  ? colors.leaf
+                  : row.tone === 'marigold'
+                    ? colors.marigold
+                    : row.tone === 'indigo'
+                      ? colors.indigo
+                      : colors.inkMuted;
+              return (
+                <Reveal key={row.key} delay={Math.min(index, 6) * 45} y={8}>
+                  <View
+                    style={[
+                      styles.boardRow,
+                      isChampion && styles.boardRowChampion,
+                      row.isMe && styles.boardRowMe,
+                      index < boardRows.length - 1 && styles.rowBorder,
+                    ]}
+                  >
+                    {row.rank != null ? (
+                      <View style={[styles.boardRankMedal, medalStyle]}>
+                        {isChampion ? (
+                          <Star4 size={14} color={colors.ink} />
+                        ) : (
+                          <Text style={[styles.boardRankNum, isChampion && { color: colors.ink }]}>
+                            {row.rank}
+                          </Text>
+                        )}
+                      </View>
+                    ) : (
+                      <View style={[styles.boardToneDot, { backgroundColor: ringColor }]} />
+                    )}
+                    <View style={[styles.boardAvatarRing, { borderColor: ringColor }]}>
+                      <Avatar name={row.name} color={row.color} size={34} />
+                    </View>
+                    <View style={styles.flex}>
+                      <Text style={styles.rowName} numberOfLines={1}>
+                        {row.name}
+                        {row.isMe ? ' (you)' : ''}
+                      </Text>
+                      <Text style={styles.rowMeta} numberOfLines={1}>
+                        {row.line}
+                      </Text>
+                    </View>
+                    {numeric ? (
+                      <View style={[styles.boardScoreShield, row.tone === 'indigo' && styles.boardScoreShieldIndigo]}>
+                        <Text style={[styles.boardScore, row.tone === 'indigo' && { color: colors.cream }]}>
+                          {row.badge}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.boardStatusPill}>
+                        <Text style={styles.boardStatus} numberOfLines={1}>
+                          {row.badge}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </Reveal>
+              );
+            })}
           </Card>
         )}
 
-        {/* Season league — stacked banners like the Crew Ladder */}
-        <View style={[styles.sectionHead, { marginTop: 26 }]}>
-          <Text style={styles.sectionTitle}>Season league</Text>
-          <Text style={styles.sectionCaption}>5% growth · 55% quality · 40% consistency</Text>
-        </View>
-        {league.closed ? <Text style={styles.closedNote}>This season is closed.</Text> : null}
-        <View style={{ gap: 9 }}>
-          {league.rows.map((row) => (
-            <View key={row.userId} style={[styles.leagueBanner, row.isMe && styles.leagueBannerMe]}>
-              <View style={[styles.rankToken, row.rank === 1 && { backgroundColor: colors.marigold }]}>
-                <Text style={[styles.rankNum, row.rank === 1 && { color: colors.ink }]}>{row.rank ?? '—'}</Text>
-              </View>
-              <Avatar name={row.displayName} color={row.avatarColor} size={36} />
-              <View style={styles.flex}>
-                <Text style={styles.rowName} numberOfLines={1}>
-                  {row.displayName}
-                  {row.isMe ? ' (you)' : ''}
-                </Text>
-                <Text style={styles.rowMeta} numberOfLines={1}>
-                  {row.skillName ?? 'Skill'}
-                </Text>
-                {row.mostImproved ? <Text style={styles.improved}>Most improved</Text> : null}
-              </View>
-              {row.eligible && row.leagueScore != null ? (
-                <View style={styles.scoreShield}>
-                  <Text style={styles.scoreShieldText}>{row.leagueScore.toFixed(1)}</Text>
-                  <Text style={styles.scoreShieldLabel}>pts</Text>
-                </View>
-              ) : (
-                <Text style={styles.boardStatus}>
-                  {row.status === 'baseline_set' ? 'Baseline set' : 'Unplaced'}
-                </Text>
-              )}
+        {/* Season league — painted podium banners */}
+        <Reveal delay={80} y={10}>
+          <View style={[styles.sectionHead, { marginTop: 26 }]}>
+            <View style={styles.sectionTitleRow}>
+              <Star4 size={14} color={colors.vermilion} />
+              <Text style={styles.sectionTitle}>Season league</Text>
             </View>
-          ))}
+            <View style={styles.leagueLegendRow}>
+              <View style={styles.legendChip}><View style={[styles.legendDot, { backgroundColor: colors.leaf }]} /><Text style={styles.legendText}>5% growth</Text></View>
+              <View style={styles.legendChip}><View style={[styles.legendDot, { backgroundColor: colors.marigold }]} /><Text style={styles.legendText}>55% quality</Text></View>
+              <View style={styles.legendChip}><View style={[styles.legendDot, { backgroundColor: colors.vermilion }]} /><Text style={styles.legendText}>40% consistency</Text></View>
+            </View>
+          </View>
+        </Reveal>
+        {league.closed ? <Text style={styles.closedNote}>This season is closed.</Text> : null}
+        <View style={{ gap: 10 }}>
+          {league.rows.map((row, index) => {
+            const podiumStyle =
+              row.rank === 1
+                ? styles.leagueBannerFirst
+                : row.rank === 2
+                  ? styles.leagueBannerSecond
+                  : row.rank === 3
+                    ? styles.leagueBannerThird
+                    : null;
+            const medalStyle =
+              row.rank === 1
+                ? styles.leagueMedalGold
+                : row.rank === 2
+                  ? styles.leagueMedalSilver
+                  : row.rank === 3
+                    ? styles.leagueMedalBronze
+                    : null;
+            return (
+              <Reveal key={row.userId} delay={Math.min(index, 6) * 55} y={10}>
+                <View style={[styles.leagueBanner, podiumStyle, row.isMe && styles.leagueBannerMe]}>
+                  <View style={[styles.rankToken, medalStyle]}>
+                    {row.rank === 1 ? (
+                      <Star4 size={15} color={colors.ink} />
+                    ) : (
+                      <Text style={[styles.rankNum, (row.rank === 2 || row.rank === 3) && { color: colors.ink }]}>
+                        {row.rank ?? '—'}
+                      </Text>
+                    )}
+                  </View>
+                  <View style={[styles.leagueAvatarRing, { borderColor: row.rank === 1 ? colors.marigold : colors.ink }]}>
+                    <Avatar name={row.displayName} color={row.avatarColor} size={36} />
+                  </View>
+                  <View style={styles.flex}>
+                    <View style={styles.leagueNameRow}>
+                      <Text style={styles.rowName} numberOfLines={1}>
+                        {row.displayName}
+                        {row.isMe ? ' (you)' : ''}
+                      </Text>
+                      {row.mostImproved ? (
+                        <View style={styles.improvedPill}>
+                          <Text style={styles.improved}>★ Most improved</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {row.skillName ?? 'Skill'}
+                    </Text>
+                    {row.eligible && row.points ? (
+                      <View style={styles.leagueStackBar}>
+                        <View style={[styles.leagueStackSeg, { flex: Math.max(row.points.growth, 0.02), backgroundColor: colors.leaf }]} />
+                        <View style={[styles.leagueStackSeg, { flex: Math.max(row.points.quality, 0.02), backgroundColor: colors.marigold }]} />
+                        <View style={[styles.leagueStackSeg, { flex: Math.max(row.points.consistency, 0.02), backgroundColor: colors.vermilion }]} />
+                      </View>
+                    ) : null}
+                  </View>
+                  {row.eligible && row.leagueScore != null ? (
+                    <View style={[styles.scoreShield, row.rank === 1 && styles.scoreShieldFirst]}>
+                      <Text style={styles.scoreShieldText}>{row.leagueScore.toFixed(1)}</Text>
+                      <Text style={styles.scoreShieldLabel}>PTS</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.unplacedPill}>
+                      <Text style={styles.boardStatus} numberOfLines={1}>
+                        {row.status === 'baseline_set' ? 'Baseline set' : 'Unplaced'}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </Reveal>
+            );
+          })}
         </View>
         <Text style={styles.leagueFine}>
           {league.explainer.formula} {league.explainer.eligibility}
         </Text>
 
         {/* Feed */}
-        <View style={[styles.sectionHead, { marginTop: 26 }]}>
-          <Text style={styles.sectionTitle}>Crew feed</Text>
-        </View>
+        <Reveal delay={60} y={10}>
+          <View style={[styles.sectionHead, { marginTop: 26 }]}>
+            <View style={styles.sectionTitleRow}>
+              <Star4 size={14} color={colors.vermilion} />
+              <Text style={styles.sectionTitle}>Crew feed</Text>
+            </View>
+            <Text style={styles.sectionCaption}>Cheer the work · Vouch when asked</Text>
+          </View>
+        </Reveal>
         {feedLocked || !feed ? (
           <Card tone="paper">
             <View style={styles.lockedHead}>
@@ -596,10 +768,13 @@ export default function CrewScreen() {
             <Txt variant="small">No proofs in the feed yet.</Txt>
           </Card>
         ) : (
-          feed.slice(0, 8).map((item) => (
-            <Card key={item.proofId} tone="cream" style={styles.feedCard}>
+          feed.slice(0, 8).map((item, index) => (
+            <Reveal key={item.proofId} delay={Math.min(index, 6) * 50} y={10}>
+            <Card tone="cream" style={styles.feedCard}>
               <View style={styles.feedHead}>
-                <Avatar name={item.displayName} color={item.avatarColor} size={36} />
+                <View style={styles.feedAvatarRing}>
+                  <Avatar name={item.displayName} color={item.avatarColor} size={36} />
+                </View>
                 <View style={styles.flex}>
                   <Text style={styles.rowName} numberOfLines={1}>
                     {item.displayName}
@@ -690,6 +865,7 @@ export default function CrewScreen() {
                 ) : null}
               </View>
             </Card>
+            </Reveal>
           ))
         )}
 
@@ -856,7 +1032,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 10,
     ...shadows.card,
   },
-  streakKicker: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, color: colors.vermilionDeep, marginBottom: 2 },
+  streakKicker: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17, letterSpacing: 0.6, color: colors.vermilionDeep },
   streakTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   streakNumCol: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   streakNumber: {
@@ -880,7 +1056,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: 8,
   },
-  streakFill: { height: '100%', backgroundColor: colors.marigold },
+  streakFillWrap: { height: '100%' },
+  streakFill: { height: '100%', backgroundColor: colors.marigold, borderRadius: 4 },
   streakNote: { fontFamily: fonts.body, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginTop: 8 },
 
   sheet: {
@@ -909,7 +1086,7 @@ const styles = StyleSheet.create({
   sectionCaption: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
   closedNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.vermilionDeep, marginBottom: 8 },
 
-  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 12, paddingVertical: 11 },
   rowBorder: { borderBottomWidth: 1.5, borderBottomColor: 'rgba(27,26,47,0.10)' },
   rowName: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, color: colors.ink },
   rowMeta: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 1 },
@@ -930,14 +1107,15 @@ const styles = StyleSheet.create({
   },
   leagueBannerMe: { backgroundColor: colors.marigoldSoft, borderWidth: 2.8 },
   rankToken: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2.2,
     borderColor: colors.ink,
     backgroundColor: colors.indigo,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.cardSmall,
   },
   rankNum: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15, lineHeight: 18, color: colors.cream },
   improved: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, color: colors.vermilionDeep, marginTop: 1 },
@@ -960,14 +1138,18 @@ const styles = StyleSheet.create({
   feedHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   feedScore: { fontFamily: fonts.display, fontWeight: '700', fontSize: 24, lineHeight: 28, color: colors.leaf },
   feedQuote: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.marigoldLight,
-    borderRadius: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
+    alignSelf: 'stretch',
+    backgroundColor: colors.paper,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    borderLeftWidth: 5,
+    borderLeftColor: colors.marigold,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     marginTop: 10,
   },
-  feedQuoteText: { fontFamily: fonts.displayItalic, fontSize: 16, lineHeight: 22, color: colors.ink },
+  feedQuoteText: { fontFamily: fonts.displayItalic, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   feedFine: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.inkSoft, marginTop: 8 },
   feedFoot: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 },
   flagLink: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.vermilionDeep, textDecorationLine: 'underline' },
@@ -985,4 +1167,181 @@ const styles = StyleSheet.create({
   cheerText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 13.5, color: colors.ink },
   cheeredText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.inkSoft },
   footerNote: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.inkSoft, textAlign: 'center', marginTop: 18 },
+
+  /* Painted Crew redesign */
+  memberStackRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  memberStack: { flexDirection: 'row', alignItems: 'center' },
+  stackAvatar: {
+    borderWidth: 2,
+    borderColor: colors.cream,
+    borderRadius: 16,
+    padding: 1,
+    backgroundColor: colors.leafDeep,
+  },
+  stackAvatarMe: { borderColor: colors.marigold },
+  memberStackText: {
+    flex: 1,
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: 'rgba(251,241,222,0.9)',
+  },
+  trailShade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 58,
+    backgroundColor: 'rgba(21,92,61,0.55)',
+  },
+  trailStar: { position: 'absolute', right: 66, top: 16 },
+  trailCaption: {
+    position: 'absolute',
+    left: 10,
+    bottom: 9,
+    backgroundColor: colors.cream,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    ...shadows.cardSmall,
+  },
+  trailCaptionText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.ink },
+  streakHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 4 },
+  streakFlameBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.marigold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  streakHeadRule: { flex: 1, height: 2, borderRadius: 2, backgroundColor: 'rgba(27,26,47,0.12)' },
+  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sectionActionPill: {
+    borderWidth: 2,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.marigoldSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  boardRowChampion: { backgroundColor: colors.marigoldSoft },
+  boardRowMe: { borderLeftWidth: 4, borderLeftColor: colors.vermilion },
+  boardRankMedal: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    backgroundColor: colors.indigo,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.cardSmall,
+  },
+  boardRankGold: { backgroundColor: colors.marigoldLight },
+  boardRankSilver: { backgroundColor: colors.cream },
+  boardRankBronze: { backgroundColor: colors.paperDeep },
+  boardRankNum: { fontFamily: fonts.display, fontWeight: '700', fontSize: 14, lineHeight: 17, color: colors.cream },
+  boardToneDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.8,
+    borderColor: colors.ink,
+    marginHorizontal: 10,
+  },
+  boardAvatarRing: {
+    borderWidth: 2.2,
+    borderRadius: 21,
+    padding: 1.5,
+    backgroundColor: colors.cream,
+  },
+  boardScoreShield: {
+    minWidth: 50,
+    alignItems: 'center',
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 12,
+    backgroundColor: colors.marigoldSoft,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    ...shadows.cardSmall,
+  },
+  boardScoreShieldIndigo: { backgroundColor: colors.indigo },
+  boardStatusPill: {
+    borderWidth: 1.8,
+    borderColor: 'rgba(27,26,47,0.25)',
+    borderRadius: 999,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    maxWidth: 100,
+  },
+  leagueLegendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, justifyContent: 'flex-end' },
+  legendChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1.5,
+    borderColor: 'rgba(27,26,47,0.18)',
+    borderRadius: 999,
+    backgroundColor: colors.paper,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+  },
+  legendDot: { width: 7, height: 7, borderRadius: 3.5, borderWidth: 1, borderColor: colors.ink },
+  legendText: { fontFamily: fonts.semibold, fontSize: 9.5, lineHeight: 12, color: colors.inkSoft },
+  leagueBannerFirst: { backgroundColor: '#FCE3A6', borderWidth: 2.8 },
+  leagueBannerSecond: { backgroundColor: colors.paper },
+  leagueBannerThird: { backgroundColor: colors.marigoldSoft },
+  leagueMedalGold: { backgroundColor: colors.marigoldLight },
+  leagueMedalSilver: { backgroundColor: colors.cream },
+  leagueMedalBronze: { backgroundColor: colors.paperDeep },
+  leagueAvatarRing: {
+    borderWidth: 2.2,
+    borderRadius: 23,
+    padding: 1.5,
+    backgroundColor: colors.cream,
+  },
+  leagueNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  improvedPill: {
+    borderWidth: 1.6,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.marigoldLight,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  leagueStackBar: {
+    flexDirection: 'row',
+    height: 5,
+    borderRadius: 3,
+    borderWidth: 1.2,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    overflow: 'hidden',
+    marginTop: 5,
+    maxWidth: 150,
+  },
+  leagueStackSeg: { height: '100%' },
+  scoreShieldFirst: { backgroundColor: colors.marigold, borderWidth: 2.6 },
+  unplacedPill: {
+    borderWidth: 1.8,
+    borderColor: 'rgba(27,26,47,0.25)',
+    borderRadius: 999,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  feedAvatarRing: {
+    borderWidth: 2.2,
+    borderColor: colors.ink,
+    borderRadius: 22,
+    padding: 1.5,
+    backgroundColor: colors.marigoldSoft,
+  },
 });

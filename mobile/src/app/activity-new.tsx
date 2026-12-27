@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { createActivity } from '@/api/endpoints';
+import { createActivity, getContact } from '@/api/endpoints';
 import type { ActivityKind, CreateActivityRequest } from '@/api/contracts';
 import { skillTheme } from '@/theme/skillTheme';
 import { colors, shadows } from '@/theme/tokens';
@@ -112,6 +112,26 @@ export default function ActivityNewScreen() {
   const [leadMinutes, setLeadMinutes] = useState<0 | 10 | 30>(30);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** null = still checking; true only when a callable phone + consent + reminders are saved in You. */
+  const [callReady, setCallReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    getContact()
+      .then((res) => {
+        if (alive) setCallReady(res.contact.callable === true);
+      })
+      .catch(() => {
+        if (alive) setCallReady(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const canCall = callReady === true;
+  /* Call reminders stay off until a phone + consent exist; the switch is disabled until then. */
+  const wantsCall = callReminder && canCall;
 
   const chosenSkill = skills.find((s) => s.id === skillId) ?? initialSkill;
   const selectedDay = days[dayIndex] ?? days[0];
@@ -158,11 +178,11 @@ export default function ActivityNewScreen() {
       kind,
       startsAt,
       durationMinutes: duration,
-      callReminder,
+      callReminder: wantsCall,
       ...(cleanTitle ? { title: cleanTitle } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(kind === 'skill' && chosenSkill ? { skillId: chosenSkill.id } : {}),
-      ...(callReminder ? { callLeadMinutes: kind === 'group' ? leadMinutes : 0 } : {}),
+      ...(wantsCall ? { callLeadMinutes: kind === 'group' ? leadMinutes : 0 } : {}),
     };
     setBusy(true);
     try {
@@ -393,18 +413,21 @@ export default function ActivityNewScreen() {
             <ToggleRow
               title={kind === 'group' ? 'Call me before this activity' : 'Call me when it starts'}
               subtitle={
-                kind === 'group'
-                  ? 'Uses your saved phone, consent and call reminders setting.'
-                  : 'A quick nudge so you start on time.'
+                !canCall
+                  ? 'Add a phone number and call consent in You to turn on call reminders.'
+                  : kind === 'group'
+                    ? 'Uses your saved phone, consent and call reminders setting.'
+                    : 'A quick nudge so you start on time.'
               }
-              value={callReminder}
+              value={wantsCall}
               onValueChange={(next) => {
+                if (!canCall) return;
                 setCallReminder(next);
                 if (error) setError(null);
               }}
-              disabled={busy}
+              disabled={busy || !canCall}
             />
-            {kind === 'group' && callReminder ? (
+            {kind === 'group' && wantsCall ? (
               <View style={styles.leadRow}>
                 <Txt variant="small" color={colors.inkSoft} style={{ marginRight: 4 }}>
                   Call
@@ -422,7 +445,7 @@ export default function ActivityNewScreen() {
               </View>
             ) : null}
           </Card>
-          {callReminder ? (
+          {wantsCall ? (
             <Txt variant="tiny" style={{ marginTop: 8 }}>
               Calls need a phone number, consent and &apos;Call reminders on&apos; in You. Calls only happen between 8:00
               am and 9:30 pm IST.

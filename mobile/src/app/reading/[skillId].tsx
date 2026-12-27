@@ -298,18 +298,23 @@ export default function ReadingScreen() {
         return;
       }
     }
+    /* Marking a book finished means it is complete: move progress to the last page so a
+       finished book never keeps a stale "4% · Page 12 of 323" reading position. */
+    const knownTotal = total ?? overview.current.totalPages ?? null;
+    const nextPage =
+      editStatus === 'finished' && knownTotal != null && page < knownTotal ? knownTotal : page;
     setEditError(null);
     setEditBusy(true);
     try {
       await updateReadingEntry(overview.current.id, {
-        currentPage: page,
+        currentPage: nextPage,
         ...(total !== undefined ? { totalPages: total } : {}),
         status: editStatus,
       });
       await load();
       setEditBusy(false);
       setProgressOpen(false);
-      setNotice('Progress updated.');
+      setNotice(editStatus === 'finished' ? 'Marked as finished.' : 'Progress updated.');
     } catch (err) {
       setEditError(errorMessage(err));
       setEditBusy(false);
@@ -528,7 +533,9 @@ export default function ReadingScreen() {
                     loading={startBusyId === entry.id}
                     onPress={() => void startBook(entry)}
                   />
-                ) : entry.progressPct != null ? (
+                ) : entry.status === 'finished' ? (
+                  <LeafCheck size={18} />
+                ) : entry.status === 'reading' && entry.progressPct != null ? (
                   <Txt variant="label" color={colors.inkSoft}>
                     {Math.round(entry.progressPct)}%
                   </Txt>
@@ -799,11 +806,25 @@ export default function ReadingScreen() {
               key={status}
               label={STATUS_LABEL[status]}
               selected={editStatus === status}
-              onPress={() => setEditStatus(status)}
+              onPress={() => {
+                setEditStatus(status);
+                if (status === 'finished') {
+                  /* Show the finish line: move the page field to the last page (100%). */
+                  const known =
+                    editTotal.trim() ||
+                    (overview.current?.totalPages != null ? String(overview.current.totalPages) : '');
+                  if (known) setEditPage(known);
+                }
+              }}
               tone="marigold"
             />
           ))}
         </View>
+        {editStatus === 'finished' ? (
+          <Txt variant="tiny" style={{ marginTop: 10 }}>
+            Finished books count as 100% read — current page moves to the last page.
+          </Txt>
+        ) : null}
       </Sheet>
     </Screen>
   );

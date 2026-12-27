@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Fraunces, Instrument_Sans } from 'next/font/google';
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_TITLE, siteOrigin } from '@/lib/seo';
 import './globals.css';
 
 const fraunces = Fraunces({
@@ -18,9 +19,23 @@ const instrumentSans = Instrument_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'Elo — Your daily proof, rated.',
-  description:
-    'Pick any skill. Give Elo one short daily proof. Ollie listens, asks one question, and your Crew climbs a fair Season League. No XP, no popularity.',
+  metadataBase: new URL(siteOrigin()),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: 'website',
+    siteName: 'Elo',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: '/',
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE.url],
+  },
 };
 
 export const viewport: Viewport = {

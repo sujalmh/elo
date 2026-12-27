@@ -181,13 +181,18 @@ export default function SkillDetailScreen() {
     setPlanSaving(true);
     setPlanError(null);
     try {
-      await updatePlan({
+      const res = await updatePlan({
         skillId: overview.skill.id,
         daysOfWeek: draft.daysOfWeek,
         minutesTarget: draft.minutesTarget,
         preferredTime: draft.preferredTime,
         ifThenText: buildIfThenText(overview.skill.name, draft),
       });
+      /* Reflect the saved plan immediately from the PATCH response so the summary never
+         flashes the old schedule (e.g. missing a newly enabled day) while the refetch runs. */
+      if (res?.plan) {
+        setOverview((prev) => (prev ? { ...prev, plan: res.plan } : prev));
+      }
       setPlanOpen(false);
       setPlanSaving(false);
       setPlanNotice('Plan updated — it applies from the next Proof Day.');
@@ -770,7 +775,9 @@ export default function SkillDetailScreen() {
                       {entry.isMe ? ' (you)' : ''}
                     </Txt>
                     {entry.proofsRated != null ? (
-                      <Txt variant="tiny">{entry.proofsRated} rated proofs</Txt>
+                      <Txt variant="tiny">
+                        {entry.proofsRated} rated {entry.proofsRated === 1 ? 'proof' : 'proofs'}
+                      </Txt>
                     ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>

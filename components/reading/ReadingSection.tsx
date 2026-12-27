@@ -420,8 +420,15 @@ export function ReadingSection({
     }
     setEditSaving(true);
     setEditError(null);
+    /* Finishing a book means it is complete: snap progress to the last page (100%) so a
+       finished book never keeps a stale partial position like "12 of 323, 4%". */
+    const knownTotal = totalPages ?? editorEntry?.totalPages ?? null;
+    const savedPage =
+      editStatus === 'finished' && knownTotal != null && currentPage < knownTotal
+        ? knownTotal
+        : currentPage;
     const patch: UpdateReadingEntryRequest = {
-      currentPage,
+      currentPage: savedPage,
       status: editStatus,
       ...(totalPages != null ? { totalPages } : {}),
     };

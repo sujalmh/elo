@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { EVENT_LABEL, type ShareCardData } from '@/lib/contracts';
+import { OG_IMAGE } from '@/lib/seo';
 import { getPublicShareCard } from '@/lib/services/publicCard';
 import { PublicCardScreen } from '@/components/share/PublicCardScreen';
 import {
@@ -44,13 +45,33 @@ export async function generateMetadata({
   const { cardId } = await params;
   const card = await loadPublicCard(cardId);
   if (!card) {
-    return { title: 'Proof Card not found — Elo' };
+    return {
+      title: 'Proof Card not found — Elo',
+      description: 'This Proof Card isn’t here. The link may be mistyped, or the card was removed.',
+      robots: { index: false, follow: false },
+    };
   }
+  const title = `${card.sharerName}'s Proof Card — Elo`;
+  const description = `${card.sharerName} scored ${card.proofScore.toFixed(1)}/10 on ${
+    EVENT_LABEL[card.event]
+  } in Elo. See the card.`;
   return {
-    title: `${card.sharerName}'s Proof Card — Elo`,
-    description: `${card.sharerName} scored ${card.proofScore.toFixed(1)}/10 on ${
-      EVENT_LABEL[card.event]
-    } in Elo. See the card.`,
+    title,
+    description,
+    openGraph: {
+      type: 'website',
+      siteName: 'Elo',
+      title,
+      description,
+      url: `/share/${cardId}`,
+      images: [OG_IMAGE],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [OG_IMAGE.url],
+    },
   };
 }
 

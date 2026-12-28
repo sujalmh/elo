@@ -313,7 +313,9 @@ export function OllieChatSheet() {
         ),
       )}
 
-      {canSuggest && suggestions.length > 0 ? (
+      {/* With the keyboard up the thread is anchored on the latest reply, so chips would peek
+          half-clipped under the composer; they return as soon as the keyboard closes. */}
+      {canSuggest && suggestions.length > 0 && !keyboardOpen ? (
         <View style={styles.suggestWrap} testID="ollie-suggestions">
           {suggestions.map((suggestion, index) => (
             <Reveal key={`${suggestion}-${index}`} delay={index * 45} y={8}>

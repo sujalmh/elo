@@ -513,7 +513,7 @@ export default function TodayScreen() {
                                   key={day.index}
                                   style={[
                                     styles.dayLabel,
-                                    { color: visual.ink, opacity: scheduled ? 1 : 0.38 },
+                                    { color: visual.ink, opacity: scheduled ? 1 : 0.5 },
                                   ]}
                                 >
                                   {day.short}
@@ -773,11 +773,18 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.paperDeep },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.cream,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+  },
   dotActive: {
-    width: 16,
-    height: 6,
-    borderRadius: 3,
+    width: 18,
+    height: 7,
+    borderRadius: 4,
     backgroundColor: colors.butter,
     borderWidth: 1.5,
     borderColor: colors.ink,

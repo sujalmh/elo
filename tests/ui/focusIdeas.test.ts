@@ -69,4 +69,21 @@ describe('extractFocusIdeas quality filters', () => {
     const ideas = extractFocusIdeas('Idea 1: Hum the melody before you play it', [], LADDER, CURRENT);
     expect(ideas[0]).toBe('Hum the melody before you play it');
   });
+
+  it('splits a run-on multi-sentence reply into short single-idea lines', () => {
+    const reply =
+      'Loop G to C to D slowly, eyes off your fretting hand. Make up a four bar strum pattern and record it. Play one song start to finish for a friend.';
+    const ideas = extractFocusIdeas(reply, [], LADDER, CURRENT);
+    expect(ideas).toHaveLength(3);
+    expect(ideas.every((idea) => !/[.!?]\s+\S/.test(idea))).toBe(true);
+    expect(ideas.every((idea) => idea.split(/\s+/).length <= 13)).toBe(true);
+  });
+
+  it('drops a single overlong sentence instead of showing it as a chip', () => {
+    const reply =
+      'Hold each chord clean for ten slow breaths tonight, listening for buzzes and fixing them one finger at a time.';
+    const ideas = extractFocusIdeas(reply, ['Add a strum variation'], LADDER, CURRENT);
+    expect(ideas.some((idea) => /ten slow breaths/i.test(idea))).toBe(false);
+    expect(ideas[0]).toBe('Add a strum variation');
+  });
 });

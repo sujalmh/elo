@@ -534,9 +534,18 @@ export function extractFocusIdeas(
 ): string[] {
   const out: string[] = [];
   const focus = typeof currentFocus === 'string' ? currentFocus.trim() : '';
-  const push = (raw: string, maxLen = 300) => {
-    const idea = acceptFocusIdea(raw, maxLen);
+  /* Ideas shown as tappable chips must stay short: a run-on paragraph or a multi-sentence
+     answer is split into sentences and each piece is only kept when it reads like one idea. */
+  const MAX_IDEA_WORDS = 13;
+  const MAX_IDEA_CHARS = 92;
+  const push = (raw: string, opts: { maxLen?: number; short?: boolean } = {}) => {
+    const idea = acceptFocusIdea(raw, opts.maxLen ?? 300);
     if (!idea) return;
+    if (opts.short) {
+      if (idea.length > MAX_IDEA_CHARS) return;
+      if (idea.split(/\s+/).filter(Boolean).length > MAX_IDEA_WORDS) return;
+      if (splitIdeaSentences(idea).length > 1) return;
+    }
     if (focus && focusTooSimilar(idea, focus)) return;
     if (out.some((existing) => focusTooSimilar(idea, existing))) return;
     const key = idea.toLowerCase().replace(/[.!?]+$/, '');
@@ -547,17 +556,19 @@ export function extractFocusIdeas(
   const text = String(reply ?? '').replace(/\r/g, '');
   const parts: string[] = [];
   for (const line of text.split(/\n+/)) {
-    for (const chunk of line.split(/\s+(?=(?:\d+[.)])\s+)/)) parts.push(chunk);
+    for (const chunk of line.split(/\s+(?=(?:\d+[.)])\s+)/)) {
+      for (const sentence of splitIdeaSentences(chunk)) parts.push(sentence);
+    }
   }
   const explicit = parts.filter((part) => /^\s*(?:[-*•]|\d+[.)])\s+/.test(part));
   for (const part of [...explicit, ...parts]) {
     if (out.length >= 3) break;
-    push(part);
+    push(part, { short: true });
   }
   if (out.length < 3 && Array.isArray(suggestions)) {
     for (const suggestion of suggestions) {
       if (out.length >= 3) break;
-      push(suggestion, 300);
+      push(suggestion, { short: true });
     }
   }
   if (out.length < 3) {
@@ -571,10 +582,29 @@ export function extractFocusIdeas(
         : [fresh[0], fresh[Math.floor(fresh.length / 2)], fresh[fresh.length - 1]];
     for (const item of [...spread, ...fresh, ...ladder]) {
       if (out.length >= 3) break;
-      push(item, 300);
+      push(item);
     }
   }
   return out.slice(0, 3);
+}
+
+/** Splits a reply line into sentences (no lookbehind: Hermes-safe manual scan). */
+function splitIdeaSentences(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    cur += ch;
+    if (ch === '.' || ch === '!' || ch === '?') {
+      const next = line[i + 1];
+      if (next === undefined || /\s/.test(next)) {
+        if (cur.trim()) out.push(cur.trim());
+        cur = '';
+      }
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
 }
 
 /** Slightly warmer copy for a chat error, keeping rate-limit guidance from the server. */

@@ -1,5 +1,11 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import type { CrewMemberView, DailyBoard } from '@/api/contracts';
 import { Avatar } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';

@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { Redirect, router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -14,7 +23,6 @@ import {
 } from '@/api/endpoints';
 import {
   LEVEL_LABELS,
-  OLLIE_LANG_LABELS,
   OLLIE_LANGS,
   type DeclaredLevel,
   type OllieChatMessage,
@@ -22,6 +30,8 @@ import {
   type OnboardingCompleteRequest,
   type OnboardingProposal,
 } from '@/api/contracts';
+import { appLanguageOptionLabel } from '@/i18n/languages';
+import { useI18n } from '@/i18n/I18nProvider';
 import { skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, NoticeBanner, Screen, Sheet, Txt } from '@/components/ui';
@@ -101,6 +111,7 @@ const GREETING: ChatItem = {
  */
 export default function OnboardingScreen() {
   const { bootstrap, refreshBootstrap, signOut } = useAuth();
+  const { setLanguage } = useI18n();
   const voice = useOllieVoice();
   const voiceRef = useRef(voice);
 
@@ -320,7 +331,7 @@ export default function OnboardingScreen() {
   if (!bootstrap.crew) return <Redirect href="/gate" />;
   if (!bootstrap.needsOnboarding && !busy) return <Redirect href="/" />;
 
-  const ollieLanguage = OLLIE_LANG_LABELS[ollieLang] ?? 'English';
+  const ollieLanguage = appLanguageOptionLabel(ollieLang ?? 'en-IN');
   const recording = mic.phase === 'recording' || mic.phase === 'requesting' || mic.phase === 'stopping';
   const presenceState: OllieState =
     recording || transcribing ? 'listening' : sending ? 'thinking' : voice.speaking ? 'speaking' : 'idle';
@@ -665,7 +676,7 @@ export default function OnboardingScreen() {
                   testID="onboarding-language"
                 >
                   <View style={styles.flex}>
-                    <Text style={styles.langLabel}>Language</Text>
+                    <Text style={styles.langLabel}>App language</Text>
                   </View>
                   <Text style={styles.langValue}>{ollieLanguage}</Text>
                   <Text style={styles.langChevron}>›</Text>
@@ -808,8 +819,8 @@ export default function OnboardingScreen() {
         ) : null}
       </Sheet>
 
-      {/* Ollie language sheet */}
-      <Sheet visible={langOpen} onClose={() => setLangOpen(false)} title="Ollie's language">
+      {/* App language sheet */}
+      <Sheet visible={langOpen} onClose={() => setLangOpen(false)} title="App language">
         {OLLIE_LANGS.map((lang) => {
           const selected = lang === ollieLang;
           return (
@@ -819,14 +830,15 @@ export default function OnboardingScreen() {
               accessibilityState={{ selected }}
               onPress={() => {
                 setOllieLang(lang);
+                setLanguage(lang);
                 setLangOpen(false);
-                // Persist right away so Ollie's next replies (and Bulbul voice) use this language.
+                // Persist right away so the app + Ollie fallback use this language.
                 void updateProfile({ ollieLang: lang }).catch(() => {});
               }}
               style={[styles.langOption, selected && styles.langOptionOn]}
             >
               <Txt variant="bodyMedium" style={styles.flex}>
-                {OLLIE_LANG_LABELS[lang]}
+                {appLanguageOptionLabel(lang)}
               </Txt>
               {selected ? <CheckIcon size={18} color={colors.ink} /> : null}
             </Pressable>

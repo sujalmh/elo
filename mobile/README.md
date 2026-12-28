@@ -86,13 +86,14 @@ No secrets live in the app. Tokens are issued by `/api/auth/login` / `/api/auth/
 
 - **Auth** — email + password sign in / sign up (consent + 18+ confirmation) **and Continue with Google** (browser handoff reusing the web Firebase Google sign-in; see below), bearer tokens in SecureStore, automatic single-flight refresh on 401 (always replaces both access + refresh tokens), mobile logout revoke, session expiry returns to sign-in.
 - **Crew gate** — create a Crew (copy invite code + invite link) or join by code; already-crewed and post-onboarding states redirect automatically.
-- **Onboarding** — pick skills (quick picks incl. **Reading**, or type your own), set a starting level, edit each skill's own days / minutes / time schedule, choose Ollie's language, then Start practising. Per-skill schedules are persisted via onboarding + `PATCH /api/plan`.
+- **Onboarding** — pick skills (quick picks incl. **Reading**, or type your own), set a starting level, edit each skill's own days / minutes / time schedule, choose the **App language**, then Start practising. Per-skill schedules are persisted via onboarding + `PATCH /api/plan`.
+- **Languages** — one **App language** setting (profile `ollieLang`) for English + 10 Indian languages (Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu). Static JSON dictionaries localize the mobile UI with no runtime translate API calls, and the same language is Ollie's fallback. Ollie's chat replies dynamically follow the language of the latest learner message (shared backend); TTS uses the detected language.
 - **Today** — greeting, season pips + streak, one horizontal skills strip (weekly minutes/target, Elo, today status; tap to switch focus), a single primary action card for every server CTA state (start, rest, resume, awaiting answer, see card, bonus, waiting for Crewmate, technical retry, re-record), **Today's activities** (skill + Crew group sessions with Do it now / Do it later / Not today / Show up / Not coming, call indicators + toggle, Plan link), recent practice.
 - **Practice → proof loop** — log minutes, note and an optional photo (`expo-image-picker` with HEIC/size guards) via `POST /api/checkins` + multipart photo; record a voice proof with `expo-audio` (AAC `.m4a`, 10–28s full/bonus, 8–15s rescue, auto-stop, take playback) or type ≥20 words; upload to `/api/proofs`; Ollie asks a follow-up (text + native script + audio playback) answered by voice (10–20s), typed (≥8 words) or skipped; receipt with score medallion, Proof 5 tiles, feedback, Hear Ollie (TTS), tracker strip, and **Share Proof Card** (quote picker or custom line, skill visibility toggle, painted card preview, native share + copy link/text). Needs-a-Crewmate receipts can be refreshed after a Crew-mate vouches.
 - **Skills** — shelf with focus/proof badges, weekly progress and Elo stats; add-skill sheet (quick picks + custom); skill detail with current focus picker from the ladder, Elo rating + Global ladder sheet, stats strip, plan editor, full 5-level ladder, practice log (tap scored days to reopen cards), notebook, 2-minute version, and a Reading summary when the skill is Reading.
 - **Reading** — inside the Reading skill: current book with progress, 7-day pace stats, log reading session (pages/minutes/note advances progress), edit progress / mark finished, Open Library search + manual add, shelf, recent sessions. Reading proofs go through the normal practice → proof flow.
 - **Crew** — Crew streak card, group activities (plan a Crew session: day/time/duration, call reminder + 0/10/30 min lead, respond, call toggle), today's board (ranked, baselines, rescues, pending, rest), season league, and Crew feed with Cheer plus **Vouch / Flag** so a mobile Crew-mate can resolve a `needs_witness` proof.
-- **You** — edit display name + Ollie language, phone number + call consent + call reminders toggle with callable status, Reading visibility (Crew-visible and public Proof Card opt-in), sign out, and delete account with typed `DELETE` confirmation.
+- **You** — edit display name + App language, phone number + call consent + call reminders toggle with callable status, Reading visibility (Crew-visible and public Proof Card opt-in), sign out, and delete account with typed `DELETE` confirmation.
 - **Navigation** — bottom dock: **Today · Crew · raised Log · Skills · You**.
 
 ### Google sign-in (browser handoff)
@@ -121,7 +122,7 @@ Use a throwaway account and delete it from **You → Delete account** afterwards
 
 1. **Sign up** on a fresh account (or sign in with an existing one) → lands on Crew gate if you have no Crew. Also try **Continue with Google** on Sign in / Sign up: cancelling the browser sheet should keep you on the screen with no error; a real Google account should return to the app already signed in (gate / onboarding / Today).
 2. **Create a Crew** (copy code/link) — or join with a code. Continue.
-3. **Onboarding**: add skills (e.g. Guitar + Reading), edit one skill's days/minutes/time, pick an Ollie language, Start practising.
+3. **Onboarding**: add skills (e.g. Guitar + Reading), edit one skill's days/minutes/time, pick the App language (the UI switches immediately; switch back in You), Start practising.
    - Note: new skills default to Mon–Fri. If you onboard on a Saturday/Sunday, Today is a scheduled rest day ("Enjoy your rest day" + bonus practice). Toggle Sunday on for a skill while onboarding to exercise a full scheduled proof on the same day.
 4. **Today**: check the skills strip (tap another skill to switch focus), the action card, and Today's activities (+ Plan creates a skill activity; respond Do it now / later / not today).
 5. **Log practice**: minutes + note + optional photo from the library → Save and start proof.
@@ -131,7 +132,7 @@ Use a throwaway account and delete it from **You → Delete account** afterwards
    - A proof may legitimately land on **Needs a Crewmate** when Ollie is unsure. A second Crew member (who has submitted today's proof to unlock their feed) can **Vouch** in the Crew feed; then Refresh card on the receipt shows the score.
 9. **Skills** → open a skill: Change focus, Edit plan, View global ladder, ladder, practice log, notebook. On Reading: Open Reading → search/add a book, log pages, edit progress.
 10. **Crew**: plan a group activity, respond Show up / Do it later / Not coming, check board/league/feed, Cheer/Vouch.
-11. **You**: edit profile, save phone + consent + reminders (use a test number; calls stay off unless explicitly configured on the server), toggle reading visibility, sign out/in, delete account.
+11. **You**: edit profile + App language, save phone + consent + reminders (use a test number; calls stay off unless explicitly configured on the server), toggle reading visibility, sign out/in, delete account.
 
 ### Run the static gates
 
@@ -163,7 +164,8 @@ mobile/
       sign-in.tsx / sign-up.tsx  Email/password + Continue with Google (browser handoff)
       auth-callback.tsx     Deep-link landing for the Google handoff redirect
       gate.tsx              Crew gate
-      onboarding.tsx        Skills + per-skill schedule + Ollie language
+      onboarding.tsx        Skills + per-skill schedule + App language
+    i18n/                   Language metadata, static dictionaries, translator, I18nProvider, Text/TextInput wrapper
       log.tsx               Practice log + photo picker
       recorder.tsx          Voice (expo-audio) / typed proof recorder + upload
       ollie/[proofId].tsx   Ollie asks: audio question + voice/typed/skip answer

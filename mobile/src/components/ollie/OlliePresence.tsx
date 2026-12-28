@@ -1,5 +1,11 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { OllieListener } from '@/components/painted/Ollie';

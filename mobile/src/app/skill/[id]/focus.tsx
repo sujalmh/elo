@@ -3,10 +3,9 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from '@/i18n/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';

@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import type { FeedItem } from '@/api/contracts';
 import { Avatar, Badge, Btn, Card, Txt } from '@/components/ui';
 import { colors, fonts, shadows } from '@/theme/tokens';

@@ -1,5 +1,10 @@
 import React, { memo, useMemo } from 'react';
-import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native';
+import {
+  StyleSheet,
+  type StyleProp,
+  type TextStyle,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { colors } from '@/theme/tokens';
 import { useOllieVoiceProgress } from '@/state/ollieVoice';
 

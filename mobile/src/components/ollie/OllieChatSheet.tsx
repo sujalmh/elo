@@ -4,10 +4,10 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
 import { VolumeIcon } from '@/components/icons';

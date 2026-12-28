@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { errorMessage } from '@/api/client';
+import { useT } from '@/i18n/I18nProvider';
 import { cheerProof, witnessProof } from '@/api/endpoints';
 import type { CrewOverviewResponse, FeedItem } from '@/api/contracts';
 
@@ -39,6 +40,7 @@ export function useCrewInteractions(
   setOverview: React.Dispatch<React.SetStateAction<CrewOverviewResponse | null>>,
   onChanged: () => Promise<void> | void,
 ): CrewInteractions {
+  const t = useT();
   const [cheeringId, setCheeringId] = useState<string | null>(null);
   const [witnessBusyId, setWitnessBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -114,17 +116,17 @@ export function useCrewInteractions(
   const flag = useCallback(
     (item: FeedItem) => {
       Alert.alert(
-        'Flag this proof?',
-        'Flags are for proofs that look fake, off-topic or unsafe. Enough flags void a proof.',
+        t('Flag this proof?'),
+        t('Flags are for proofs that look fake, off-topic or unsafe. Enough flags void a proof.'),
         [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Fake', onPress: () => witness(item.proofId, { action: 'flag', reason: 'fake' }) },
-          { text: 'Irrelevant', onPress: () => witness(item.proofId, { action: 'flag', reason: 'irrelevant' }) },
-          { text: 'Unsafe', style: 'destructive', onPress: () => witness(item.proofId, { action: 'flag', reason: 'unsafe' }) },
+          { text: t('Cancel'), style: 'cancel' },
+          { text: t('Fake'), onPress: () => witness(item.proofId, { action: 'flag', reason: 'fake' }) },
+          { text: t('Irrelevant'), onPress: () => witness(item.proofId, { action: 'flag', reason: 'irrelevant' }) },
+          { text: t('Unsafe'), style: 'destructive', onPress: () => witness(item.proofId, { action: 'flag', reason: 'unsafe' }) },
         ],
       );
     },
-    [witness],
+    [t, witness],
   );
 
   return { cheeringId, witnessBusyId, actionError, cheer, vouch, flag };

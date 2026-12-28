@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';

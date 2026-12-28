@@ -5,11 +5,11 @@ import {
   BackHandler,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';

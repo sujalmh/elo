@@ -5,7 +5,6 @@ import {
   Easing,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type AccessibilityState,
   type GestureResponderEvent,
@@ -14,6 +13,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { useFocusEffect } from 'expo-router';
 import { DUR, EASE_OUT } from '@/theme/motion';
 

@@ -1,5 +1,12 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { DUR, EASE_OUT } from '@/theme/motion';

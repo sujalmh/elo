@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
-  Image,
   Pressable,
   StyleSheet,
   View,
@@ -97,30 +96,6 @@ function countdownLabel(diffMinutes: number): string {
   return `${Math.max(1, mins)}m`;
 }
 
-/**
- * Photo-only playing-card art window: renders only after today's practice is completed for
- * this skill (check-in or proof) and a photo URL exists; hides itself gracefully if the image
- * fails to load. Cards without a today-completed photo have no photo window or placeholder art.
- */
-function SkillArtWindow({ skill }: { skill: SkillSummary }) {
-  const photoUrl = skill.photoUrl?.trim() || null;
-  const completedToday = Boolean(skill.todayCheckinId) || Boolean(skill.todayHasProof);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  // Backend photoUrl is today's photo only; gate on today's completion defensively too.
-  if (!photoUrl || !completedToday || failedUrl === photoUrl) return null;
-  return (
-    <View style={styles.photoWindow}>
-      <Image
-        source={{ uri: photoUrl }}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-        testID={`today-skill-photo-${skill.id}`}
-        onError={() => setFailedUrl(photoUrl)}
-      />
-    </View>
-  );
-}
-
 /** Time-aware label for the active card's start CTA from the skill's preferred practice slot. */
 function startCtaLabel(preferredTime: string | null | undefined, now: Date): string {
   const preferred = preferredTime?.trim();
@@ -190,7 +165,7 @@ export default function TodayScreen() {
     deckSkills.length > 0 ? Math.min(Math.max(frontIndexRaw, 0), deckSkills.length - 1) : 0;
   const frontSkillId = deckSkills[safeFrontIndex]?.id ?? selectedId;
 
-  const cardWidth = Math.max(260, windowWidth - 40 - 28);
+  const cardWidth = Math.max(260, windowWidth - 40);
 
   // 30s clock tick + refresh on app foreground so the time-aware CTA stays current.
   useEffect(() => {
@@ -538,7 +513,6 @@ export default function TodayScreen() {
                       </PressBounce>
 
                       <WeekStatusStrip skill={skill} proofDate={today.proofDate} tint={visual.soft} />
-                      <SkillArtWindow skill={skill} />
 
                       <View style={styles.skillBody}>
                         <View style={styles.miniRow}>
@@ -574,40 +548,48 @@ export default function TodayScreen() {
                           </View>
                         </View>
 
-                        {showActive && activeNote ? (
-                          <View style={styles.noteRow}>
-                            <Star4 size={13} color={colors.marigoldLight} />
-                            <Text style={styles.noteText}>{activeNote}</Text>
-                          </View>
-                        ) : null}
+                        {/* Fixed-height status slot keeps every card the same height across
+                            states: active note, else active link, else empty. */}
+                        <View style={styles.statusSlot}>
+                          {showActive && activeNote ? (
+                            <View style={styles.noteRow}>
+                              <Star4 size={13} color={colors.marigoldLight} />
+                              <Text style={styles.noteText} numberOfLines={1}>
+                                {activeNote}
+                              </Text>
+                            </View>
+                          ) : showActive && activeLink ? (
+                            <Pressable
+                              testID="today-active-link"
+                              accessibilityRole="button"
+                              onPress={activeLink.onPress}
+                              hitSlop={10}
+                              style={styles.statusLinkBtn}
+                            >
+                              <Text style={styles.statusLinkText} numberOfLines={1}>
+                                {activeLink.label}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
 
                         {showActive && retryError ? (
-                          <View style={{ marginTop: 8 }}>
+                          <View style={styles.statusError}>
                             <ErrorBanner message={retryError} />
                           </View>
                         ) : null}
 
-                        {ctaLabel && ctaPress ? (
-                          <Btn
-                            testID={showActive ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
-                            label={ctaLabel}
-                            variant={ctaVariant}
-                            onPress={ctaPress}
-                            loading={ctaLoading}
-                            style={{ marginTop: 12 }}
-                          />
-                        ) : null}
-
-                        {showActive && activeLink ? (
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={activeLink.onPress}
-                            hitSlop={12}
-                            style={styles.linkBtn}
-                          >
-                            <Text style={styles.linkText}>{activeLink.label}</Text>
-                          </Pressable>
-                        ) : null}
+                        <View style={styles.ctaSlot}>
+                          {ctaLabel && ctaPress ? (
+                            <Btn
+                              testID={showActive ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
+                              label={ctaLabel}
+                              variant={ctaVariant}
+                              onPress={ctaPress}
+                              loading={ctaLoading}
+                            />
+                          ) : null}
+                        </View>
                       </View>
                       <View pointerEvents="none" style={styles.cardInnerLine} />
                       <View
@@ -805,17 +787,6 @@ const styles = StyleSheet.create({
   },
   statusRow: { flexDirection: 'row', marginTop: 5 },
 
-  /* Photo-only playing-card art window (hidden when the skill has no practice photo). */
-  photoWindow: {
-    marginHorizontal: 12,
-    marginTop: 12,
-    height: 132,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.paper,
-    overflow: 'hidden',
-  },
   skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 24 },
   miniRow: { flexDirection: 'row', gap: 10 },
   miniTile: {
@@ -851,16 +822,24 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   miniUnit: { fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
-  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  statusSlot: {
+    height: 28,
+    marginTop: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   noteText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink },
-  linkBtn: { alignSelf: 'center', marginTop: 10, paddingVertical: 6, paddingHorizontal: 8 },
-  linkText: {
+  statusLinkBtn: { paddingVertical: 4, paddingHorizontal: 8 },
+  statusLinkText: {
     fontFamily: fonts.bold,
     fontSize: 13.5,
     lineHeight: 18,
     color: colors.indigoDeep,
     textDecorationLine: 'underline',
   },
+  statusError: { marginBottom: 6 },
+  ctaSlot: { marginTop: 6, height: 54 },
   /* Today's Crew block under the skill deck */
   crewBlock: { marginTop: 18 },
   crewHead: {

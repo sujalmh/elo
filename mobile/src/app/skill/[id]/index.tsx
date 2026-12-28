@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
+  Image,
   Pressable,
   StyleSheet,
   View,
@@ -41,9 +42,10 @@ import {
 } from '@/components/ui';
 import { ChevronRightIcon, MicIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
+import { Star4 } from '@/components/painted/Motifs';
 import { SkeletonPulse, useReducedMotion } from '@/components/painted/Motion';
 import { eloRatingOrStart } from '@/lib/elo';
-import { formatMinutes, formatScheduleSummary } from '@/lib/format';
+import { formatMinutes, formatProofDate, formatScheduleSummary } from '@/lib/format';
 
 type BadgeTone = 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
 
@@ -68,6 +70,7 @@ export default function SkillOverviewScreen() {
     [bootstrap, skillId],
   );
   const [contentOpacity] = useState(() => new Animated.Value(hadCachedOnMount ? 1 : 0));
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   /* ---- Shared-element hero morph (card rect → detail header band, reversed on Back) ---- */
   const [origin] = useState<SkillMorphOrigin | null>(() => (skillId ? peekSkillOrigin(skillId) : null));
@@ -453,6 +456,10 @@ export default function SkillOverviewScreen() {
   const focusLevelNo =
     skill.ladder.levels.find((level) => level.canDo.includes(skill.focusMilestone))?.n ?? null;
   const proofCount = stats.proofsFull + stats.proofsRescue;
+  /* Latest practice photo from the practice log (newest first); hidden when absent or failed. */
+  const photoEntry = overview.practiceLog.find((entry) => Boolean(entry.photoUrl?.trim())) ?? null;
+  const practicePhotoUrl = photoEntry?.photoUrl?.trim() || null;
+  const showPracticePhoto = Boolean(practicePhotoUrl) && failedPhotoUrl !== practicePhotoUrl;
 
   const contentMotion = reducedMotion
     ? undefined
@@ -553,7 +560,29 @@ export default function SkillOverviewScreen() {
           </View>
 
           <Animated.View style={settleMotion}>
-            {/* Stats grid — 3 × 2 inside the gutters; before the first proof show only the 3 real tiles */}
+            {showPracticePhoto && practicePhotoUrl && photoEntry ? (
+              <View style={styles.photoPanel} testID="skill-overview-photo">
+                <View style={styles.photoPanelHead}>
+                  <View style={styles.photoPanelEyebrowRow}>
+                    <Star4 size={12} color={colors.marigoldLight} />
+                    <Txt variant="eyebrow" style={styles.photoPanelEyebrow}>
+                      PRACTICE PHOTO
+                    </Txt>
+                  </View>
+                  <Text style={styles.photoPanelDate}>{formatProofDate(photoEntry.proofDate)}</Text>
+                </View>
+                <View style={styles.photoPanelFrame}>
+                  <Image
+                    source={{ uri: practicePhotoUrl }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="cover"
+                    onError={() => setFailedPhotoUrl(practicePhotoUrl)}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            {/* Stats grid - 3 × 2 inside the gutters; before the first proof show only the 3 real tiles */}
             <View style={styles.statsGrid} testID="skill-stats-grid">
               {hasQualityStats ? (
                 <>
@@ -957,6 +986,32 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(39,40,56,0.14)',
   },
   askOllieText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.indigoDeep },
+  photoPanel: { marginTop: 16 },
+  photoPanelHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  photoPanelEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  photoPanelEyebrow: { letterSpacing: 0.8 },
+  photoPanelDate: {
+    fontFamily: fonts.semibold,
+    fontSize: 12.5,
+    lineHeight: 16,
+    color: colors.inkSoft,
+  },
+  photoPanelFrame: {
+    height: 196,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+    overflow: 'hidden',
+    ...shadows.card,
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

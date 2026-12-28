@@ -7,8 +7,8 @@ import { CrewUpdateCard, type CrewActionHandlers } from './CrewUpdateCard';
 
 /**
  * Stacked playing-card deck of Crew update cards (same swipe-to-reveal rhythm as Today's
- * skill deck): card width = window - 40 - 28, swipe left to peel the top card and reveal the
- * next update, beads jump between cards.
+ * skill deck): card width = window - 40 (centered with even gutters), swipe left to peel the
+ * top card and reveal the next update, beads jump between cards.
  */
 export function CrewUpdateDeck({
   items,
@@ -32,7 +32,7 @@ export function CrewUpdateDeck({
   emptyMessage?: string;
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const cardWidth = Math.max(260, windowWidth - 40 - 28);
+  const cardWidth = Math.max(260, windowWidth - 40);
   const firstProofId = items[0]?.proofId ?? '';
   const keyExtractor = useCallback((item: FeedItem) => item.proofId, []);
 

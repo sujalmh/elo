@@ -76,7 +76,7 @@ function CrewLoadingSkeleton({
   inviteCode: string | null;
 }) {
   const { width: windowWidth } = useWindowDimensions();
-  const cardWidth = Math.max(260, windowWidth - 40 - 28);
+  const cardWidth = Math.max(260, windowWidth - 40);
   const meta =
     memberCount != null && maxMembers != null
       ? `${memberCount} of ${maxMembers} members`

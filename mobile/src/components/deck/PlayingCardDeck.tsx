@@ -238,12 +238,17 @@ export function PlayingCardDeck<T>({
 
   const cards = data.map((item, index) => {
     const key = keyExtractor(item, index);
-    const depth = (index - activeIndex + count) % count;
-    const isFront = depth === 0;
+    /* Cyclic offset 0 = front, 1 = next card, count - 1 = the most recently swiped card
+       (always the visible back layer). Offsets in between are hidden but remain mounted for
+       height measurement. */
+    const offset = (index - activeIndex + count) % count;
+    const layer =
+      offset === 0 ? 0 : offset === 1 ? 1 : count >= 3 && offset === count - 1 ? 2 : 3;
+    const isFront = layer === 0;
     let transform: Animated.WithAnimatedValue<ViewStyle>['transform'];
     let opacity: Animated.WithAnimatedValue<number> | number;
 
-    if (isFront) {
+    if (layer === 0) {
       transform = [
         { translateX: dragX },
         {
@@ -266,14 +271,14 @@ export function PlayingCardDeck<T>({
         outputRange: [0.25, 0.8, 1],
         extrapolate: 'clamp',
       });
-    } else if (depth === 1) {
+    } else if (layer === 1) {
       transform = [
         { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
         { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
         { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['1.5deg', '0deg'] }) },
       ];
       opacity = 1;
-    } else if (depth === 2) {
+    } else if (layer === 2) {
       transform = [
         { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 16] }) },
         { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 0.96] }) },
@@ -294,7 +299,7 @@ export function PlayingCardDeck<T>({
         pointerEvents={isFront ? 'auto' : 'none'}
         style={[
           styles.card,
-          { width: cardWidth, zIndex: count - depth, opacity },
+          { width: cardWidth, zIndex: count - layer, opacity },
           { transform },
         ]}
       >
@@ -318,22 +323,25 @@ export function PlayingCardDeck<T>({
             >
               {renderCard(item, index)}
             </View>
-            {/* Painted card back: hides hidden-layer content in the pile edge. On the next card it
-                fades away with drag progress so its face is revealed as it scales up to front. */}
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.backCover,
-                depth === 1
-                  ? { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }
-                  : null,
-              ]}
-            >
-              <View style={styles.backCoverInner} />
-              <View style={styles.backMedallion}>
-                <Star4 size={15} color={colors.butter} stroke={colors.ink} strokeWidth={1.4} />
-              </View>
-            </Animated.View>
+            {/* Painted card back: hides back-layer content. Layer 1 (next) fades with drag
+                progress so its face is revealed as it scales to front; layer 2 (last swiped)
+                keeps an opaque card back; hidden layers need no cover. */}
+            {layer < 3 ? (
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.backCover,
+                  layer === 1
+                    ? { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }
+                    : null,
+                ]}
+              >
+                <View style={styles.backCoverInner} />
+                <View style={styles.backMedallion}>
+                  <Star4 size={15} color={colors.butter} stroke={colors.ink} strokeWidth={1.4} />
+                </View>
+              </Animated.View>
+            ) : null}
           </Animated.View>
         )}
       </Animated.View>
@@ -384,7 +392,7 @@ export function PlayingCardDeck<T>({
 }
 
 const styles = StyleSheet.create({
-  root: { marginHorizontal: -PAGE_GUTTER },
+  root: { marginHorizontal: -PAGE_GUTTER, overflow: 'visible' },
   stage: { position: 'relative', width: '100%' },
   card: { position: 'absolute', left: PAGE_GUTTER, top: 0 },
   cardContent: { alignSelf: 'stretch' },

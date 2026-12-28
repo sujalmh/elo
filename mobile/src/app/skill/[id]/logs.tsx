@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleSheet,
   View,
@@ -30,6 +31,22 @@ import {
   formatProofDate,
   practiceStatusLabel,
 } from '@/lib/format';
+
+/** Painted photo frame for a practice-log entry; hides itself quietly if the URL fails. */
+function LogPhotoFrame({ uri, testID }: { uri: string; testID: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (failedUrl === uri) return null;
+  return (
+    <View style={styles.logPhotoFrame} testID={testID}>
+      <Image
+        source={{ uri }}
+        style={StyleSheet.absoluteFill}
+        resizeMode="cover"
+        onError={() => setFailedUrl(uri)}
+      />
+    </View>
+  );
+}
 
 function statusTone(status: string): 'leaf' | 'marigold' | 'vermilion' | 'neutral' | 'sky' {
   if (status === 'scored') return 'leaf';
@@ -130,24 +147,30 @@ export default function SkillLogsScreen() {
                 : entry.dayStatus === 'logged'
                   ? 'Logged'
                   : practiceStatusLabel(entry.dayStatus);
+            const photoUrl = entry.photoUrl?.trim() || null;
             const row = (
-              <View style={[styles.logRow, index < list.length - 1 && styles.logRowBorder]}>
-                <View style={styles.logDate}>
-                  <Txt variant="label">{formatProofDate(entry.proofDate)}</Txt>
-                  <Txt variant="tiny">{eventLabel(entry.event)}</Txt>
+              <View style={index < list.length - 1 ? styles.logRowBorder : undefined}>
+                <View style={styles.logRow}>
+                  <View style={styles.logDate}>
+                    <Txt variant="label">{formatProofDate(entry.proofDate)}</Txt>
+                    <Txt variant="tiny">{eventLabel(entry.event)}</Txt>
+                  </View>
+                  <View style={styles.flex}>
+                    <Txt variant="bodyMedium" numberOfLines={1}>
+                      {entry.loggedMinutes != null ? `${entry.loggedMinutes} min` : practiceStatusLabel(entry.dayStatus)}
+                      {entry.isBonus ? ' · Bonus' : ''}
+                      {entry.isRescue ? ' · Rescue' : ''}
+                      {entry.isBaseline ? ' · Baseline' : ''}
+                    </Txt>
+                    <Txt variant="small" numberOfLines={1}>
+                      {entry.note?.trim() || practiceStatusLabel(entry.dayStatus)}
+                    </Txt>
+                  </View>
+                  <Badge label={badgeLabel} tone={statusTone(entry.proofScore != null ? 'scored' : entry.dayStatus)} />
                 </View>
-                <View style={styles.flex}>
-                  <Txt variant="bodyMedium" numberOfLines={1}>
-                    {entry.loggedMinutes != null ? `${entry.loggedMinutes} min` : practiceStatusLabel(entry.dayStatus)}
-                    {entry.isBonus ? ' · Bonus' : ''}
-                    {entry.isRescue ? ' · Rescue' : ''}
-                    {entry.isBaseline ? ' · Baseline' : ''}
-                  </Txt>
-                  <Txt variant="small" numberOfLines={1}>
-                    {entry.note?.trim() || practiceStatusLabel(entry.dayStatus)}
-                  </Txt>
-                </View>
-                <Badge label={badgeLabel} tone={statusTone(entry.proofScore != null ? 'scored' : entry.dayStatus)} />
+                {photoUrl ? (
+                  <LogPhotoFrame uri={photoUrl} testID={`skill-log-photo-${entry.proofDate}`} />
+                ) : null}
               </View>
             );
             return entry.proofId ? (
@@ -267,6 +290,17 @@ const styles = StyleSheet.create({
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
   logRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
   logDate: { width: 78, gap: 1 },
+  logPhotoFrame: {
+    marginHorizontal: 14,
+    marginTop: 2,
+    marginBottom: 12,
+    height: 148,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+    overflow: 'hidden',
+  },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
   askOllieRow: {
     flexDirection: 'row',

@@ -1472,9 +1472,9 @@ export interface CrewOverviewResponse {
   todayBoard: DailyBoard;
   league: SeasonLeague;
   crewStreak: CrewStreakSummary;
-  /** True until the viewer has submitted today's proof (no rest-day exception). */
+  /** Legacy compatibility field. Always false; Crew updates stay visible before posting. */
   feedLocked: boolean;
-  /** null when locked — no proof fields leak. */
+  /** Always present for a valid Crew (possibly empty). */
   feed: FeedItem[] | null;
 }
 

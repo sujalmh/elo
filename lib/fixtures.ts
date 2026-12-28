@@ -1046,6 +1046,7 @@ export const fixtureCrewOverview: CrewOverviewResponse = {
   feed: fixtureFeed,
 };
 
+/** Legacy preview alias kept for callers; the feed is never locked now. */
 export const fixtureCrewOverviewLocked: CrewOverviewResponse = {
   ...fixtureCrewOverview,
   season: {
@@ -1057,8 +1058,8 @@ export const fixtureCrewOverviewLocked: CrewOverviewResponse = {
     event: 'before_after',
     closed: false,
   },
-  feedLocked: true,
-  feed: null,
+  feedLocked: false,
+  feed: fixtureFeed,
 };
 
 /* ------------------------------------------------------------------ */

@@ -591,97 +591,86 @@ export async function getCrewOverview(
     };
   });
 
-  /* ---------------- Feed (spoiler-locked) ---------------- */
+  /* ---------------- Feed (always visible) ---------------- */
 
-  // Same rule as hasSubmittedProofOn(viewerId, proofDate), derived from the proofs already read.
-  const feedLocked = !allProofs.some(
-    (row) =>
-      row.user_id === viewerId &&
-      row.proof_date === proofDate &&
-      !(SUBMITTED_EXCLUDED as readonly string[]).includes(row.status),
-  );
-  let feed: FeedItem[] | null = null;
-
-  if (!feedLocked) {
-    const feedProofs = todayProofs
-      .filter((row) => !row.is_bonus && (row.status === 'scored' || row.status === 'needs_witness'))
-      .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
-    const feedProofIds = feedProofs.map((row) => row.id);
-    let witnesses: WitnessLite[] = [];
-    let reactions: ReactionLite[] = [];
-    if (feedProofIds.length > 0) {
-      const [{ data: w }, { data: r }] = await Promise.all([
-        admin.from('witnesses').select('proof_id, user_id, action').in('proof_id', feedProofIds),
-        admin.from('reactions').select('proof_id, user_id, kind').in('proof_id', feedProofIds).eq('kind', 'cheer'),
-      ]);
-      witnesses = (w ?? []) as WitnessLite[];
-      reactions = (r ?? []) as ReactionLite[];
-    }
-
-    const voucherIds = [...new Set(feedProofs.map((row) => row.vouched_by).filter((v): v is string => !!v))];
-    const missingVoucherIds = voucherIds.filter((id) => !profileById.has(id));
-    if (missingVoucherIds.length > 0) {
-      const { data: extraProfiles } = await admin
-        .from('profiles')
-        .select('id, display_name, avatar_color')
-        .in('id', missingVoucherIds);
-      for (const p of (extraProfiles ?? []) as ProfileLite[]) profileById.set(p.id, p);
-    }
-
-    feed = feedProofs.map((row) => {
-      const isMe = row.user_id === viewerId;
-      const profile = profileFor(row.user_id);
-      const checkin = checkinById.get(row.checkin_id) ?? null;
-      const mode = proofModeOf(row, checkin);
-      const checks = mapChecksFromRow(row);
-      const growth = growthFor(row.user_id, row);
-      const proofScore = row.status === 'scored' ? numeric(row.performance_score) : null;
-      const grid =
-        row.status === 'scored'
-          ? buildProofGrid(row, checkin, planForCheckin(row.user_id, checkin), checks, growth)
-          : null;
-      const myWitness = witnesses.find((w) => w.proof_id === row.id && w.user_id === viewerId)?.action ?? null;
-      const proofCheers = reactions.filter((r) => r.proof_id === row.id);
-      const vouchedById = row.vouched_by;
-      return {
-        proofId: row.id,
-        userId: row.user_id,
-        displayName: profile.display_name,
-        avatarColor: avatarColor(profile.avatar_color),
-        skillName: skillNameForCheckin(checkin) ?? skillNameFor(row.user_id),
-        isMe,
-        proofDate: row.proof_date,
-        issueNo: row.issue_no,
-        event: row.event_type,
-        mode,
-        status: row.status as 'scored' | 'needs_witness',
-        proofScore,
-        capped: isRescueCapped(mode, checks, proofScore),
-        isBaseline: row.is_baseline === true,
-        isRescue: mode === 'rescue',
-        grid,
-        checks,
-        uncertain: mapUncertainFromRow(row, checks),
-        transcript: row.transcript ?? null,
-        quote: bestQuote(row, checks),
-        audio: {
-          available: Boolean(row.audio_path || row.answer_audio_path || row.question_audio_path),
-          seconds: numeric(row.audio_seconds),
-        },
-        cheerCount: proofCheers.length,
-        cheeredByMe: proofCheers.some((r) => r.user_id === viewerId),
-        canVouch: !isMe && row.status === 'needs_witness' && myWitness === null,
-        canFlag: !isMe && myWitness !== 'flag',
-        canCheer: !isMe,
-        vouchedByDisplayName:
-          vouchedById !== null && profileById.get(vouchedById)
-            ? profileById.get(vouchedById)!.display_name
-            : null,
-        myWitnessAction: myWitness,
-        createdAt: row.created_at,
-      } satisfies FeedItem;
-    });
+  const feedProofs = todayProofs
+    .filter((row) => !row.is_bonus && (row.status === 'scored' || row.status === 'needs_witness'))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  const feedProofIds = feedProofs.map((row) => row.id);
+  let witnesses: WitnessLite[] = [];
+  let reactions: ReactionLite[] = [];
+  if (feedProofIds.length > 0) {
+    const [{ data: w }, { data: r }] = await Promise.all([
+      admin.from('witnesses').select('proof_id, user_id, action').in('proof_id', feedProofIds),
+      admin.from('reactions').select('proof_id, user_id, kind').in('proof_id', feedProofIds).eq('kind', 'cheer'),
+    ]);
+    witnesses = (w ?? []) as WitnessLite[];
+    reactions = (r ?? []) as ReactionLite[];
   }
+
+  const voucherIds = [...new Set(feedProofs.map((row) => row.vouched_by).filter((v): v is string => !!v))];
+  const missingVoucherIds = voucherIds.filter((id) => !profileById.has(id));
+  if (missingVoucherIds.length > 0) {
+    const { data: extraProfiles } = await admin
+      .from('profiles')
+      .select('id, display_name, avatar_color')
+      .in('id', missingVoucherIds);
+    for (const p of (extraProfiles ?? []) as ProfileLite[]) profileById.set(p.id, p);
+  }
+
+  const feed: FeedItem[] = feedProofs.map((row) => {
+    const isMe = row.user_id === viewerId;
+    const profile = profileFor(row.user_id);
+    const checkin = checkinById.get(row.checkin_id) ?? null;
+    const mode = proofModeOf(row, checkin);
+    const checks = mapChecksFromRow(row);
+    const growth = growthFor(row.user_id, row);
+    const proofScore = row.status === 'scored' ? numeric(row.performance_score) : null;
+    const grid =
+      row.status === 'scored'
+        ? buildProofGrid(row, checkin, planForCheckin(row.user_id, checkin), checks, growth)
+        : null;
+    const myWitness = witnesses.find((w) => w.proof_id === row.id && w.user_id === viewerId)?.action ?? null;
+    const proofCheers = reactions.filter((r) => r.proof_id === row.id);
+    const vouchedById = row.vouched_by;
+    return {
+      proofId: row.id,
+      userId: row.user_id,
+      displayName: profile.display_name,
+      avatarColor: avatarColor(profile.avatar_color),
+      skillName: skillNameForCheckin(checkin) ?? skillNameFor(row.user_id),
+      isMe,
+      proofDate: row.proof_date,
+      issueNo: row.issue_no,
+      event: row.event_type,
+      mode,
+      status: row.status as 'scored' | 'needs_witness',
+      proofScore,
+      capped: isRescueCapped(mode, checks, proofScore),
+      isBaseline: row.is_baseline === true,
+      isRescue: mode === 'rescue',
+      grid,
+      checks,
+      uncertain: mapUncertainFromRow(row, checks),
+      transcript: row.transcript ?? null,
+      quote: bestQuote(row, checks),
+      audio: {
+        available: Boolean(row.audio_path || row.answer_audio_path || row.question_audio_path),
+        seconds: numeric(row.audio_seconds),
+      },
+      cheerCount: proofCheers.length,
+      cheeredByMe: proofCheers.some((r) => r.user_id === viewerId),
+      canVouch: !isMe && row.status === 'needs_witness' && myWitness === null,
+      canFlag: !isMe && myWitness !== 'flag',
+      canCheer: !isMe,
+      vouchedByDisplayName:
+        vouchedById !== null && profileById.get(vouchedById)
+          ? profileById.get(vouchedById)!.display_name
+          : null,
+      myWitnessAction: myWitness,
+      createdAt: row.created_at,
+    } satisfies FeedItem;
+  });
 
   return {
     crew: crewSummary,
@@ -699,7 +688,7 @@ export async function getCrewOverview(
     todayBoard,
     league,
     crewStreak,
-    feedLocked,
+    feedLocked: false,
     feed,
   };
 }

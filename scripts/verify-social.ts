@@ -276,7 +276,7 @@ async function main(): Promise<void> {
       status: 'learned',
     });
 
-    // Lurker has a Baseline from Day 1 but has not submitted today → pending + locked feed.
+    // Lurker has a Baseline from Day 1 but has not submitted today: pending, feed still visible.
     await seedProof({
       crewId,
       userId: lurkerId,
@@ -287,10 +287,11 @@ async function main(): Promise<void> {
       isBaseline: true,
     });
 
-    /* ---------- Crew overview: locked vs unlocked + worked-example components ---------- */
+    /* ---------- Crew overview: feed without viewer proof + worked-example components ---------- */
     const locked = await getCrewOverview(lurkerId, admin, NOW);
-    assert.equal(locked.feedLocked, true);
-    assert.equal(locked.feed, null, 'locked feed must be null');
+    assert.equal(locked.feedLocked, false);
+    assert.ok(Array.isArray(locked.feed) && locked.feed.length === 4, 'viewer without a proof still sees crew updates');
+    assert.equal(locked.feed.some((f) => f.isMe), false);
     assert.equal(locked.crew.memberCount, 6);
     assert.deepEqual(locked.members.map((m) => m.displayName), ['Riya', 'Aisha', 'Rohan', 'Tanvi', 'Newbie', 'Lurker']);
     assert.ok(locked.todayBoard.baselineToday.some((b) => b.userId === newbieId), 'unplaced member is Baseline pending');

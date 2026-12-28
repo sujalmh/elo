@@ -74,6 +74,7 @@ function isScheduledToday(
 
 export default function LogPracticeScreen() {
   const params = useLocalSearchParams<{ skillId?: string; rescue?: string; bonus?: string }>();
+  const lockedSkill = typeof params.skillId === 'string' && params.skillId.length > 0;
   const { phase, bootstrap } = useAuth();
   const today = bootstrap?.today ?? null;
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
@@ -285,12 +286,7 @@ export default function LogPracticeScreen() {
 
   const heading =
     mode === 'rescue' ? 'Short on time?' : mode === 'bonus' ? 'Bonus practice' : 'What did you do?';
-  const subline =
-    mode === 'rescue'
-      ? `Log ${rescueMinutes} minutes.`
-      : mode === 'bonus'
-        ? 'Bonus practice. No League or streak.'
-        : `${chosen.plan.minutesTarget} min target.`;
+  const subline = mode === 'rescue' ? `Log ${rescueMinutes} minutes.` : null;
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
@@ -320,7 +316,7 @@ export default function LogPracticeScreen() {
             ) : null}
           </View>
 
-          {skills.length > 1 ? (
+          {!lockedSkill && skills.length > 1 ? (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -358,9 +354,11 @@ export default function LogPracticeScreen() {
           <Txt variant="title" style={{ marginTop: 18 }}>
             {heading}
           </Txt>
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
-            {subline}
-          </Txt>
+          {subline ? (
+            <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
+              {subline}
+            </Txt>
+          ) : null}
 
           <Card tone="cream" style={{ marginTop: 16 }}>
             <Txt variant="label" style={{ marginBottom: 8 }}>
@@ -376,11 +374,16 @@ export default function LogPracticeScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Fewer minutes"
+                  accessibilityState={{ disabled: minutes <= MIN_MINUTES }}
                   onPress={() => adjustMinutes(-1)}
                   disabled={minutes <= MIN_MINUTES}
-                  style={[styles.stepBtn, minutes <= MIN_MINUTES && { opacity: 0.35 }]}
+                  style={[styles.stepBtn, minutes <= MIN_MINUTES && styles.stepBtnDisabled]}
                 >
-                  <Txt variant="subhead" style={styles.stepGlyph}>
+                  <Txt
+                    variant="subhead"
+                    color={minutes <= MIN_MINUTES ? colors.inkSoft : colors.ink}
+                    style={styles.stepGlyph}
+                  >
                     −
                   </Txt>
                 </Pressable>
@@ -390,28 +393,28 @@ export default function LogPracticeScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="More minutes"
+                  accessibilityState={{ disabled: minutes >= MAX_MINUTES }}
                   onPress={() => adjustMinutes(1)}
                   disabled={minutes >= MAX_MINUTES}
-                  style={[styles.stepBtn, minutes >= MAX_MINUTES && { opacity: 0.35 }]}
+                  style={[styles.stepBtn, minutes >= MAX_MINUTES && styles.stepBtnDisabled]}
                 >
-                  <Txt variant="subhead" style={styles.stepGlyph}>
+                  <Txt
+                    variant="subhead"
+                    color={minutes >= MAX_MINUTES ? colors.inkSoft : colors.ink}
+                    style={styles.stepGlyph}
+                  >
                     +
                   </Txt>
                 </Pressable>
               </View>
             )}
-            <Txt variant="small" style={{ marginTop: 8 }}>
-              {mode === 'rescue'
-                ? 'Scores up to 6.0.'
-                : `${minutes} min this week.`}
-            </Txt>
           </Card>
 
           <Field
             label="Note (optional)"
             value={note}
             onChangeText={setNote}
-            placeholder="e.g. Chord change from C to G, slowly"
+            placeholder="What did you practise?"
             multiline
             maxLength={280}
             editable={!busy}
@@ -549,6 +552,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  stepBtnDisabled: {
+    backgroundColor: colors.paper,
+    borderColor: colors.inkSoft,
   },
   stepGlyph: { fontSize: 22, lineHeight: 24 },
   stepValue: { fontSize: 24, lineHeight: 28 },

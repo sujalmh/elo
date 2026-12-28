@@ -1,9 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { retryProof } from '@/api/endpoints';
+import { retryProof, selectSkill } from '@/api/endpoints';
+import type { SkillSummary } from '@/api/contracts';
 import { skillTheme } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Avatar, Badge, Btn, EmptyState, ErrorBanner, Screen } from '@/components/ui';
@@ -11,18 +21,14 @@ import { ChevronRightIcon, CloseIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { CountUp, PressBounce, Reveal } from '@/components/painted/Motion';
+import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
-import { useOllieChat } from '@/state/ollieChat';
-import { useOllieVoice } from '@/state/ollieVoice';
-import { OllieAssistantPill } from '@/components/ollie/OllieAssistantPill';
 import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore';
 import { eloRatingOrStart } from '@/lib/elo';
 import { rememberSkillOrigin } from '@/state/skillMorph';
-import { rememberOllieOrigin } from '@/state/ollieMorph';
 
-const PROOF_PROCESSING_STATUSES = ['draft', 'uploaded', 'transcribing', 'phase_a', 'scoring'] as const;
+const CARD_GAP = 12;
 
 const STATUS_BY_CTA: Record<string, string> = {
   start: 'Today',
@@ -56,18 +62,30 @@ const TONE_BY_CTA: Record<string, BadgeTone> = {
 
 export default function TodayScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
-  const { openOllie } = useOllieChat();
-  const voice = useOllieVoice();
+  const { width: windowWidth } = useWindowDimensions();
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [dismissedDay, setDismissedDay] = useState<string | null>(null);
-  const todaySkillRef = useRef<React.ComponentRef<typeof View> | null>(null);
-  const ollieWrapRef = useRef<React.ComponentRef<typeof View> | null>(null);
+  const [selectError, setSelectError] = useState<string | null>(null);
+  const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
+  const [deckIndex, setDeckIndex] = useState(0);
+  const cardRefs = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
+  const deckRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const today = bootstrap?.today ?? null;
   const profile = bootstrap?.profile ?? null;
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
   const proofDate = today?.proofDate;
+
+  const selectedSkill =
+    skills.find((s) => s.id === today?.skillId) ?? skills.find((s) => s.isSelected) ?? skills[0] ?? null;
+  const selectedId = selectedSkill?.id ?? today?.skillId ?? '';
+  const deckSkills = useMemo(() => {
+    if (!selectedSkill) return skills.slice(0, 5);
+    return [selectedSkill, ...skills.filter((s) => s.id !== selectedSkill.id)].slice(0, 5);
+  }, [skills, selectedSkill]);
+
+  const cardWidth = Math.max(260, windowWidth - 40 - 28);
 
   useEffect(() => {
     if (!proofDate) return undefined;
@@ -80,9 +98,14 @@ export default function TodayScreen() {
     };
   }, [proofDate]);
 
-  const selectedSkill =
-    skills.find((s) => s.id === today?.skillId) ?? skills.find((s) => s.isSelected) ?? skills[0] ?? null;
-  const selectedId = selectedSkill?.id ?? today?.skillId ?? '';
+  // A new active skill moves its card to the front of the deck.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setDeckIndex(0);
+      deckRef.current?.scrollTo({ x: 0, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selectedId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -104,13 +127,15 @@ export default function TodayScreen() {
     }
   };
 
-  /* Ollie pill measures itself, then the chat sheet morphs out of that exact rect. */
-  const openOllieFromPill = () => {
-    const go = () => openOllie({ surface: 'coach' });
-    const node = ollieWrapRef.current;
+  /* Skill card measures its full rect, then the detail hero morphs out of it. */
+  const openSkillCard = (skillId: string) => {
+    const go = () => router.push(`/skill/${encodeURIComponent(skillId)}` as never);
+    const node = cardRefs.current[skillId];
     if (node?.measureInWindow) {
       node.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) rememberOllieOrigin({ x, y, width, height });
+        if (width > 0 && height > 0) {
+          rememberSkillOrigin(skillId, { x, y, width, height, radius: 20 });
+        }
         go();
       });
     } else {
@@ -118,24 +143,26 @@ export default function TodayScreen() {
     }
   };
 
-  /* Skill card measures its full rect, then detail morphs from it into the hero band. */
-  const openTodaySkill = () => {
-    if (!selectedSkill) {
-      router.push('/skills' as never);
-      return;
+  /* Other skill cards: make that skill active, refresh, then open Log practice for it. */
+  const logOtherSkill = async (skill: SkillSummary, bonus: boolean) => {
+    if (pendingSelectId) return;
+    setSelectError(null);
+    setPendingSelectId(skill.id);
+    try {
+      await selectSkill(skill.id);
+      await refreshBootstrap();
+      router.push(`/log?skillId=${encodeURIComponent(skill.id)}${bonus ? '&bonus=1' : ''}` as never);
+    } catch (err) {
+      setSelectError(errorMessage(err));
+    } finally {
+      setPendingSelectId(null);
     }
-    const go = () => router.push(`/skill/${encodeURIComponent(selectedSkill.id)}` as never);
-    const node = todaySkillRef.current;
-    if (node?.measureInWindow) {
-      node.measureInWindow((x, y, width, height) => {
-        if (width > 0 && height > 0) {
-          rememberSkillOrigin(selectedSkill.id, { x, y, width, height, radius: 20 });
-        }
-        go();
-      });
-    } else {
-      go();
-    }
+  };
+
+  const onDeckScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = Math.round(event.nativeEvent.contentOffset.x / (cardWidth + CARD_GAP));
+    const clamped = Math.max(0, Math.min(deckSkills.length - 1, next));
+    setDeckIndex((prev) => (prev === clamped ? prev : clamped));
   };
 
   if (!bootstrap || !profile) return <LaunchScreen label="Loading." />;
@@ -152,9 +179,6 @@ export default function TodayScreen() {
     );
   }
 
-  const visual = skillTheme(selectedSkill?.themeKey ?? today.skillThemeKey);
-  const skillName = selectedSkill?.name ?? today.skillName ?? 'Skill';
-  const skillIcon = selectedSkill?.icon ?? today.skillIcon;
   const displayName = profile.displayName.trim() || 'Friend';
   const isRest = today.cta === 'rest';
   const dayProofId = today.proof?.id ?? today.dayProofId ?? null;
@@ -163,86 +187,75 @@ export default function TodayScreen() {
     ? `/recorder?checkinId=${encodeURIComponent(checkin.id)}&mode=${checkin.isBonus ? 'bonus' : checkin.mode}`
     : null;
   const logPath = (extra = '') => `/log?skillId=${encodeURIComponent(selectedId)}${extra ? `&${extra}` : ''}`;
-  const openLog = (extra = '') => router.push(logPath(extra));
-  const openReceipt = (id: string) => router.push(`/receipt/${encodeURIComponent(id)}`);
+  const openLog = (extra = '') => router.push(logPath(extra) as never);
+  const openReceipt = (id: string) => router.push(`/receipt/${encodeURIComponent(id)}` as never);
 
-  let primary: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' } | null = null;
-  let link: { label: string; onPress: () => void } | null = null;
-  let note: string | null = null;
+  /* Active card CTA mapping from today.cta. */
+  let activePrimary: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' } | null = null;
+  let activeLink: { label: string; onPress: () => void } | null = null;
+  let activeNote: string | null = null;
   switch (today.cta) {
     case 'start':
-      primary = { label: 'Log practice', onPress: () => openLog() };
+      activePrimary = { label: 'Log practice', onPress: () => openLog() };
       break;
     case 'rest':
-      primary = { label: 'Log bonus practice', onPress: () => openLog('bonus=1'), variant: 'secondary' };
+      activePrimary = { label: 'Log bonus practice', onPress: () => openLog('bonus=1'), variant: 'secondary' };
       break;
     case 'practice_logged':
-      primary = { label: 'Log more', onPress: () => openLog() };
+      activePrimary = { label: 'Log more', onPress: () => openLog() };
       if (today.dayProofId) {
-        link = { label: "See today's card", onPress: () => openReceipt(today.dayProofId as string) };
+        activeLink = { label: "See today's card", onPress: () => openReceipt(today.dayProofId as string) };
       }
       break;
     case 'continue_checkin':
-      primary = { label: 'Continue proof', onPress: () => router.push(recordPath ?? logPath()) };
-      link = { label: 'Log more', onPress: () => openLog() };
+      activePrimary = { label: 'Continue proof', onPress: () => router.push((recordPath ?? logPath()) as never) };
+      activeLink = { label: 'Log more', onPress: () => openLog() };
       break;
     case 'awaiting_answer':
-      primary = {
+      activePrimary = {
         label: 'Answer Ollie',
-        onPress: () => router.push(today.proof ? `/ollie/${today.proof.id}` : logPath()),
+        onPress: () => router.push((today.proof ? `/ollie/${today.proof.id}` : logPath()) as never),
       };
       break;
     case 'see_card':
-      primary = dayProofId
+      activePrimary = dayProofId
         ? { label: "See today's card", onPress: () => openReceipt(dayProofId) }
         : { label: 'Log practice', onPress: () => openLog() };
       break;
     case 'see_bonus_receipt':
-      primary = dayProofId
+      activePrimary = dayProofId
         ? { label: 'See bonus card', onPress: () => openReceipt(dayProofId) }
         : { label: 'Log practice', onPress: () => openLog() };
       break;
     case 'waiting_for_crewmate':
-      note = 'Waiting for a Crewmate';
-      if (dayProofId) primary = { label: 'See your card', onPress: () => openReceipt(dayProofId) };
+      activeNote = 'Waiting for a Crewmate';
+      if (dayProofId) activePrimary = { label: 'See your card', onPress: () => openReceipt(dayProofId) };
       break;
     case 'bonus_in_progress':
-      primary = {
+      activePrimary = {
         label: 'Continue bonus practice',
-        onPress: () => router.push(recordPath ?? logPath('bonus=1')),
+        onPress: () => router.push((recordPath ?? logPath('bonus=1')) as never),
       };
       break;
     case 'technical_pending':
-      note = 'Saved. Scoring failed.';
+      activeNote = 'Saved. Scoring failed.';
       if (today.proof?.id) {
-        primary = {
+        activePrimary = {
           label: retrying ? 'Trying…' : 'Try again',
           onPress: () => void handleRetry(today.proof!.id),
         };
       }
       break;
     case 'retry_rejected':
-      note = 'Rejected. One re-record left.';
-      primary = { label: 'Record again', onPress: () => router.push(recordPath ?? logPath()) };
+      activeNote = 'Rejected. One re-record left.';
+      activePrimary = { label: 'Record again', onPress: () => router.push((recordPath ?? logPath()) as never) };
       break;
     default:
-      primary = { label: 'Log practice', onPress: () => openLog() };
+      activePrimary = { label: 'Log practice', onPress: () => openLog() };
   }
 
   const streak = today.streak;
   const streakCurrent = streak.current;
-  const activeElo = selectedSkill?.elo ?? null;
-  const activeEloValue = eloRatingOrStart(activeElo?.rating);
-  const activeEloRank = activeElo?.rank ?? null;
-  const proofIsProcessing = Boolean(
-    today.proof && (PROOF_PROCESSING_STATUSES as readonly string[]).includes(today.proof.status),
-  );
-  const ollieTone = voice.speaking
-    ? 'Ollie is speaking'
-    : proofIsProcessing
-      ? 'Ollie is reading'
-      : 'Talk to Ollie';
-  const heroPulsing = voice.speaking || proofIsProcessing;
   const showReminder = today.reminderDue && !isRest && dismissedDay !== today.proofDate;
   const dismissReminder = () => {
     const day = today.proofDate;
@@ -262,8 +275,8 @@ export default function TodayScreen() {
     streakBadges.push({ key: 'uturn-used', label: 'U-turn used' });
   }
 
-  const statusLabel = STATUS_BY_CTA[today.cta] ?? 'Today';
-  const statusTone = TONE_BY_CTA[today.cta] ?? 'neutral';
+  const activeStatusLabel = STATUS_BY_CTA[today.cta] ?? 'Today';
+  const activeStatusTone = TONE_BY_CTA[today.cta] ?? 'neutral';
 
   return (
     <Screen
@@ -284,13 +297,8 @@ export default function TodayScreen() {
             accessibilityLabel="Open your profile"
             onPress={() => router.navigate('/you')}
             hitSlop={10}
-            style={styles.avatarBtn}
           >
             <Avatar name={displayName} color={profile.avatarColor} size={40} />
-            <View style={styles.streakBubble}>
-              <Flame size={11} color={colors.vermilionDeep} inner={colors.marigoldLight} />
-              <Text style={styles.streakBubbleText}>{streakCurrent}</Text>
-            </View>
           </Pressable>
         </View>
 
@@ -311,123 +319,192 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
-        <Reveal delay={20} y={8}>
-          <View style={styles.ollieRow}>
-            <View ref={ollieWrapRef} collapsable={false}>
-              <OllieAssistantPill
-                tone={ollieTone}
-                onPress={openOllieFromPill}
-                pulsing={heroPulsing}
-                testID="today-ollie-tone"
-                accessibilityLabel={ollieTone === 'Talk to Ollie' ? 'Talk to Ollie' : `${ollieTone}. Talk to Ollie`}
-              />
-            </View>
+        {selectError ? (
+          <View style={{ marginBottom: 10 }}>
+            <ErrorBanner message={selectError} />
           </View>
-        </Reveal>
+        ) : null}
 
-        <Reveal delay={60} y={10}>
-          <View ref={todaySkillRef} collapsable={false} style={styles.skillCard}>
-            <PressBounce
-              testID="today-skill-card"
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${skillName} details`}
-              onPress={openTodaySkill}
-              scaleTo={0.98}
-              style={[styles.skillBand, { backgroundColor: visual.bg }]}
+        <Reveal delay={40} y={10}>
+          <View testID="today-stats">
+            <ScrollView
+              ref={deckRef}
+              testID="today-skill-deck"
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              snapToInterval={cardWidth + CARD_GAP}
+              snapToAlignment="start"
+              decelerationRate="fast"
+              contentContainerStyle={styles.deckContent}
+              style={styles.deck}
+              onScroll={onDeckScroll}
+              scrollEventThrottle={32}
+              onMomentumScrollEnd={onDeckScroll}
             >
-              <View style={styles.glyphTile}>
-                <SkillGlyph icon={skillIcon} size={34} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={[styles.skillName, { color: visual.ink }]} numberOfLines={1}>
-                  {skillName}
-                </Text>
-                <View style={styles.statusRow}>
-                  <Badge label={statusLabel} tone={statusTone} />
-                </View>
-              </View>
-              <ChevronRightIcon size={22} color={colors.ink} />
-            </PressBounce>
-            <View style={styles.skillBody}>
-              {note ? (
-                <View style={styles.noteRow}>
-                  <Star4 size={13} color={colors.marigoldLight} />
-                  <Text style={styles.noteText}>{note}</Text>
-                </View>
-              ) : null}
-              {primary ? (
-                <Btn
-                  testID="today-log-cta"
-                  label={primary.label}
-                  variant={primary.variant ?? 'primary'}
-                  onPress={primary.onPress}
-                  loading={retrying && today.cta === 'technical_pending'}
-                />
-              ) : null}
-              {link ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={link.onPress}
-                  hitSlop={12}
-                  style={styles.linkBtn}
-                >
-                  <Text style={styles.linkText}>{link.label}</Text>
-                </Pressable>
-              ) : null}
-              {retryError ? (
-                <View style={{ marginTop: 10 }}>
-                  <ErrorBanner message={retryError} />
-                </View>
-              ) : null}
-            </View>
-          </View>
-        </Reveal>
+              {deckSkills.map((skill) => {
+                const isActive = skill.id === selectedId;
+                const visual = skillTheme(skill.themeKey);
+                const pending = pendingSelectId === skill.id;
+                const eloValue = eloRatingOrStart(skill.elo?.rating);
+                const eloRank = skill.elo?.rank ?? null;
+                const isRestCard =
+                  !skill.scheduledToday && !skill.todayCheckinId && !skill.todayHasProof;
+                const statusLabel = isActive
+                  ? activeStatusLabel
+                  : skill.todayHasProof
+                    ? 'Proof in'
+                    : skill.todayCheckinId
+                      ? 'Logged'
+                      : skill.scheduledToday
+                        ? 'Today'
+                        : 'Rest day';
+                const statusTone: BadgeTone = isActive
+                  ? activeStatusTone
+                  : skill.todayHasProof
+                    ? 'leaf'
+                    : skill.todayCheckinId || skill.scheduledToday
+                      ? 'marigold'
+                      : 'neutral';
+                const ctaLabel = isActive
+                  ? activePrimary?.label
+                  : isRestCard
+                    ? 'Log bonus practice'
+                    : 'Log practice';
+                const ctaVariant: 'primary' | 'secondary' = isActive
+                  ? activePrimary?.variant ?? 'primary'
+                  : isRestCard
+                    ? 'secondary'
+                    : 'primary';
+                const ctaPress = isActive
+                  ? activePrimary?.onPress
+                  : () => void logOtherSkill(skill, isRestCard);
+                const ctaLoading = isActive
+                  ? retrying && today.cta === 'technical_pending'
+                  : pending;
+                return (
+                  <View
+                    key={skill.id}
+                    ref={(node) => {
+                      cardRefs.current[skill.id] = node;
+                    }}
+                    collapsable={false}
+                    testID={`today-skill-card-${skill.id}`}
+                    style={[styles.cardShadow, { width: cardWidth }]}
+                  >
+                    <View style={styles.cardClip}>
+                      <PressBounce
+                        testID={isActive ? 'today-skill-card' : `today-skill-band-${skill.id}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${skill.name} details`}
+                        onPress={() => openSkillCard(skill.id)}
+                        scaleTo={0.98}
+                        style={[styles.skillBand, { backgroundColor: visual.bg }]}
+                      >
+                        <View style={styles.glyphTile}>
+                          <SkillGlyph icon={skill.icon} size={34} />
+                        </View>
+                        <View style={styles.flex}>
+                          <Text style={[styles.skillName, { color: visual.ink }]} numberOfLines={1}>
+                            {skill.name}
+                          </Text>
+                          <View style={styles.statusRow}>
+                            <Badge label={statusLabel} tone={statusTone} />
+                          </View>
+                        </View>
+                        <ChevronRightIcon size={22} color={colors.ink} />
+                      </PressBounce>
 
-        <Reveal delay={100} y={10}>
-          <View style={styles.tilesRow} testID="today-stats">
-            <View style={[styles.gameTile, styles.streakTile]} testID="today-streak-tile">
-              <View style={styles.tileTop}>
-                <Flame size={17} color={colors.vermilionDeep} inner={colors.marigoldLight} />
-                <Text style={styles.tileLabel}>STREAK</Text>
-              </View>
-              <View style={styles.tileValueRow}>
-                <CountUp
-                  value={streakCurrent}
-                  decimals={0}
-                  duration={700}
-                  delay={120}
-                  style={styles.tileValue}
-                />
-                <Text style={styles.tileUnit}>{streakCurrent === 1 ? 'day' : 'days'}</Text>
-              </View>
-              {streakBadges.length > 0 ? (
-                <View style={styles.cheatRow} testID="today-streak-states">
-                  {streakBadges.map((badge) => (
-                    <View key={badge.key} style={styles.cheatChip}>
-                      <Text style={styles.cheatText}>{badge.label}</Text>
+                      <View style={styles.skillBody}>
+                        <View style={styles.miniRow}>
+                          <View
+                            style={[styles.miniTile, styles.streakMini]}
+                            testID={isActive ? 'today-streak-tile' : undefined}
+                          >
+                            <View style={styles.miniTop}>
+                              <Flame size={14} color={colors.vermilionDeep} inner={colors.marigoldLight} />
+                              <Text style={styles.miniLabel}>STREAK</Text>
+                            </View>
+                            <View style={styles.miniValRow}>
+                              <Text style={styles.miniValue}>{streakCurrent}</Text>
+                              <Text style={styles.miniUnit}>{streakCurrent === 1 ? 'day' : 'days'}</Text>
+                            </View>
+                          </View>
+                          <View
+                            style={[styles.miniTile, styles.eloMini]}
+                            testID={isActive ? 'today-elo-tile' : undefined}
+                          >
+                            <View style={styles.miniTop}>
+                              <Star4 size={14} color={colors.marigoldLight} />
+                              <Text style={styles.miniLabel}>ELO</Text>
+                            </View>
+                            <View style={styles.miniValRow}>
+                              <Text style={styles.miniValue}>{eloValue}</Text>
+                              <Text style={styles.miniUnit}>{eloRank != null ? `#${eloRank}` : 'Elo'}</Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        {isActive && streakBadges.length > 0 ? (
+                          <View style={styles.cheatRow} testID="today-streak-states">
+                            {streakBadges.map((badge) => (
+                              <View key={badge.key} style={styles.cheatChip}>
+                                <Text style={styles.cheatText}>{badge.label}</Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {isActive && activeNote ? (
+                          <View style={styles.noteRow}>
+                            <Star4 size={13} color={colors.marigoldLight} />
+                            <Text style={styles.noteText}>{activeNote}</Text>
+                          </View>
+                        ) : null}
+
+                        {isActive && retryError ? (
+                          <View style={{ marginTop: 8 }}>
+                            <ErrorBanner message={retryError} />
+                          </View>
+                        ) : null}
+
+                        {ctaLabel && ctaPress ? (
+                          <Btn
+                            testID={isActive ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
+                            label={ctaLabel}
+                            variant={ctaVariant}
+                            onPress={ctaPress}
+                            loading={ctaLoading}
+                            style={{ marginTop: 12 }}
+                          />
+                        ) : null}
+
+                        {isActive && activeLink ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={activeLink.onPress}
+                            hitSlop={12}
+                            style={styles.linkBtn}
+                          >
+                            <Text style={styles.linkText}>{activeLink.label}</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
                     </View>
-                  ))}
-                </View>
-              ) : null}
-            </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
 
-            <View style={[styles.gameTile, styles.eloTile]} testID="today-elo-tile">
-              <View style={styles.tileTop}>
-                <Star4 size={16} color={colors.marigoldLight} />
-                <Text style={styles.tileLabel}>ELO</Text>
+            {deckSkills.length > 1 ? (
+              <View style={styles.dotsRow}>
+                {deckSkills.map((skill, index) => (
+                  <View
+                    key={skill.id}
+                    style={[styles.dot, index === deckIndex && styles.dotActive]}
+                  />
+                ))}
               </View>
-              <View style={styles.tileValueRow}>
-                <CountUp
-                  value={activeEloValue}
-                  decimals={0}
-                  duration={800}
-                  delay={160}
-                  style={styles.tileValue}
-                />
-                <Text style={styles.tileUnit}>Elo</Text>
-              </View>
-              {activeEloRank != null ? <Text style={styles.rankText}>#{activeEloRank}</Text> : null}
-            </View>
+            ) : null}
           </View>
         </Reveal>
       </View>
@@ -445,24 +522,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 12,
   },
-  avatarBtn: { position: 'relative' },
-  streakBubble: {
-    position: 'absolute',
-    right: -6,
-    bottom: -5,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-    borderRadius: 999,
-    backgroundColor: colors.butter,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    ...shadows.cardSmall,
-  },
-  streakBubbleText: { fontFamily: fonts.bold, fontSize: 10.5, color: colors.ink },
-
   reminderBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -480,14 +539,19 @@ const styles = StyleSheet.create({
   reminderText: { flex: 1, fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
   reminderClose: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
 
-  ollieRow: { marginBottom: 14, alignItems: 'flex-start' },
-
-  skillCard: {
+  deck: { marginHorizontal: -20 },
+  deckContent: { paddingHorizontal: 20, gap: CARD_GAP, paddingTop: 4, paddingBottom: 8 },
+  cardShadow: {
+    borderRadius: 24,
     backgroundColor: colors.cream,
-    borderRadius: 20,
+    ...shadows.hero,
+  },
+  cardClip: {
+    borderRadius: 24,
     borderWidth: 2,
     borderColor: colors.ink,
-    ...shadows.card,
+    backgroundColor: colors.cream,
+    overflow: 'hidden',
   },
   skillBand: {
     flexDirection: 'row',
@@ -495,14 +559,13 @@ const styles = StyleSheet.create({
     gap: 11,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    borderBottomWidth: 1.5,
+    minHeight: 92,
+    borderBottomWidth: 2,
     borderBottomColor: colors.ink,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
   },
   glyphTile: {
-    width: 48,
-    height: 48,
+    width: 50,
+    height: 50,
     borderRadius: 13,
     backgroundColor: colors.cream,
     borderWidth: 1.5,
@@ -513,62 +576,37 @@ const styles = StyleSheet.create({
   skillName: {
     fontFamily: fonts.display,
     fontWeight: '700',
-    fontSize: 26,
-    lineHeight: 30,
+    fontSize: 25,
+    lineHeight: 29,
     letterSpacing: -0.3,
   },
   statusRow: { flexDirection: 'row', marginTop: 5 },
   skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14 },
-  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  noteText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink },
-  linkBtn: { alignSelf: 'center', marginTop: 10, paddingVertical: 6, paddingHorizontal: 8 },
-  linkText: {
-    fontFamily: fonts.bold,
-    fontSize: 13.5,
-    lineHeight: 18,
-    color: colors.indigoDeep,
-    textDecorationLine: 'underline',
-  },
-
-  tilesRow: { flexDirection: 'row', alignItems: 'stretch', gap: 12, marginTop: 16 },
-  gameTile: {
+  miniRow: { flexDirection: 'row', gap: 10 },
+  miniTile: {
     flex: 1,
     minWidth: 0,
-    borderRadius: 18,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  streakTile: { backgroundColor: colors.butter },
-  eloTile: { backgroundColor: colors.mint },
-  tileTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tileLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    lineHeight: 14,
-    letterSpacing: 0.9,
-    color: colors.ink,
-  },
-  tileValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5, marginTop: 6 },
-  tileValue: {
+  streakMini: { backgroundColor: colors.butter },
+  eloMini: { backgroundColor: colors.mint },
+  miniTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  miniLabel: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8, color: colors.ink },
+  miniValRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 },
+  miniValue: {
     fontFamily: fonts.display,
     fontWeight: '700',
-    fontSize: 38,
-    lineHeight: 42,
-    letterSpacing: -0.8,
+    fontSize: 24,
+    lineHeight: 28,
     color: colors.ink,
   },
-  tileUnit: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.inkSoft },
-  rankText: {
-    fontFamily: fonts.bold,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink,
-    marginTop: 2,
-  },
-  cheatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
+  miniUnit: { fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
+  cheatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 },
   cheatChip: {
     borderWidth: 1.25,
     borderColor: colors.ink,
@@ -578,4 +616,24 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   cheatText: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, color: colors.ink },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  noteText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink },
+  linkBtn: { alignSelf: 'center', marginTop: 10, paddingVertical: 6, paddingHorizontal: 8 },
+  linkText: {
+    fontFamily: fonts.bold,
+    fontSize: 13.5,
+    lineHeight: 18,
+    color: colors.indigoDeep,
+    textDecorationLine: 'underline',
+  },
+  dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.paperDeep },
+  dotActive: {
+    width: 16,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.butter,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+  },
 });

@@ -17,7 +17,7 @@ import { useOllieChat, type OllieChatActionState } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { clearOllieOrigin, peekOllieOrigin } from '@/state/ollieMorph';
 import { OllieActionChip } from './OllieActionChip';
-import { OlliePresence, OlliePresenceBar, type OllieState } from './OlliePresence';
+import { OlliePresence, OllieStatusLine, type OllieState } from './OlliePresence';
 import { OllieComposer } from './OllieComposer';
 import { KaraokeText } from './KaraokeText';
 import { useOllieMic, type OllieMicClip } from './useOllieMic';
@@ -243,6 +243,7 @@ export function OllieChatSheet() {
       visible={chat.open}
       onClose={close}
       title="Talk to Ollie"
+      status={<OllieStatusLine state={presence} label={presenceLabel} level={liveLevel} />}
       morphOrigin={chat.open ? peekOllieOrigin() : null}
       scrollRef={scrollRef}
       onContentSizeChange={() => {
@@ -251,26 +252,18 @@ export function OllieChatSheet() {
         if (chat.open && (chat.sending || chat.transcribing || !keyboardOpen)) scrollToEnd(true);
       }}
       footer={
-        <View>
-          {/* Once messages exist — or as soon as the keyboard opens — the living presence pins
-              above the composer instead of scrolling half-clipped out of the thread. While
-              recording, the composer's own red waveform pill is the single focus. */}
-          {(hasMessages || keyboardOpen) && !recording ? (
-            <OlliePresenceBar state={presence} label={presenceLabel} level={liveLevel} />
-          ) : null}
-          <OllieComposer
-            sending={chat.sending}
-            transcribing={chat.transcribing}
-            mic={mic}
-            error={chat.voiceError}
-            onSend={(text) => {
-              chat.clearVoiceError();
-              chat.sendMessage(text);
-            }}
-            onFocus={handleComposerFocus}
-            onLayout={handleComposerLayout}
-          />
-        </View>
+        <OllieComposer
+          sending={chat.sending}
+          transcribing={chat.transcribing}
+          mic={mic}
+          error={chat.voiceError}
+          onSend={(text) => {
+            chat.clearVoiceError();
+            chat.sendMessage(text);
+          }}
+          onFocus={handleComposerFocus}
+          onLayout={handleComposerLayout}
+        />
       }
     >
       {!hasMessages && !keyboardOpen ? (
@@ -279,7 +272,7 @@ export function OllieChatSheet() {
             state={presence}
             label={presenceLabel}
             level={liveLevel}
-            caption={chat.session.skillName ? `About ${chat.session.skillName}` : undefined}
+            showLabel={false}
           />
         </View>
       ) : null}

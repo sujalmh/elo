@@ -979,6 +979,7 @@ export function Sheet({
   visible,
   onClose,
   title,
+  status,
   children,
   footer,
   scrollRef,
@@ -989,6 +990,8 @@ export function Sheet({
   visible: boolean;
   onClose: () => void;
   title: string;
+  /** Optional small status line under the title (e.g. live Ollie state in the chat header). */
+  status?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
   /** Optional ref to the body ScrollView (e.g. to keep a chat thread scrolled to the newest turn). */
@@ -1197,9 +1200,10 @@ export function Sheet({
               <View {...dragHandlers} style={styles.sheetDragArea}>
                 <View style={styles.sheetHandle} />
                 <View style={styles.sheetHead}>
-                  <Txt variant="heading" style={styles.flex}>
-                    {title}
-                  </Txt>
+                  <View style={styles.sheetHeadCopy}>
+                    <Txt variant="heading">{title}</Txt>
+                    {status ? <View style={styles.sheetStatus}>{status}</View> : null}
+                  </View>
                 </View>
               </View>
               <View style={styles.sheetCloseSlot}>
@@ -1500,4 +1504,6 @@ const styles = StyleSheet.create({
     minHeight: 40,
     marginBottom: 10,
   },
+  sheetHeadCopy: { flex: 1 },
+  sheetStatus: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
 });

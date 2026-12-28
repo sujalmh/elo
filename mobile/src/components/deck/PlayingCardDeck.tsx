@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useReducedMotion } from '@/components/painted/Motion';
+import { Star4 } from '@/components/painted/Motifs';
 import { colors } from '@/theme/tokens';
 import { EASE_OUT } from '@/theme/motion';
 
@@ -317,6 +318,22 @@ export function PlayingCardDeck<T>({
             >
               {renderCard(item, index)}
             </View>
+            {/* Painted card back: hides hidden-layer content in the pile edge. On the next card it
+                fades away with drag progress so its face is revealed as it scales up to front. */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.backCover,
+                depth === 1
+                  ? { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }
+                  : null,
+              ]}
+            >
+              <View style={styles.backCoverInner} />
+              <View style={styles.backMedallion}>
+                <Star4 size={15} color={colors.butter} stroke={colors.ink} strokeWidth={1.4} />
+              </View>
+            </Animated.View>
           </Animated.View>
         )}
       </Animated.View>
@@ -379,6 +396,36 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.cream,
+  },
+  backCover: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: colors.paper,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backCoverInner: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    bottom: 5,
+    left: 5,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: 'rgba(39,40,56,0.22)',
+  },
+  backMedallion: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.butterSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backingCard: {
     position: 'absolute',

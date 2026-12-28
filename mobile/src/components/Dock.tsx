@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, shadows } from '@/theme/tokens';
-import { CrewIcon, HomeIcon, MicIcon, SkillsIcon, YouIcon } from './icons';
+import { CrewIcon, HomeIcon, SkillsIcon, YouIcon } from './icons';
+import { OllieStamp } from './painted/Ollie';
 import { useReducedMotion } from './painted/Motion';
+import { useOllieChat } from '@/state/ollieChat';
+import { rememberOllieOrigin } from '@/state/ollieMorph';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -25,11 +27,14 @@ const INDICATOR_TOP = 8;
 /**
  * Painted pastel dock: cream bar with an ink top edge, a springing pastel indicator pill
  * with ink outline + offset shadow gliding between Today / Crew / Skills / You, and a raised
- * painted Log button with an ink border, ink shadow and ink mic.
+ * painted Ollie button (opens the Talk to Ollie sheet; Ollie logs practice, changes plans
+ * and adds skills in chat).
  */
 export function Dock({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
+  const { openOllie } = useOllieChat();
+  const ollieBtnRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const [barW, setBarW] = useState(0);
   const [micScale] = useState(() => new Animated.Value(1));
   const [indicatorX] = useState(() => new Animated.Value(0));
@@ -76,6 +81,19 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
     if (!route) return;
     navigateToTab(route.key);
   };
+  /* The Ollie button measures itself, then the chat sheet morphs out of that exact rect. */
+  const openOllieFromDock = () => {
+    const go = () => openOllie({ surface: 'coach' });
+    const node = ollieBtnRef.current;
+    if (node?.measureInWindow) {
+      node.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) rememberOllieOrigin({ x, y, width, height });
+        go();
+      });
+    } else {
+      go();
+    }
+  };
 
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom }]}>
@@ -96,17 +114,20 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
         ))}
 
         <View style={styles.centerSlot}>
-          <AnimatedPressable
-            accessibilityRole="button"
-            accessibilityLabel="Log practice or record a proof"
-            onPress={() => router.push('/log')}
-            onPressIn={() => pressMic(0.9)}
-            onPressOut={() => pressMic(1)}
-            style={[styles.mic, { transform: [{ scale: micScale }] }]}
-          >
-            <MicIcon size={27} color={colors.ink} />
-          </AnimatedPressable>
-          <Text style={styles.centerLabel}>Log</Text>
+          <View ref={ollieBtnRef} collapsable={false} style={styles.ollieWrap}>
+            <AnimatedPressable
+              testID="dock-ollie"
+              accessibilityRole="button"
+              accessibilityLabel="Talk to Ollie"
+              onPress={openOllieFromDock}
+              onPressIn={() => pressMic(0.9)}
+              onPressOut={() => pressMic(1)}
+              style={[styles.mic, { transform: [{ scale: micScale }] }]}
+            >
+              <OllieStamp size={40} />
+            </AnimatedPressable>
+          </View>
+          <Text style={styles.centerLabel}>Ollie</Text>
         </View>
 
         {ORDER.slice(2).map((name) => (
@@ -203,17 +224,22 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     zIndex: 1,
   },
-  mic: {
+  ollieWrap: {
     position: 'absolute',
     top: -22,
     width: 56,
     height: 56,
+  },
+  mic: {
+    width: 56,
+    height: 56,
     borderRadius: 28,
-    backgroundColor: colors.marigoldLight,
+    backgroundColor: colors.butter,
     borderWidth: 3,
     borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     boxShadow: '2px 3px 0px #272838',
   },
   centerLabel: {

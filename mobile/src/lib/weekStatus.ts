@@ -1,4 +1,4 @@
-import type { SkillSummary } from '@/api/contracts';
+import type { SkillSummary } from '../api/contracts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

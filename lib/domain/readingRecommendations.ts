@@ -136,11 +136,19 @@ export function clipRecommendationReason(value: unknown, max: number = RECOMMEND
   return `${cut.trimEnd()}…`;
 }
 
-/** AI reason sanitizer: trimmed, unquoted, non-empty, ≤120 chars; falls back to the grounded template. */
+/** AI reason sanitizer: trimmed, unquoted, no em dashes/exclamations, ≤120 chars; falls back to the grounded template. */
 export function sanitizeRecommendationReason(raw: unknown, fallback: string): string {
   let clean = collapseText(raw);
   clean = clean.replace(/^["'“”]+|["'“”]+$/g, '').trim();
   if (!clean) clean = collapseText(fallback);
+  clean = clean
+    .replace(/!+/g, '.')
+    .replace(/\s*[—–]\s*/g, '. ')
+    .replace(/([.!?])\s*\./g, '$1')
+    .replace(/\.\s*([a-z])/g, (_match, letter: string) => `. ${letter.toUpperCase()}`)
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+/, '')
+    .trim();
   return clipRecommendationReason(clean, RECOMMENDATION_REASON_MAX);
 }
 
@@ -179,22 +187,22 @@ export function fallbackRecommendationReason(
   let reason: string;
   if (candidate.crewSource) {
     const crewmate = clipRecommendationReason(candidate.crewSource.crewmateName, 28) || 'A Crewmate';
-    reason = `Because ${crewmate} in your Crew finished it.`;
+    reason = `${crewmate} in your Crew finished this.`;
   } else {
     const seed = bestSeedFor(candidate, seeds);
     if (!seed) {
-      reason = 'A good next read picked for your Reading shelf.';
+      reason = 'A next read for your Reading shelf.';
     } else {
       const title = clipRecommendationReason(seed.title, 48);
       const lead =
         seed.kind === 'crew_finished' && seed.crewmateName
-          ? `Because ${clipRecommendationReason(seed.crewmateName, 28)} finished "${title}"`
+          ? `${clipRecommendationReason(seed.crewmateName, 28)} finished "${title}".`
           : seed.kind === 'finished'
-            ? `Because you finished "${title}"`
-            : `Because "${title}" is on your shelf`;
+            ? `You finished "${title}".`
+            : `"${title}" is on your shelf.`;
       const sameAuthor = primaryAuthorMatch(candidate.authors, seed.authors);
       const sameSubject = subjectOverlap(candidate.subjects, seed.subjects) > 0;
-      const suffix = sameAuthor ? ' — same author.' : sameSubject ? ' — similar theme.' : ' — a good next read.';
+      const suffix = sameAuthor ? ' Same author.' : sameSubject ? ' Similar theme.' : ' Try this next.';
       reason = `${lead}${suffix}`;
     }
   }

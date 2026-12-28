@@ -8,7 +8,7 @@ describe('buildTwoMinPlan punctuation', () => {
     const focus = 'I can hold the guitar correctly and name its parts.';
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: focus }, PLAN);
     expect(out.action).toBe(
-      'Spend 2 minutes: I can hold the guitar correctly and name its parts, then say one thing you noticed out loud.',
+      'Try I can hold the guitar correctly and name its parts for 2 minutes.',
     );
     expect(out.focusMilestone).toBe(focus);
     expect(out.action).not.toContain('.,');
@@ -21,9 +21,7 @@ describe('buildTwoMinPlan punctuation', () => {
   ])('trims trailing %s punctuation but keeps the focus field verbatim', (focus, trimmed) => {
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: focus }, PLAN);
     expect(out.focusMilestone).toBe(focus);
-    expect(out.action).toBe(
-      `Spend 2 minutes: ${trimmed}, then say one thing you noticed out loud.`,
-    );
+    expect(out.action).toBe(`Try ${trimmed} for 2 minutes.`);
     expect(out.action).not.toMatch(/[.!?…](\.,|\.\.)/);
   });
 
@@ -33,16 +31,34 @@ describe('buildTwoMinPlan punctuation', () => {
       feedback: { perCheck: { struggle: 'You paused before naming the bridge.' } },
     });
     expect(out.action).toBe(
-      'Spend 2 minutes: Name the parts of the guitar. Then try one small fix: You paused before naming the bridge.',
+      'Try Name the parts of the guitar for 2 minutes. Then fix: You paused before naming the bridge.',
     );
     expect(out.focusMilestone).toBe(focus);
+  });
+
+  it('appends the latest Ollie line after the two-minute action', () => {
+    const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: 'Name the parts of the guitar.' }, PLAN, {
+      feedback: { ollieLine: 'Say the bridge name out loud before you play.' },
+    });
+    expect(out.action).toBe(
+      'Try Name the parts of the guitar for 2 minutes. Say the bridge name out loud before you play.',
+    );
+  });
+
+  it('uses a verified quote as a speak-it-like line', () => {
+    const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: 'Name the parts of the guitar.' }, PLAN, {
+      quote: 'Slow and steady on the bridge.',
+    });
+    expect(out.action).toBe(
+      'Try Name the parts of the guitar for 2 minutes. Say it like "Slow and steady on the bridge.".',
+    );
   });
 
   it('uses the fallback focus and keeps a clean join when focus is empty', () => {
     const out = buildTwoMinPlan({ name: 'Guitar', focusMilestone: '   ' }, PLAN);
     expect(out.focusMilestone).toBe("Guitar: one small step from today's ladder");
     expect(out.action).toBe(
-      "Spend 2 minutes: Guitar: one small step from today's ladder, then say one thing you noticed out loud.",
+      "Try Guitar: one small step from today's ladder for 2 minutes.",
     );
   });
 });

@@ -513,7 +513,7 @@ async function loadProof(admin: SupabaseClient, proofId: string): Promise<ProofR
   const { data, error } = await admin.from('proofs').select(PROOF_SELECT).eq('id', proofId).maybeSingle();
   if (error) {
     console.error('[proofs] proof read failed', { code: error.code });
-    throw AppError.internal('We could not load that proof right now. Please try again.');
+    throw AppError.internal('Could not load that proof. Try again.');
   }
   return (data as ProofRow | null) ?? null;
 }
@@ -522,7 +522,7 @@ async function loadCheckin(admin: SupabaseClient, checkinId: string): Promise<Ch
   const { data, error } = await admin.from('checkins').select(CHECKIN_SELECT).eq('id', checkinId).maybeSingle();
   if (error) {
     console.error('[proofs] checkin read failed', { code: error.code });
-    throw AppError.internal('We could not load your check-in right now. Please try again.');
+    throw AppError.internal('Could not load your check-in. Try again.');
   }
   return (data as CheckinDbRow | null) ?? null;
 }
@@ -535,7 +535,7 @@ async function updateProofOrThrow(
   const { error } = await admin.from('proofs').update(patch).eq('id', proofId);
   if (error) {
     console.error('[proofs] proof update failed', { code: error.code });
-    throw AppError.internal('We could not save your proof right now. Please try again.');
+    throw AppError.internal('Could not save your proof. Try again.');
   }
 }
 
@@ -579,7 +579,7 @@ async function findEarliestSeasonProof(
     .limit(1);
   if (error) {
     console.error('[proofs] reference proof lookup failed', { code: error.code });
-    throw AppError.internal('We could not load your earlier proof right now. Please try again.');
+    throw AppError.internal('Could not load your earlier proof. Try again.');
   }
   const row = Array.isArray(data) ? (data[0] as {
     id: string;
@@ -870,7 +870,7 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
         .limit(1);
       if (earlierError) {
         console.error('[proofs] baseline lookup failed', { code: earlierError.code });
-        throw AppError.internal('We could not save your proof right now. Please try again.');
+        throw AppError.internal('Could not save your proof. Try again.');
       }
       isBaseline = !earlier || earlier.length === 0;
     }
@@ -887,7 +887,7 @@ export async function finalizeProof(args: FinalizeProofArgs): Promise<void> {
     .neq('id', proofId);
   if (seasonError) {
     console.error('[proofs] growth lookup failed', { code: seasonError.code });
-    throw AppError.internal('We could not save your proof right now. Please try again.');
+    throw AppError.internal('Could not save your proof. Try again.');
   }
   const seasonRows = (seasonProofs ?? []) as {
     id: string;
@@ -1025,13 +1025,13 @@ async function failPipelineAttempt(failure: PipelineFailure): Promise<never> {
   await refundReservation(admin, reservation, userId, proofDate);
   if (error instanceof AppError) {
     if (error.code === 'ai_unavailable') throw error;
-    throw new AppError('ai_unavailable', "Ollie couldn't finish checking that proof. Your recording is safe — please try again.", {
+    throw new AppError('ai_unavailable', "Ollie couldn't finish checking that proof. Your recording is safe. Try again.", {
       status: 502,
       retryable: true,
       cause: error,
     });
   }
-  throw new AppError('ai_unavailable', "Ollie couldn't finish checking that proof. Your recording is safe — please try again.", {
+  throw new AppError('ai_unavailable', "Ollie couldn't finish checking that proof. Your recording is safe. Try again.", {
     status: 502,
     retryable: true,
   });
@@ -1073,7 +1073,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
           reading.total_pages !== null
             ? `page ${Number(reading.current_page)} of ${Number(reading.total_pages)}`
             : `page ${Number(reading.current_page)}`;
-        practiceContext = `Reading "${reading.title}"${authors ? ` by ${authors}` : ''} — ${progress}`;
+        practiceContext = `Reading "${reading.title}"${authors ? ` by ${authors}` : ''}. ${progress}`;
       }
     } catch {
       practiceContext = null;
@@ -1337,7 +1337,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
     .single();
   if (updateError || !updated) {
     console.error('[proofs] awaiting_answer update failed', { code: updateError?.code });
-    throw AppError.internal('We could not save your proof right now. Please try again.');
+    throw AppError.internal('Could not save your proof. Try again.');
   }
   const summary = mapProofSummary(updated as Parameters<typeof mapProofSummary>[0]) as ProofSummary;
   const question: ProofQuestion = {
@@ -1522,7 +1522,7 @@ export async function submitProof(
     .order('created_at', { ascending: true });
   if (todayError) {
     console.error('[proofs] today proofs read failed', { code: todayError.code });
-    throw AppError.internal('We could not check your proof for today. Please try again.');
+    throw AppError.internal('Could not check your proof for today. Try again.');
   }
   const todayProofs = (todayProofsData ?? []) as TodayProofLite[];
 
@@ -1561,7 +1561,7 @@ export async function submitProof(
       .select('id');
     if (claimError) {
       console.error('[proofs] re-record claim failed', { code: claimError.code });
-      throw AppError.internal('We could not save your proof right now. Please try again.');
+      throw AppError.internal('Could not save your proof. Try again.');
     }
     if (!claimed || claimed.length === 0) {
       throw new AppError('proof_state_invalid', "You've already used your re-record for today.");
@@ -1576,7 +1576,7 @@ export async function submitProof(
       .select('id');
     if (discardError) {
       console.error('[proofs] discard take failed', { code: discardError.code });
-      throw AppError.internal('We could not save your proof right now. Please try again.');
+      throw AppError.internal('Could not save your proof. Try again.');
     }
     if (!discarded || discarded.length === 0) {
       throw new AppError('proof_state_invalid', "Today's proof is already recorded.");
@@ -1598,7 +1598,7 @@ export async function submitProof(
         .select('id');
       if (claimError) {
         console.error('[proofs] re-record claim failed', { code: claimError.code });
-        throw AppError.internal('We could not save your proof right now. Please try again.');
+        throw AppError.internal('Could not save your proof. Try again.');
       }
       if (!claimed || claimed.length === 0) {
         throw new AppError('proof_state_invalid', "You've already used your re-record for today.");
@@ -1624,7 +1624,7 @@ export async function submitProof(
       .maybeSingle();
     if (promptError) {
       console.error('[proofs] recall prompt read failed', { code: promptError.code });
-      throw AppError.internal('We could not load your recall questions. Please try again.');
+      throw AppError.internal('Could not load your recall questions. Try again.');
     }
     const prompt = promptData as {
       id: string;
@@ -1652,7 +1652,7 @@ export async function submitProof(
       .select('id');
     if (consumeError) {
       console.error('[proofs] recall prompt consume failed', { code: consumeError.code });
-      throw AppError.internal('We could not load your recall questions. Please try again.');
+      throw AppError.internal('Could not load your recall questions. Try again.');
     }
     if (!consumed || consumed.length === 0) throw expired;
 
@@ -1683,7 +1683,7 @@ export async function submitProof(
     });
     if (reserveError) {
       console.error('[proofs] upload reserve failed', { code: reserveError.code });
-      throw AppError.internal('We could not start your upload right now. Please try again.');
+      throw AppError.internal('Could not start your upload. Try again.');
     }
     const reserveRow = (Array.isArray(reserveData) ? reserveData[0] : reserveData) as
       | { allowed?: boolean; used?: number }
@@ -1718,7 +1718,7 @@ export async function submitProof(
     if (dupError) {
       console.error('[proofs] duplicate lookup failed', { code: dupError.code });
       await refundReservation(admin, reservation, userId, proofDate);
-      throw AppError.internal('We could not check that recording right now. Please try again.');
+      throw AppError.internal('Could not check that recording. Try again.');
     }
     if (duplicates && duplicates.length > 0) {
       // Duplicate audio keeps the upload consumed (spec §6.7 rule 7).
@@ -1731,7 +1731,7 @@ export async function submitProof(
     if (uploadError) {
       console.error('[proofs] storage upload failed', { code: uploadError.name });
       await refundReservation(admin, reservation, userId, proofDate);
-      throw new AppError('ai_unavailable', "We couldn't save that recording. Please try again.", {
+      throw new AppError('ai_unavailable', "Could not save that recording. Try again.", {
         status: 502,
         retryable: true,
       });
@@ -1799,7 +1799,7 @@ export async function submitProof(
       );
     }
     console.error('[proofs] insert failed', { code: insertError?.code });
-    throw AppError.internal('We could not save your proof right now. Please try again.');
+    throw AppError.internal('Could not save your proof. Try again.');
   }
   let proof = insertedData as ProofRow;
 
@@ -1829,7 +1829,7 @@ export async function submitProof(
       }
       await markFailed(admin, proofId, 'stt_unavailable');
       await refundReservation(admin, reservation, userId, proofDate);
-      throw new AppError('ai_unavailable', "We couldn't transcribe that recording. Please try recording again.", {
+      throw new AppError('ai_unavailable', "Could not transcribe that recording. Try recording again.", {
         status: 502,
         retryable: true,
       });
@@ -1849,12 +1849,12 @@ export async function submitProof(
       console.error('[proofs] transcript update failed', { code: transcriptError?.code });
       await markFailed(admin, proofId, 'ai_unavailable');
       await refundReservation(admin, reservation, userId, proofDate);
-      throw AppError.internal('We could not save your transcript right now. Please try again.');
+      throw AppError.internal('Could not save your transcript. Try again.');
     }
     proof = transcriptRow as ProofRow;
     if (wordCount(transcript) < MIN_TRANSCRIPT_WORDS) {
       await markFailed(admin, proofId, 'asr_unclear');
-      throw new AppError('asr_unclear', "We couldn't make out enough of that take. Try recording again.", {
+      throw new AppError('asr_unclear', "Could not make out enough of that take. Try recording again.", {
         status: 422,
         retryable: true,
       });
@@ -1963,7 +1963,7 @@ export async function submitAnswer(
   const admin = request.admin ?? createAdminClient();
   const now = request.now ?? new Date();
   const { userId, proofId } = request;
-  if (!isUuid(proofId)) throw AppError.notFound("We couldn't find that proof.");
+  if (!isUuid(proofId)) throw AppError.notFound("Could not find that proof.");
   const answerRoute = `POST /api/proofs/${proofId}/answer`;
   const idemKey = idempotencyKeyOf(request.idempotencyKey);
   if (idemKey) {
@@ -1972,7 +1972,7 @@ export async function submitAnswer(
   }
 
   let proof = await loadProof(admin, proofId);
-  if (!proof || proof.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof || proof.user_id !== userId) throw AppError.notFound("Could not find that proof.");
   if (proof.status === 'scored' || proof.status === 'needs_witness' || proof.status === 'rejected') {
     return { receipt: await getReceipt(userId, proofId, admin, now) };
   }
@@ -2031,11 +2031,11 @@ export async function submitAnswer(
 
   const checkin = await loadCheckin(admin, proof.checkin_id);
   if (!checkin || checkin.user_id !== userId) {
-    throw AppError.internal('We could not load your proof right now. Please try again.');
+    throw AppError.internal('Could not load your proof. Try again.');
   }
   const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
   if (!skillEntry) {
-    throw AppError.internal('We could not load your skill right now. Please try again.');
+    throw AppError.internal('Could not load your skill. Try again.');
   }
   const { skill, plan } = skillEntry;
   const profile = await getProfile(userId, admin);
@@ -2073,7 +2073,7 @@ export async function submitAnswer(
       .upload(answerPath, audioBytes, { contentType: audioMime, upsert: true });
     if (uploadError) {
       console.error('[proofs] answer upload failed', { code: uploadError.name });
-      throw new AppError('ai_unavailable', "We couldn't save that answer. Please try again.", {
+      throw new AppError('ai_unavailable', "Could not save that answer. Try again.", {
         status: 502,
         retryable: true,
       });
@@ -2095,7 +2095,7 @@ export async function submitAnswer(
     answerText = typedText;
     answerAudioPath = null;
   } else if (audioFile && audioBytes && audioMime) {
-    const retryMessage = "We couldn't hear that answer. Try recording again or type it.";
+    const retryMessage = "Could not hear that answer. Try recording again or type it.";
     let stt: Awaited<ReturnType<typeof transcribeAudio>>;
     try {
       stt = await transcribeAudio({
@@ -2118,7 +2118,7 @@ export async function submitAnswer(
     answerText = typeof stt.transcript === 'string' ? stt.transcript.trim() : '';
     if (wordCount(answerText) < 1) {
       await removeStorageObject(admin, answerPath);
-      throw new AppError('asr_unclear', "We couldn't make out that answer. Try recording again or type it.", {
+      throw new AppError('asr_unclear', "Could not make out that answer. Try recording again or type it.", {
         status: 422,
         retryable: true,
       });
@@ -2159,13 +2159,13 @@ export async function submitAnswer(
       if ((GLOBAL_AI_CODES as readonly string[]).includes(error.code) || error.code === 'ai_unavailable') {
         throw error;
       }
-      throw new AppError('ai_unavailable', "Ollie couldn't check that answer. Please try again.", {
+      throw new AppError('ai_unavailable', "Ollie couldn't check that answer. Try again.", {
         status: 502,
         retryable: true,
         cause: error,
       });
     }
-    throw new AppError('ai_unavailable', "Ollie couldn't check that answer. Please try again.", {
+    throw new AppError('ai_unavailable', "Ollie couldn't check that answer. Try again.", {
       status: 502,
       retryable: true,
     });
@@ -2255,10 +2255,10 @@ export async function retryProof(
   const admin = input.admin ?? createAdminClient();
   const now = input.now ?? new Date();
   const { userId, proofId } = input;
-  if (!isUuid(proofId)) throw AppError.notFound("We couldn't find that proof.");
+  if (!isUuid(proofId)) throw AppError.notFound("Could not find that proof.");
 
   let proof = await loadProof(admin, proofId);
-  if (!proof || proof.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof || proof.user_id !== userId) throw AppError.notFound("Could not find that proof.");
 
   const errorCode = proof.error_code ?? '';
   if (
@@ -2293,22 +2293,22 @@ export async function retryProof(
     .select('id');
   if (resetError) {
     console.error('[proofs] retry reset failed', { code: resetError.code });
-    throw AppError.internal('We could not retry that proof right now. Please try again.');
+    throw AppError.internal('Could not retry that proof. Try again.');
   }
   if (!resetRows || resetRows.length === 0) {
     throw new AppError('proof_state_invalid', "This proof can't be retried.");
   }
   const reloaded = await loadProof(admin, proof.id);
-  if (!reloaded) throw AppError.notFound("We couldn't find that proof.");
+  if (!reloaded) throw AppError.notFound("Could not find that proof.");
   proof = reloaded;
 
   const checkin = await loadCheckin(admin, proof.checkin_id);
   if (!checkin || checkin.user_id !== userId) {
-    throw AppError.internal('We could not load your proof right now. Please try again.');
+    throw AppError.internal('Could not load your proof. Try again.');
   }
   const skillEntry = await getSkillAndPlanById(userId, checkin.skill_id, admin);
   if (!skillEntry) {
-    throw AppError.internal('We could not load your skill right now. Please try again.');
+    throw AppError.internal('Could not load your skill. Try again.');
   }
   const { skill, plan } = skillEntry;
   const profile = await getProfile(userId, admin);
@@ -2322,7 +2322,7 @@ export async function retryProof(
     .download(proof.audio_path as string);
   if (downloadError || !blob) {
     await markFailed(admin, proof.id, 'ai_unavailable');
-    throw new AppError('ai_unavailable', "We couldn't load that recording. Please try again.", {
+    throw new AppError('ai_unavailable', "Could not load that recording. Try again.", {
       status: 502,
       retryable: true,
     });
@@ -2352,7 +2352,7 @@ export async function retryProof(
         throw error;
       }
       await markFailed(admin, proof.id, 'stt_unavailable');
-      throw new AppError('ai_unavailable', "We couldn't transcribe that recording. Please try again.", {
+      throw new AppError('ai_unavailable', "Could not transcribe that recording. Try again.", {
         status: 502,
         retryable: true,
       });
@@ -2362,7 +2362,7 @@ export async function retryProof(
     requestIds = mergeIds(requestIds, [stt.requestId]);
     if (wordCount(transcript) < MIN_TRANSCRIPT_WORDS) {
       await markFailed(admin, proof.id, 'asr_unclear');
-      throw new AppError('asr_unclear', "We couldn't make out enough of that take. Try recording again.", {
+      throw new AppError('asr_unclear', "Could not make out enough of that take. Try recording again.", {
         status: 422,
         retryable: true,
       });
@@ -2379,7 +2379,7 @@ export async function retryProof(
       .single();
     if (transcriptError || !transcriptRow) {
       console.error('[proofs] retry transcript update failed', { code: transcriptError?.code });
-      throw AppError.internal('We could not save your transcript right now. Please try again.');
+      throw AppError.internal('Could not save your transcript. Try again.');
     }
     proof = transcriptRow as ProofRow;
   }
@@ -2420,7 +2420,7 @@ export async function getAudioUrl(
   kind: 'proof' | 'answer',
   admin: SupabaseClient = createAdminClient(),
 ): Promise<AudioUrlResult> {
-  if (!isUuid(proofId)) throw AppError.notFound("We couldn't find that proof.");
+  if (!isUuid(proofId)) throw AppError.notFound("Could not find that proof.");
   const { data, error } = await admin
     .from('proofs')
     .select('id, user_id, crew_id, proof_date, status, audio_path, answer_audio_path')
@@ -2428,7 +2428,7 @@ export async function getAudioUrl(
     .maybeSingle();
   if (error) {
     console.error('[proofs] audio-url proof read failed', { code: error.code });
-    throw AppError.internal('We could not load that recording right now. Please try again.');
+    throw AppError.internal('Could not load that recording. Try again.');
   }
   const proof = data as {
     id: string;
@@ -2439,7 +2439,7 @@ export async function getAudioUrl(
     audio_path: string | null;
     answer_audio_path: string | null;
   } | null;
-  if (!proof) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof) throw AppError.notFound("Could not find that proof.");
 
   if (proof.user_id !== userId) {
     await assertCanViewProof(
@@ -2477,9 +2477,9 @@ export async function getProofQuestion(
   proofId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<ProofQuestionResponse> {
-  if (!isUuid(proofId)) throw AppError.notFound("We couldn't find that proof.");
+  if (!isUuid(proofId)) throw AppError.notFound("Could not find that proof.");
   const proof = await loadProof(admin, proofId);
-  if (!proof || proof.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof || proof.user_id !== userId) throw AppError.notFound("Could not find that proof.");
   if (proof.status !== 'awaiting_answer') {
     throw new AppError('proof_state_invalid', "Ollie isn't waiting on an answer for this proof.");
   }

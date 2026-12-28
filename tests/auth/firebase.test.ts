@@ -261,7 +261,7 @@ describe('verifyFirebaseIdToken', () => {
 
   it('never leaks JWT internals in the error message', async () => {
     const error = await expectUnauthorized(verify(await signToken({ audience: 'nope' })));
-    expect(error.message).toBe("Google sign-in couldn't be verified. Please try again.");
+    expect(error.message).toBe("Google sign-in couldn't be verified. Try again.");
   });
 
   it('throws not_configured (503) naming the env var when the project id is missing', async () => {
@@ -327,7 +327,7 @@ describe('verifyFirebaseIdToken', () => {
     expect(appError.code).toBe('internal_error');
     expect(appError.status).toBe(503);
     expect(appError.retryable).toBe(true);
-    expect(appError.message).toBe('Google sign-in is unavailable right now. Please try again.');
+    expect(appError.message).toBe('Google sign-in is unavailable. Try again.');
     expect(appError.message).not.toContain(token.slice(0, 16));
   });
 

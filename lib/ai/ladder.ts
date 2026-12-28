@@ -312,12 +312,12 @@ export function buildTemplateLadder(input: {
 
   return {
     levels,
-    starterTask: `Spend ${minutes} minutes today on one tiny ${skill} task: write down the single idea you want to practise, try one example, and say out loud what was easy and what was hard.`,
-    firstWeekPlan: `Day 1: get oriented and record one small ${skill} example (${minutes} min). Day 2: practise a core ${skill} step and fix one mistake. Day 3: try a fresh ${skill} problem on your own. Day 4: explain a ${skill} idea out loud to a friend. Day 5: name one limitation in your ${skill} practice and try a new approach. Day 6: redo an earlier exercise and compare what changed. Day 7: review your week and pick the next milestone for ${skill}.`,
+    starterTask: `Try one small ${skill} task for ${minutes} minutes. Write the idea, try one example, say what felt easy or hard.`,
+    firstWeekPlan: `Day 1: record one small ${skill} example (${minutes} min). Day 2: practise one core step. Day 3: try a fresh problem alone. Day 4: explain one idea out loud. Day 5: name one limit and try a new approach. Day 6: redo an earlier exercise. Day 7: pick your next milestone.`,
     cheatSheet: [
-      `Start every session by saying what ${skill} idea you are practising in one line.`,
-      `When stuck in ${skill}, write the exact step or word that confused you, then try one concrete fix.`,
-      `End by redoing one earlier ${skill} exercise from memory and noting what improved.`,
+      `Name the ${skill} idea you are practising before you start.`,
+      `When stuck, write the exact step that confused you. Try one concrete fix.`,
+      `End by redoing one earlier exercise from memory. Note what improved.`,
     ],
     source: 'template',
   };

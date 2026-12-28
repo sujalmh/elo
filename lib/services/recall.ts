@@ -150,11 +150,11 @@ export async function getRecallQuestions(
     .maybeSingle();
   if (checkinError) {
     console.error('[recall] checkin read failed', { code: checkinError.code });
-    throw AppError.internal('We could not load your check-in. Please try again.');
+    throw AppError.internal('Could not load your check-in. Try again.');
   }
   const checkin = checkinData as CheckinRow | null;
   if (!checkin || checkin.user_id !== userId) {
-    throw AppError.notFound("We couldn't find that check-in.");
+    throw AppError.notFound("Could not find that check-in.");
   }
 
   const today = proofDateFor(now);
@@ -174,7 +174,7 @@ export async function getRecallQuestions(
     .limit(1);
   if (activeError) {
     console.error('[recall] active proof read failed', { code: activeError.code });
-    throw AppError.internal('We could not check your proof status. Please try again.');
+    throw AppError.internal('Could not check your proof status. Try again.');
   }
   if (Array.isArray(activeProof) && activeProof.length > 0) {
     throw AppError.conflict('proof_state_invalid', 'You already started your proof for this check-in.');
@@ -189,7 +189,7 @@ export async function getRecallQuestions(
     .eq('proof_date', today);
   if (otherProofsError) {
     console.error('[recall] today proofs read failed', { code: otherProofsError.code });
-    throw AppError.internal('We could not check your proof status. Please try again.');
+    throw AppError.internal('Could not check your proof status. Try again.');
   }
   const otherRanked = ((otherProofs ?? []) as Array<{
     id: string;
@@ -232,7 +232,7 @@ export async function getRecallQuestions(
     .lt('proof_date', today);
   if (skillCheckinsError) {
     console.error('[recall] checkins read failed', { code: skillCheckinsError.code });
-    throw AppError.internal('We could not load your earlier proofs. Please try again.');
+    throw AppError.internal('Could not load your earlier proofs. Try again.');
   }
   const sameSkillCheckinIds = ((skillCheckins ?? []) as { id: string }[]).map((row) => row.id);
   const { data: proofRows, error: proofError } = sameSkillCheckinIds.length
@@ -251,7 +251,7 @@ export async function getRecallQuestions(
     : { data: [], error: null };
   if (proofError) {
     console.error('[recall] earlier proofs read failed', { code: proofError.code });
-    throw AppError.internal('We could not load your earlier proofs. Please try again.');
+    throw AppError.internal('Could not load your earlier proofs. Try again.');
   }
 
   const earlierProofs: RecallEarlierProof[] = ((proofRows ?? []) as EarlierProofRow[])
@@ -323,7 +323,7 @@ export async function getRecallQuestions(
       admin,
       audioPaths.filter((path): path is string => typeof path === 'string'),
     );
-    throw AppError.internal('We could not save your recall questions. Please try again.');
+    throw AppError.internal('Could not save your recall questions. Try again.');
   }
 
   const audioUrls: [string | null, string | null] = [null, null];

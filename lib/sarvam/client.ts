@@ -90,7 +90,7 @@ export interface AiCallContext {
 export async function assertAiAllowed(ctx: AiCallContext, now: Date = new Date()): Promise<SarvamEnv> {
   const settings = getEnv();
   if (settings.aiDisabled) {
-    throw new AppError('ai_disabled', 'Ollie is switched off right now. Please try again later.', {
+    throw new AppError('ai_disabled', 'Ollie is off. Try again later.', {
       status: 503,
       retryable: false,
     });
@@ -113,7 +113,7 @@ export async function assertAiAllowed(ctx: AiCallContext, now: Date = new Date()
       if (typeof value === 'number' && Number.isFinite(value)) total += value;
     }
     if (total >= settings.dailyAiBudgetInr) {
-      throw new AppError('budget_guard', "Ollie has reached today's AI budget. Please try again tomorrow.", {
+      throw new AppError('budget_guard', "Ollie is resting for today. Try again tomorrow.", {
         status: 503,
         retryable: false,
       });
@@ -124,7 +124,7 @@ export async function assertAiAllowed(ctx: AiCallContext, now: Date = new Date()
 }
 
 export function creditsExhaustedError(cause?: unknown): AppError {
-  return new AppError('credits_exhausted', "Ollie's AI credits are exhausted right now. Please try again later.", {
+  return new AppError('credits_exhausted', "Ollie is unavailable. Try again later.", {
     status: 402,
     retryable: false,
     cause,

@@ -78,7 +78,7 @@ function roundTo(value: number, digits: number): number {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[skillOverview] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load your skill right now. Please try again.');
+  throw AppError.internal('Could not load your skill. Try again.');
 }
 
 function weekdayFor(date: string): number {

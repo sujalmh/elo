@@ -142,7 +142,7 @@ function roundTo(value: number, digits: number): number {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[crewOverview] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load your Crew right now. Please try again.');
+  throw AppError.internal('Could not load your Crew. Try again.');
 }
 
 export async function getCrewOverview(
@@ -159,7 +159,7 @@ export async function getCrewOverview(
     .maybeSingle();
   if (viewerError) {
     console.error('[crewOverview] membership read failed', { code: viewerError.code });
-    throw AppError.internal('We could not load your Crew. Please try again.');
+    throw AppError.internal('Could not load your Crew. Try again.');
   }
   const viewerRow = viewerData as ViewerMembershipRow | null;
   if (!viewerRow || (viewerRow.role !== 'admin' && viewerRow.role !== 'member')) {
@@ -383,7 +383,7 @@ export async function getCrewOverview(
 
   const ranked: DailyBoardEntry[] = seasonLeague.dailyBoard.entries.map((entry) => {
     const proof = proofById.get(entry.proofId);
-    if (!proof) throw AppError.internal('We could not load today’s board.');
+    if (!proof) throw AppError.internal('Could not load today’s board.');
     const checkin = checkinById.get(proof.checkin_id) ?? null;
     const checks = mapChecksFromRow(proof);
     const plan = planForCheckin(entry.memberId, checkin);
@@ -493,7 +493,7 @@ export async function getCrewOverview(
   const rows: LeagueRow[] = memberIds
     .map((userId) => {
       const result = leagueResultById.get(userId);
-      if (!result) throw AppError.internal('We could not load the Season League.');
+      if (!result) throw AppError.internal('Could not load the Season League.');
       const eligible = result.eligible;
       return {
         ...memberBase(userId),

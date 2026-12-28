@@ -95,9 +95,9 @@ describe('English daily brief', () => {
     expect(copy.text).toContain('Season 1, day 3');
     expect(copy.text).toContain('From memory');
     expect(copy.text).toContain('Let Ollie quiz you on something you practised earlier.');
-    expect(copy.text).toContain('Today: Guitar — Switch chords cleanly.');
+    expect(copy.text).toContain('Today: Guitar. Switch chords cleanly.');
     expect(copy.text).toContain('2-day streak.');
-    expect(copy.text).toContain('Ready — log practice and tell me about it.');
+    expect(copy.text).toContain('Ready. Log practice and tell me about it.');
     expect(codePoints(copy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
   });
 
@@ -150,7 +150,7 @@ describe('English daily brief', () => {
       }),
     );
     expect(codePoints(copy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
-    expect(copy.text).toContain('Today: Guitar — I can switch between two basic');
+    expect(copy.text).toContain('Today: Guitar. I can switch between two basic');
     expect(copy.text).toContain('From memory');
     expect(copy.text).toContain('Fresh start today.');
     expect(copy.text).toMatch(/Ready/);
@@ -160,7 +160,7 @@ describe('English daily brief', () => {
     const shortCanDo = 'I can hold down the E minor chord and switch cleanly to G';
     const shortCopy = buildOllieBriefCopy(input({ focus: shortCanDo, state: 'ready' }));
     expect(codePoints(shortCopy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
-    expect(shortCopy.text).toContain(`Today: Guitar — ${shortCanDo}.`);
+    expect(shortCopy.text).toContain(`Today: Guitar. ${shortCanDo}.`);
     expect(shortCopy.text).not.toContain('….');
 
     const longCanDo = 'I can switch between two basic open chords smoothly within four beats';
@@ -168,7 +168,7 @@ describe('English daily brief', () => {
       input({ displayName: 'QA Ollie', focus: longCanDo, streak: 0, state: 'ready' }),
     );
     expect(codePoints(longCopy.text)).toBeLessThanOrEqual(OLLIE_BRIEF_MAX_CHARS);
-    expect(longCopy.text).toContain(`Today: Guitar — ${longCanDo}.`);
+    expect(longCopy.text).toContain(`Today: Guitar. ${longCanDo}.`);
     expect(longCopy.text).toContain('From memory');
     expect(longCopy.text).toContain('Fresh start today.');
     expect(longCopy.text).toMatch(/Ready/);
@@ -179,14 +179,14 @@ describe('English daily brief', () => {
     const custom = 'I can play open strings with a steady downstroke. Practice it slowly every day.';
     const original = input({ focus: custom, streak: 0, state: 'ready' });
     const copy = buildOllieBriefCopy(original);
-    expect(copy.text).toContain('Today: Guitar — I can play open strings with a steady downstroke. Practice it slowly every day.');
+    expect(copy.text).toContain('Today: Guitar. I can play open strings with a steady downstroke. Practice it slowly every day.');
     expect(copy.text).not.toContain('day..');
     expect(original.focus).toBe(custom);
 
     for (const raw of ['Name every string!', 'Hold the barre chord?', 'Play it slowly…', 'स्ट्रुम धीरे-धीरे करें।']) {
       const clean = raw.replace(/[\s.!?…।]+$/u, '');
       const joined = buildOllieBriefCopy(input({ focus: raw, streak: 0, state: 'ready' }));
-      expect(joined.text).toContain(`Today: Guitar — ${clean}.`);
+      expect(joined.text).toContain(`Today: Guitar. ${clean}.`);
       expect(joined.text).not.toContain(`${clean}..`);
     }
 

@@ -28,7 +28,7 @@ export interface FirebaseIdentity {
 
 /** Safe, generic failure for an ID token that could not be verified. Always HTTP 401. */
 export class FirebaseTokenError extends AppError {
-  constructor(message = "Google sign-in couldn't be verified. Please try again.") {
+  constructor(message = "Google sign-in couldn't be verified. Try again.") {
     super('unauthorized', message);
     this.name = 'FirebaseTokenError';
   }
@@ -70,7 +70,7 @@ function unauthorized(): FirebaseTokenError {
 }
 
 function unavailable(): AppError {
-  return new AppError('internal_error', 'Google sign-in is unavailable right now. Please try again.', {
+  return new AppError('internal_error', 'Google sign-in is unavailable. Try again.', {
     status: 503,
   });
 }

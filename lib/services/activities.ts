@@ -52,7 +52,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[activities] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load or save your activities right now. Please try again.');
+  throw AppError.internal('Could not load or save your activities. Try again.');
 }
 
 const isoDateTimeSchema = z
@@ -383,7 +383,7 @@ async function summaryForOne(
   now: Date,
 ): Promise<ActivitySummary> {
   const [summary] = await buildSummaries(admin, [activity], userId, now);
-  if (!summary) throw AppError.internal('We could not load that activity right now.');
+  if (!summary) throw AppError.internal('Could not load that activity.');
   return summary;
 }
 
@@ -455,7 +455,7 @@ export async function createActivity(
       .maybeSingle();
     if (skillError) dbFail('create skill read', skillError);
     const skill = (skillData as { id: string; name: string } | null) ?? null;
-    if (!skill) throw AppError.notFound("We couldn't find that skill.");
+    if (!skill) throw AppError.notFound("Could not find that skill.");
 
     const { data: inserted, error: insertError } = await admin
       .from('activities')
@@ -550,7 +550,7 @@ export async function updateActivity(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<ActivityMutationResponse> {
-  if (!UUID_PATTERN.test(activityId)) throw AppError.notFound("We couldn't find that activity.");
+  if (!UUID_PATTERN.test(activityId)) throw AppError.notFound("Could not find that activity.");
   const data = parseInput(updateActivitySchema, input, 'Activity update');
 
   const { data: existingData, error: existingError } = await admin
@@ -560,12 +560,12 @@ export async function updateActivity(
     .maybeSingle();
   if (existingError) dbFail('update read', existingError);
   const existing = (existingData as ActivityRow | null) ?? null;
-  if (!existing) throw AppError.notFound("We couldn't find that activity.");
+  if (!existing) throw AppError.notFound("Could not find that activity.");
   if (existing.cancelled_at) throw AppError.conflict('conflict', 'This activity was already cancelled.');
 
   // Authorization: owner for individual activities; creator or Crew admin for Crew activities.
   if (existing.kind === 'skill') {
-    if (existing.owner_user_id !== userId) throw AppError.notFound("We couldn't find that activity.");
+    if (existing.owner_user_id !== userId) throw AppError.notFound("Could not find that activity.");
   } else if (existing.created_by !== userId) {
     const { data: memberData, error: memberError } = await admin
       .from('crew_members')
@@ -633,7 +633,7 @@ export async function respondToActivity(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<ActivityMutationResponse> {
-  if (!UUID_PATTERN.test(activityId)) throw AppError.notFound("We couldn't find that activity.");
+  if (!UUID_PATTERN.test(activityId)) throw AppError.notFound("Could not find that activity.");
   const data = parseInput(respondActivitySchema, input, 'Activity response');
 
   const { data: activityData, error: activityError } = await admin
@@ -643,7 +643,7 @@ export async function respondToActivity(
     .maybeSingle();
   if (activityError) dbFail('respond activity read', activityError);
   const activity = (activityData as ActivityRow | null) ?? null;
-  if (!activity || activity.cancelled_at) throw AppError.notFound("We couldn't find that activity.");
+  if (!activity || activity.cancelled_at) throw AppError.notFound("Could not find that activity.");
 
   const { data: participantData, error: participantError } = await admin
     .from('activity_participants')

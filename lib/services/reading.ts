@@ -100,7 +100,7 @@ interface ReadingSessionRow {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[reading] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load or save your Reading right now. Please try again.');
+  throw AppError.internal('Could not load or save your Reading. Try again.');
 }
 
 /* ------------------------------------------------------------------ */
@@ -411,7 +411,7 @@ async function assertReadingSkill(admin: SupabaseClient, userId: string, skillId
     .maybeSingle();
   if (error) dbFail('skill read', error);
   const skill = (data as SkillRowLite | null) ?? null;
-  if (!skill) throw AppError.notFound("We couldn't find that skill.");
+  if (!skill) throw AppError.notFound("Could not find that skill.");
   const ids = await readingSkillMap(admin, [skill]);
   if (!ids.has(skill.id)) {
     throw AppError.validation('Books live inside your Reading skill. Add Reading to your shelf first.');
@@ -517,7 +517,7 @@ export async function updateReadingEntry(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<ReadingEntryResponse> {
-  if (!UUID_PATTERN.test(entryId)) throw AppError.notFound("We couldn't find that book.");
+  if (!UUID_PATTERN.test(entryId)) throw AppError.notFound("Could not find that book.");
   const data = parseInput(updateReadingEntrySchema, input, 'Reading entry update');
 
   const { data: existingData, error: existingError } = await admin
@@ -528,7 +528,7 @@ export async function updateReadingEntry(
     .maybeSingle();
   if (existingError) dbFail('entry read', existingError);
   const existing = (existingData as ReadingEntryRow | null) ?? null;
-  if (!existing) throw AppError.notFound("We couldn't find that book on your shelf.");
+  if (!existing) throw AppError.notFound("Could not find that book on your shelf.");
 
   const nextTotal = data.totalPages !== undefined ? data.totalPages : existing.total_pages;
   let nextCurrent = data.currentPage !== undefined ? data.currentPage : Number(existing.current_page);
@@ -591,7 +591,7 @@ export async function logReadingSession(
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
 ): Promise<ReadingSessionResponse> {
-  if (!UUID_PATTERN.test(entryId)) throw AppError.notFound("We couldn't find that book.");
+  if (!UUID_PATTERN.test(entryId)) throw AppError.notFound("Could not find that book.");
   const data = parseInput(logReadingSessionSchema, input, 'Reading session');
 
   const { data: entryData, error: entryError } = await admin
@@ -602,7 +602,7 @@ export async function logReadingSession(
     .maybeSingle();
   if (entryError) dbFail('session entry read', entryError);
   const entry = (entryData as ReadingEntryRow | null) ?? null;
-  if (!entry) throw AppError.notFound("We couldn't find that book on your shelf.");
+  if (!entry) throw AppError.notFound("Could not find that book on your shelf.");
 
   const proofDate = proofDateFor(now);
   const { data: sessionData, error: sessionError } = await admin

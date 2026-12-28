@@ -31,7 +31,7 @@ const REMOVE_CHUNK = 100;
 const LIST_PAGE = 1000;
 const MAX_LIST_DEPTH = 6;
 
-const DELETE_FAILED_MESSAGE = 'We could not delete your account. Please try again.';
+const DELETE_FAILED_MESSAGE = 'Could not delete your account. Try again.';
 
 interface ProofStorageRow {
   id: string;

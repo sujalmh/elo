@@ -82,7 +82,7 @@ export class AppError extends Error {
     this.details = options.details;
   }
 
-  static unauthorized(message = 'Please sign in to continue.'): AppError {
+  static unauthorized(message = 'Sign in to continue.'): AppError {
     return new AppError('unauthorized', message);
   }
 
@@ -90,7 +90,7 @@ export class AppError extends Error {
     return new AppError('forbidden', message);
   }
 
-  static notFound(message = "We couldn't find that."): AppError {
+  static notFound(message = "Could not find that."): AppError {
     return new AppError('not_found', message);
   }
 
@@ -102,7 +102,7 @@ export class AppError extends Error {
     return new AppError(code, message);
   }
 
-  static rateLimited(message = 'Too many tries. Please wait a moment and try again.'): AppError {
+  static rateLimited(message = 'Too many tries. Wait a moment and try again.'): AppError {
     return new AppError('rate_limited', message);
   }
 
@@ -111,7 +111,7 @@ export class AppError extends Error {
     return new AppError('not_configured', `Elo isn't fully set up on the server yet.${suffix}`);
   }
 
-  static internal(message = 'Something went wrong on our side. Please try again.'): AppError {
+  static internal(message = 'Something went wrong. Try again.'): AppError {
     return new AppError('internal_error', message);
   }
 }
@@ -144,7 +144,7 @@ export function toApiErrorBody(error: unknown, requestId?: string): { status: nu
     body: {
       error: {
         code: 'internal_error',
-        message: 'Something went wrong on our side. Please try again.',
+        message: 'Something went wrong. Try again.',
         ...(requestId ? { requestId } : {}),
         retryable: true,
       },

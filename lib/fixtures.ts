@@ -245,7 +245,7 @@ export const fixtureReceiptRiyaDay2: ReceiptResponse = {
     scoredAt: '2026-12-26T14:03:09.000Z',
   },
   feedback: {
-    ollieLine: 'Keep that pinky slow on the C change, Riya. Prove it again tomorrow!',
+    ollieLine: 'Keep that pinky slow on the C change, Riya. Prove it again tomorrow.',
     perCheck: {
       evidence: 'You named the exact change and what you did: slowed down with your thumb behind the neck.',
       explain: 'You gave a clear next attempt: place the pinky first and count out loud.',

@@ -14,6 +14,7 @@ import {
   normalizePreferredTime,
   ollieChatRequestSchema,
   ollieSpeakRequestSchema,
+  sanitizeMultilineReplyText,
   sanitizeProposal,
   sanitizeReplyText,
   sanitizeSuggestions,
@@ -356,7 +357,7 @@ describe('fallbackCoachReply', () => {
     const state = groundState();
     const result = fallbackCoachReply(state);
     expect(result.reply).toContain('Guitar');
-    expect(result.reply).toContain('20-minute plan');
+    expect(result.reply).toContain('Your plan is 20 minutes');
     expect(result.suggestions).toContain('Switch to Python');
     expect(defaultCoachSuggestions(state)[0]).toBe('What should I practise next?');
   });
@@ -386,7 +387,7 @@ describe('fallbackCoachReply', () => {
     expect(result.reply).toContain('7.5/10');
     expect(result.reply).toContain('90 min');
     expect(result.reply).toContain('2-day streak');
-    expect(result.reply).toContain('20-minute session');
+    expect(result.reply).toContain('Do 20 minutes today');
     expect(result.reply.length).toBeLessThanOrEqual(400);
     expect(result.suggestions[0]).toBe('What should I focus on?');
   });
@@ -411,9 +412,9 @@ describe('fallbackCoachReply', () => {
       },
     });
     const result = fallbackCoachReply(state);
-    expect(result.reply).toContain('just getting started');
+    expect(result.reply).toContain('getting started');
     expect(result.reply).toContain('Guitar');
-    expect(result.reply).toContain('first step');
+    expect(result.reply).toContain('Try one short session');
     expect(result.reply).not.toContain('undefined');
     expect(result.reply).not.toContain('null');
   });
@@ -518,9 +519,13 @@ describe('speech cleanup + suggestions', () => {
     expect(toppedUp).toEqual(['Only one', 'Fallback one']);
     const long = sanitizeSuggestions(['x'.repeat(100), 'second'], ['a', 'b']);
     expect(long[0].length).toBeLessThanOrEqual(48);
+    expect(sanitizeMultilineReplyText('  Count to four slowly\nPlay one chord cleanly\nRecord the last bar\n')).toBe(
+      'Count to four slowly\nPlay one chord cleanly\nRecord the last bar',
+    );
+    expect(sanitizeMultilineReplyText('', 'Fallback line')).toBe('Fallback line');
     expect(defaultOnboardingSuggestions(emptyProposal())).toEqual(['Guitar', 'Python', 'UPSC', 'Cooking']);
     expect(defaultOnboardingSuggestions(proposalWith())).toEqual([
-      'Looks good — start',
+      'Looks good',
       'Add another skill',
       'Change my time',
     ]);

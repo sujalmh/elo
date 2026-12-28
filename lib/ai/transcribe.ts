@@ -30,7 +30,7 @@ export interface TranscribeAudioResult {
   requestId: string | null;
 }
 
-export const STT_UNAVAILABLE_MESSAGE = 'Ollie couldn’t hear that clearly. Please try again.';
+export const STT_UNAVAILABLE_MESSAGE = 'Ollie couldn’t hear that clearly. Try again.';
 
 export async function transcribeAudio(input: TranscribeAudioInput): Promise<TranscribeAudioResult> {
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);

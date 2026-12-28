@@ -122,7 +122,7 @@ describe('refreshMobileSession', () => {
         'unauthorized',
         401,
       );
-      expect(error.message).toBe('Your session has expired. Please sign in again.');
+      expect(error.message).toBe('Your session has expired. Sign in again.');
       expect(JSON.stringify(log.mock.calls)).not.toContain('refresh-secret-value');
     } finally {
       log.mockRestore();

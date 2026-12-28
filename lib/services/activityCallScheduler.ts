@@ -36,7 +36,7 @@ const CLAIM_LIMIT = 20;
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[activityCallScheduler] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('The activity call scheduler could not run right now.');
+  throw AppError.internal('The activity call scheduler could not run.');
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

@@ -130,7 +130,7 @@ export async function createCheckin(
     .maybeSingle();
   if (existingError) {
     logFailure('existing read', existingError);
-    throw AppError.internal('We could not save your check-in. Please try again.');
+    throw AppError.internal('Could not save your check-in. Try again.');
   }
   if (existing) {
     throw new AppError('already_checked_in', `You already logged ${skill.name} today. Your practice is set.`);
@@ -144,7 +144,7 @@ export async function createCheckin(
     .eq('proof_date', proofDate);
   if (todayProofsError) {
     logFailure('today proofs read', todayProofsError);
-    throw AppError.internal('We could not save your check-in. Please try again.');
+    throw AppError.internal('Could not save your check-in. Try again.');
   }
   const rankedProofToday = ((todayProofsData ?? []) as Array<{
     id: string;
@@ -213,7 +213,7 @@ export async function createCheckin(
       .maybeSingle();
     if (readingError) {
       logFailure('reading entry read', readingError);
-      throw AppError.internal('We could not save your check-in. Please try again.');
+      throw AppError.internal('Could not save your check-in. Try again.');
     }
     const readingEntry = readingData as { id: string; user_id: string; skill_id: string } | null;
     if (!readingEntry) {
@@ -245,7 +245,7 @@ export async function createCheckin(
       throw new AppError('already_checked_in', `You already logged ${skill.name} today. Your practice is set.`);
     }
     logFailure('create', insertError);
-    throw AppError.internal('We could not save your check-in. Please try again.');
+    throw AppError.internal('Could not save your check-in. Try again.');
   }
 
   const checkin = inserted as CheckinRow;
@@ -324,7 +324,7 @@ export async function getCheckinContext(
   checkinId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<CheckinContextResponse> {
-  if (!isUuid(checkinId)) throw AppError.notFound("We couldn't find that practice log.");
+  if (!isUuid(checkinId)) throw AppError.notFound("Could not find that practice log.");
   const { data, error } = await admin
     .from('checkins')
     .select(CHECKIN_FULL_COLUMNS)
@@ -333,10 +333,10 @@ export async function getCheckinContext(
     .maybeSingle();
   if (error) {
     logFailure('context read', error);
-    throw AppError.internal('We could not load your practice log. Please try again.');
+    throw AppError.internal('Could not load your practice log. Try again.');
   }
   const row = data as CheckinRow | null;
-  if (!row) throw AppError.notFound("We couldn't find that practice log.");
+  if (!row) throw AppError.notFound("Could not find that practice log.");
 
   const entry = await getSkillAndPlanById(userId, row.skill_id, admin);
   if (!entry) {
@@ -424,7 +424,7 @@ export async function setCheckinPhoto(
   photo: PracticePhotoInput,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<CheckinPhotoResult> {
-  if (!isUuid(checkinId)) throw AppError.notFound("We couldn't find that practice log.");
+  if (!isUuid(checkinId)) throw AppError.notFound("Could not find that practice log.");
   validatePracticePhoto(photo);
 
   const { data, error } = await admin
@@ -435,10 +435,10 @@ export async function setCheckinPhoto(
     .maybeSingle();
   if (error) {
     logFailure('photo checkin read', error);
-    throw AppError.internal('We could not save your photo right now. Please try again.');
+    throw AppError.internal('Could not save your photo. Try again.');
   }
   const row = data as { id: string; user_id: string; proof_date: string; photo_path: string | null } | null;
-  if (!row) throw AppError.notFound("We couldn't find that practice log.");
+  if (!row) throw AppError.notFound("Could not find that practice log.");
 
   const stored = await storePracticePhoto(admin, {
     userId,
@@ -475,7 +475,7 @@ export async function getCheckinPhoto(
   checkinId: string,
   admin: SupabaseClient = createAdminClient(),
 ): Promise<CheckinPhotoResult> {
-  if (!isUuid(checkinId)) throw AppError.notFound("We couldn't find that practice log.");
+  if (!isUuid(checkinId)) throw AppError.notFound("Could not find that practice log.");
   const { data, error } = await admin
     .from('checkins')
     .select('id, photo_path')
@@ -484,10 +484,10 @@ export async function getCheckinPhoto(
     .maybeSingle();
   if (error) {
     logFailure('photo read', error);
-    throw AppError.internal('We could not load that photo right now. Please try again.');
+    throw AppError.internal('Could not load that photo. Try again.');
   }
   const row = data as { id: string; photo_path: string | null } | null;
-  if (!row) throw AppError.notFound("We couldn't find that practice log.");
+  if (!row) throw AppError.notFound("Could not find that practice log.");
   return { photoUrl: await signPracticePhoto(admin, row.photo_path) };
 }
 

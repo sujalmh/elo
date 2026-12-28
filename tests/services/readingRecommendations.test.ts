@@ -131,7 +131,7 @@ describe('selectRecommendations (AI picks + server-side dropping + fallback)', (
       seeds: SEEDS,
       aiPicks: [
         { bookId: 'openlibrary:/works/INVENTED', reason: 'A made up book' },
-        { bookId: THEME_BOOK.bookId, reason: '  "Because you finished Atomic Habits — similar theme."  ' },
+        { bookId: THEME_BOOK.bookId, reason: '  "Because you finished Atomic Habits. Similar theme."  ' },
         { bookId: THEME_BOOK.bookId, reason: 'duplicate' },
         { bookId: HABITS_BOOK.bookId, reason: 'x'.repeat(200) },
       ],
@@ -139,12 +139,12 @@ describe('selectRecommendations (AI picks + server-side dropping + fallback)', (
     });
     expect(result).toHaveLength(3);
     expect(result.some((r) => r.bookId.includes('INVENTED'))).toBe(false);
-    expect(result[0]).toMatchObject({ bookId: THEME_BOOK.bookId, reason: 'Because you finished Atomic Habits — similar theme.' });
+    expect(result[0]).toMatchObject({ bookId: THEME_BOOK.bookId, reason: 'Because you finished Atomic Habits. Similar theme.' });
     expect(result[1].bookId).toBe(HABITS_BOOK.bookId);
     expect(Array.from(result[1].reason).length).toBeLessThanOrEqual(RECOMMENDATION_REASON_MAX);
     expect(result[1].reason.endsWith('…')).toBe(true);
     expect(result[2].bookId).toBe(CREW_BOOK.bookId);
-    expect(result[2].reason).toBe('Because Riya in your Crew finished it.');
+    expect(result[2].reason).toBe('Riya in your Crew finished this.');
     for (const rec of result) {
       expect(Object.keys(rec).sort()).toEqual(['authors', 'bookId', 'coverUrl', 'pageCount', 'reason', 'title']);
       expect(Array.from(rec.reason).length).toBeLessThanOrEqual(RECOMMENDATION_REASON_MAX);
@@ -154,11 +154,11 @@ describe('selectRecommendations (AI picks + server-side dropping + fallback)', (
   it('uses the deterministic ranked fallback (grounded reasons) when AI is unavailable/empty', () => {
     const result = selectRecommendations({ pool, seeds: SEEDS, aiPicks: null, count: 3 });
     expect(result.map((r) => r.bookId)).toEqual([CREW_BOOK.bookId, HABITS_BOOK.bookId, THEME_BOOK.bookId]);
-    expect(result[0].reason).toBe('Because Riya in your Crew finished it.');
-    expect(result[1].reason).toBe('Because you finished "Atomic Habits" — same author.');
-    expect(result[2].reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+    expect(result[0].reason).toBe('Riya in your Crew finished this.');
+    expect(result[1].reason).toBe('You finished "Atomic Habits". Same author.');
+    expect(result[2].reason).toBe('You finished "Atomic Habits". Similar theme.');
     expect(fallbackRecommendationReason(UNRELATED_BOOK, SEEDS)).toBe(
-      'Because you finished "Atomic Habits" — a good next read.',
+      'You finished "Atomic Habits". Try this next.',
     );
   });
 
@@ -173,9 +173,9 @@ describe('selectRecommendations (AI picks + server-side dropping + fallback)', (
     ];
     const byAuthor = candidate({ bookId: 'openlibrary:/works/OL1', title: 'Next Book', authors: ['Author One'] });
     const byTheme = candidate({ bookId: 'openlibrary:/works/OL2', title: 'Focus Book', subjects: ['Focus'] });
-    expect(fallbackRecommendationReason(byAuthor, shelfSeeds)).toBe('Because "Half Read" is on your shelf — same author.');
-    expect(fallbackRecommendationReason(byTheme, shelfSeeds)).toBe('Because "Half Read" is on your shelf — similar theme.');
-    expect(fallbackRecommendationReason(byAuthor, [])).toBe('A good next read picked for your Reading shelf.');
+    expect(fallbackRecommendationReason(byAuthor, shelfSeeds)).toBe('"Half Read" is on your shelf. Same author.');
+    expect(fallbackRecommendationReason(byTheme, shelfSeeds)).toBe('"Half Read" is on your shelf. Similar theme.');
+    expect(fallbackRecommendationReason(byAuthor, [])).toBe('A next read for your Reading shelf.');
   });
 });
 
@@ -198,7 +198,7 @@ describe('same-author reason accuracy (primary author only)', () => {
 
   it('does not call a multi-author collection "same author" when only a co-author matches', () => {
     const reason = fallbackRecommendationReason(collection, [finishedSeed]);
-    expect(reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+    expect(reason).toBe('You finished "Atomic Habits". Similar theme.');
     expect(reason).not.toMatch(/same author/i);
   });
 
@@ -210,7 +210,7 @@ describe('same-author reason accuracy (primary author only)', () => {
       subjects: [],
     });
     const reason = fallbackRecommendationReason(anthology, [finishedSeed]);
-    expect(reason).toBe('Because you finished "Atomic Habits" — a good next read.');
+    expect(reason).toBe('You finished "Atomic Habits". Try this next.');
     expect(reason).not.toMatch(/same author/i);
   });
 
@@ -222,7 +222,7 @@ describe('same-author reason accuracy (primary author only)', () => {
       subjects: [],
     });
     expect(fallbackRecommendationReason(coauthored, [finishedSeed])).toBe(
-      'Because you finished "Atomic Habits" — same author.',
+      'You finished "Atomic Habits". Same author.',
     );
 
     const multiSeed: RecommendationSeed = {
@@ -240,7 +240,7 @@ describe('same-author reason accuracy (primary author only)', () => {
       subjects: [],
     });
     expect(fallbackRecommendationReason(primaryMatch, [multiSeed])).toBe(
-      'Because you finished "Multi Author Book" — same author.',
+      'You finished "Multi Author Book". Same author.',
     );
 
     const coAuthorOnly = candidate({
@@ -268,12 +268,12 @@ describe('same-author reason accuracy (primary author only)', () => {
       aiPicks: [
         {
           bookId: collection.bookId,
-          reason: 'Because you finished "Atomic Habits" — same author.',
+          reason: 'You finished "Atomic Habits". Same author.',
         },
       ],
       count: 1,
     });
-    expect(result[0].reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+    expect(result[0].reason).toBe('You finished "Atomic Habits". Similar theme.');
     expect(result[0].reason).not.toMatch(/same author/i);
   });
 });
@@ -417,8 +417,8 @@ describe('getReadingRecommendations service', () => {
         value: {
           picks: [
             { bookId: 'openlibrary:/works/INVENTED', reason: 'Invented book' },
-            { bookId: 'openlibrary:/works/OLTHEME', reason: 'Because you finished Atomic Habits — similar theme.' },
-            { bookId: 'openlibrary:/works/OLHABITS', reason: 'Because you finished Atomic Habits — same author.' },
+            { bookId: 'openlibrary:/works/OLTHEME', reason: 'Because you finished Atomic Habits. Similar theme.' },
+            { bookId: 'openlibrary:/works/OLHABITS', reason: 'Because you finished Atomic Habits. Same author.' },
           ],
         },
         violations: [],
@@ -451,8 +451,8 @@ describe('getReadingRecommendations service', () => {
     expect(result.map((r) => r.title)).toEqual(['Tiny Changes', 'Better Habits', 'Random Atlas']);
     expect(result.some((r) => r.title === 'Atomic Habits')).toBe(false);
     expect(result.some((r) => r.bookId.includes('INVENTED'))).toBe(false);
-    expect(result[0].reason).toBe('Because you finished Atomic Habits — similar theme.');
-    expect(result[2].reason).toBe('Because you finished "Atomic Habits" — a good next read.');
+    expect(result[0].reason).toBe('Because you finished Atomic Habits. Similar theme.');
+    expect(result[2].reason).toBe('You finished "Atomic Habits". Try this next.');
 
     // Open Library candidates are cached in book_cache so "Add to shelf" by bookId works.
     expect(upserts.map((row) => row.provider_key).sort()).toEqual(['/works/OLHABITS', '/works/OLOTHER', '/works/OLTHEME']);
@@ -497,8 +497,8 @@ describe('getReadingRecommendations service', () => {
         },
       });
       expect(result.map((r) => r.title)).toEqual(['Better Habits', 'Tiny Changes']);
-      expect(result[0].reason).toBe('Because you finished "Atomic Habits" — same author.');
-      expect(result[1].reason).toBe('Because you finished "Atomic Habits" — similar theme.');
+      expect(result[0].reason).toBe('You finished "Atomic Habits". Same author.');
+      expect(result[1].reason).toBe('You finished "Atomic Habits". Similar theme.');
       expect(JSON.stringify(log.mock.calls)).not.toContain('Atomic Habits');
     } finally {
       log.mockRestore();

@@ -12,27 +12,27 @@ export interface FallbackFeedbackMeta {
 }
 
 const EVIDENCE_LINES = [
-  'Name one concrete thing you practised or noticed next time.',
+  'Name one concrete thing you practised next time.',
   'One concrete detail from today’s practice. Add a real example next time.',
-  'Concrete example from today’s practice, tied to the task.',
+  'Concrete detail from today’s practice.',
 ] as const;
 
 const EXPLAIN_LINES = [
   'Answer Ollie’s question with one clear reason next time.',
-  'Part of an answer — add the reason or example next time.',
-  'Clear answer to Ollie’s question, with a reason in your own words.',
+  'Part of an answer. Add the reason or example next time.',
+  'Clear answer to Ollie’s question. You gave a reason in your own words.',
 ] as const;
 
 const EXPLAIN_REASON_LINES = [
   'Say why it works in one line next time.',
-  'You touched on why it works — make the reason clearer next time.',
-  'Explained why it works, with a reason or example.',
+  'You touched on why it works. Make the reason clearer next time.',
+  'You explained why it works with a reason or example.',
 ] as const;
 
 const STRUGGLE_LINES = [
   'Name one thing that still feels tricky next time.',
-  'You named a difficulty — add what you tried next.',
-  'Specific current limit named, with a next attempt to try.',
+  'You named a difficulty. Add what you tried next.',
+  'Current limit named. You have a clear next attempt.',
 ] as const;
 
 function lineFor(lines: readonly [string, string, string], value: Tile): string {
@@ -59,7 +59,7 @@ export function fallbackFeedback(
   const skill = meta.skillName.trim() || 'your skill';
   const ollieLine =
     total >= 5
-      ? `Strong proof on ${skill}. Keep that detail and prove it again tomorrow!`
+      ? `Strong proof on ${skill}. Keep that detail and prove it again tomorrow.`
       : total >= 3
         ? `A real start on ${skill}. Add one concrete detail tomorrow.`
         : `Thanks for showing up for ${skill}. One small specific detail tomorrow.`;
@@ -104,7 +104,7 @@ export function buildFeedbackLines(input: FeedbackLinesInput): ReceiptFeedback {
   const skill = input.skillName.trim() || 'your skill';
   const uncertain = new Set(input.uncertainChecks ?? []);
   const withUncertain = (key: CheckKey, line: string): string =>
-    uncertain.has(key) ? `${line} Prism wasn't sure on this one, so it stayed neutral.` : line;
+    uncertain.has(key) ? `${line} Kept neutral on this one.` : line;
 
   const perCheck: Record<CheckKey, string> = {
     evidence: withUncertain('evidence', lineFor(EVIDENCE_LINES, evidence)),
@@ -123,17 +123,17 @@ export function buildFeedbackLines(input: FeedbackLinesInput): ReceiptFeedback {
   if (input.mode === 'bonus') {
     ollieLine =
       total >= 5
-        ? `Strong bonus proof${who}! That ${skill} detail is worth keeping — do it again on your next rest day.`
-        : `Bonus practice logged${who}! A little ${skill} today still counts — name one thing that clicked next time.`;
+        ? `Strong bonus proof${who}. Do that ${skill} detail again on your next rest day.`
+        : `Bonus practice logged${who}. Name one thing that clicked next time.`;
   } else if (input.mode === 'rescue') {
     ollieLine =
       total >= 4
-        ? `Short and honest${who}. Your ${skill} micro-proof counts, capped at 6.0 — add one tricky bit next time.`
-        : `Short and honest${who}. That ${skill} micro-proof still counts — name one tricky bit next time.`;
+        ? `Short and honest${who}. Your ${skill} micro-proof counts.`
+        : `Short and honest${who}. Name one tricky bit in your next ${skill} proof.`;
   } else if (total >= 5) {
-    ollieLine = `Strong proof${who}! Your ${skill} practice came through with real detail — do it again tomorrow.`;
+    ollieLine = `Strong proof${who}. Your ${skill} practice came through with real detail.`;
   } else if (total >= 3) {
-    ollieLine = `Solid step${who}. Your ${skill} proof has real detail — add one specific example tomorrow.`;
+    ollieLine = `Solid step${who}. Add one specific example to your ${skill} proof tomorrow.`;
   } else {
     ollieLine = `Thanks for showing up${who}. Give your ${skill} proof one concrete detail tomorrow.`;
   }

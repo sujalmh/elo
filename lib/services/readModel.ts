@@ -305,13 +305,13 @@ export function fallbackFeedback(checks: Record<CheckKey, CheckResult> | null): 
       return v === 2
         ? 'Clear reasoning in your own words.'
         : v === 1
-          ? 'Partial reasoning — add the why next time.'
+          ? 'Partial reasoning. Add the why next time.'
           : 'Answer the question with a reason next time.';
     }
     return v === 2
       ? 'Specific limit named with what to try.'
       : v === 1
-        ? 'Difficulty named — add what you tried next.'
+        ? 'Difficulty named. Add what you tried next.'
         : 'Name one current limit and a fix to try next time.';
   };
   return {

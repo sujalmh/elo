@@ -8,7 +8,7 @@ import { AppError } from '@/lib/domain/errors';
 import { requireSupabaseAuthEnv } from '@/lib/env';
 import { mintSupabaseSessionFromMagicLink } from '@/lib/services/googleAuth';
 
-const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.';
+const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Sign in again.';
 
 /** Subset of a Supabase `Session` needed for the mobile token envelope (keeps tests simple). */
 export interface MobileSessionLike {
@@ -23,7 +23,7 @@ function sessionExpired(): AppError {
 }
 
 function sessionInternal(): AppError {
-  return AppError.internal('We could not start your session right now. Please try again.');
+  return AppError.internal('Could not start your session. Try again.');
 }
 
 /**

@@ -65,7 +65,7 @@ interface RatingOrderRow {
 
 const RATING_MAX_ATTEMPTS = 5;
 
-function internalDb(message = 'We could not update the skill rating right now. Please try again.'): AppError {
+function internalDb(message = 'Could not update the skill rating. Try again.'): AppError {
   return new AppError('internal_error', message, { retryable: true });
 }
 
@@ -366,7 +366,7 @@ export async function getGlobalLeaderboard(
     .order('user_id', { ascending: true });
   if (error) {
     console.error('[skillRatings] leaderboard read failed', { code: error.code });
-    throw internalDb('We could not load the leaderboard right now. Please try again.');
+    throw internalDb('Could not load the leaderboard. Try again.');
   }
   const rows = ((data ?? []) as Array<{
     user_id: string;

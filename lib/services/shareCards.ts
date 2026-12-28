@@ -126,7 +126,7 @@ export function validateCustomQuote(quote: string): string {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[shareCards] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not save your Proof Card right now. Please try again.');
+  throw AppError.internal('Could not save your Proof Card. Try again.');
 }
 
 function asEvent(value: string): EventType {
@@ -376,9 +376,9 @@ export async function createShareCard(
     .eq('id', proofId)
     .maybeSingle();
   if (proofError) dbFail('proof read', proofError);
-  if (!proofData) throw AppError.notFound("We couldn't find that proof.");
+  if (!proofData) throw AppError.notFound("Could not find that proof.");
   const proof = proofData as ProofRow;
-  if (proof.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (proof.user_id !== userId) throw AppError.notFound("Could not find that proof.");
   if (proof.is_bonus === true) {
     throw AppError.conflict('conflict', 'Bonus practice does not get a Proof Card. Only scored practice does.');
   }

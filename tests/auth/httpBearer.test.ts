@@ -292,7 +292,7 @@ describe('withRoute bearer authentication', () => {
       error: { code: string; message: string; requestId?: string; retryable?: boolean };
     };
     expect(body.error.code).toBe('unauthorized');
-    expect(body.error.message).toBe('Please sign in to continue.');
+    expect(body.error.message).toBe('Sign in to continue.');
     expect(body.error.requestId).toBeTruthy();
     expect(body.error.retryable).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain(invalidToken);

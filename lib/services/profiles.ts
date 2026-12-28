@@ -284,7 +284,7 @@ function isDeclaredLevel(value: unknown): value is DeclaredLevel {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[profiles] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load or save your profile right now. Please try again.');
+  throw AppError.internal('Could not load or save your profile. Try again.');
 }
 
 export function mapProfile(row: ProfileRow): Profile {
@@ -414,7 +414,7 @@ export async function getActiveSkillAndPlan(
   if (requestedSkillId) {
     const specific = await getSkillAndPlanById(userId, requestedSkillId, admin);
     if (!specific || !specific.skill.active) {
-      throw AppError.notFound("We couldn't find that skill on your shelf.");
+      throw AppError.notFound("Could not find that skill on your shelf.");
     }
     return specific;
   }
@@ -646,7 +646,7 @@ export async function buildSkillSummaries(
     console.error('[profiles] skill summaries read failed', {
       code: checkinsResult.error?.code ?? proofsResult.error?.code,
     });
-    throw AppError.internal('We could not load your skills right now. Please try again.');
+    throw AppError.internal('Could not load your skills. Try again.');
   }
   return assembleSkillSummaries(
     profile,
@@ -788,7 +788,7 @@ async function upsertPlanForSkill(
       .select(PLAN_COLUMNS)
       .maybeSingle();
     if (error) dbFail('plan update', error);
-    if (!row) throw AppError.internal('We could not save your practice plan. Please try again.');
+    if (!row) throw AppError.internal('Could not save your practice plan. Try again.');
     return mapHabitPlan(row as HabitPlanRow);
   }
   const { data: row, error } = await admin
@@ -797,7 +797,7 @@ async function upsertPlanForSkill(
     .select(PLAN_COLUMNS)
     .maybeSingle();
   if (error) dbFail('plan insert', error);
-  if (!row) throw AppError.internal('We could not save your practice plan. Please try again.');
+  if (!row) throw AppError.internal('Could not save your practice plan. Try again.');
   return mapHabitPlan(row as HabitPlanRow);
 }
 
@@ -895,7 +895,7 @@ export async function completeOnboarding(
           .select('id')
           .maybeSingle();
         if (error) dbFail('skill update', error);
-        if (!row) throw AppError.internal('We could not save your skill. Please try again.');
+        if (!row) throw AppError.internal('Could not save your skill. Try again.');
         skillId = (row as { id: string }).id;
       } else {
         const { data: row, error } = await admin
@@ -904,7 +904,7 @@ export async function completeOnboarding(
           .select('id')
           .single();
         if (error) dbFail('skill insert', error);
-        if (!row) throw AppError.internal('We could not save your skill. Please try again.');
+        if (!row) throw AppError.internal('Could not save your skill. Try again.');
         skillId = (row as { id: string }).id;
         newlyInserted.push(skillId);
       }
@@ -953,7 +953,7 @@ export async function completeOnboarding(
     console.error('[profiles] onboarding failed', {
       name: error instanceof Error ? error.name : 'unknown',
     });
-    throw AppError.internal('We could not save your onboarding right now. Please try again.');
+    throw AppError.internal('Could not save your onboarding. Try again.');
   }
 
   return { ok: true, nextPath: PAGES.today, skills: saved };
@@ -1052,7 +1052,7 @@ export async function selectSkill(
   const { skillId } = parseInput(selectSkillSchema, input, 'Skill selection');
   const entry = await getSkillAndPlanById(userId, skillId, admin);
   if (!entry || !entry.skill.active) {
-    throw AppError.notFound("We couldn't find that skill on your shelf.");
+    throw AppError.notFound("Could not find that skill on your shelf.");
   }
   const { error } = await admin.from('profiles').update({ active_skill_id: skillId }).eq('id', userId);
   if (error) dbFail('skill select', error);

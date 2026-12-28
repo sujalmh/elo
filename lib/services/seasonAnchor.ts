@@ -13,7 +13,7 @@ interface AnchorRow {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[seasonAnchor] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load your Season right now. Please try again.');
+  throw AppError.internal('Could not load your Season. Try again.');
 }
 
 /** Season anchor for one learner (falls back to the legacy anchor when unset/invalid). */

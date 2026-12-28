@@ -88,7 +88,7 @@ export interface CallJobRow {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[activityCalls] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not update your call reminders right now. Please try again.');
+  throw AppError.internal('Could not update your call reminders. Try again.');
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

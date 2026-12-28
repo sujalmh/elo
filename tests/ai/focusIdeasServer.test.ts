@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COACH_SYSTEM, ollieChatRequestSchema } from '@/lib/ai/ollie';
+import { COACH_SYSTEM, OLLIE_PREAMBLE, ONBOARDING_SYSTEM, PROGRESS_SYSTEM, ollieChatRequestSchema } from '@/lib/ai/ollie';
 
 describe('focus-idea brainstorm contract + prompt', () => {
   it('accepts the optional skipAudio flag used by the mobile ideas button', () => {
@@ -20,12 +20,30 @@ describe('focus-idea brainstorm contract + prompt', () => {
     expect(parsed.skipAudio).toBeUndefined();
   });
 
-  it('tells the coach model how to answer focus-idea requests with varied, fresh lines', () => {
+  it('tells the coach model how to answer focus-idea requests with three short, fresh lines', () => {
     expect(COACH_SYSTEM).toContain('focus ideas or suggestions');
-    expect(COACH_SYSTEM).toContain('exactly 3 numbered lines');
-    expect(COACH_SYSTEM).toContain('70 characters or fewer');
-    expect(COACH_SYSTEM).toContain('genuinely different in angle');
-    expect(COACH_SYSTEM).toContain('just like your current focus');
+    expect(COACH_SYSTEM).toContain('exactly 3 short imperative ideas');
+    expect(COACH_SYSTEM).toContain('4-9 words each');
+    expect(COACH_SYSTEM).toContain('one per line');
+    expect(COACH_SYSTEM).toContain('No numbering');
+    expect(COACH_SYSTEM).toContain('state.ladder_can_do');
+    expect(COACH_SYSTEM).toContain('no "Here are three ideas"');
     expect(COACH_SYSTEM).toContain('Set action to null');
+  });
+
+  it('locks the texting-friend style rules across every Ollie chat surface', () => {
+    expect(OLLIE_PREAMBLE).toContain('1-2 short sentences');
+    expect(OLLIE_PREAMBLE).toContain('under 30 words');
+    expect(OLLIE_PREAMBLE).toContain('One idea per sentence');
+    expect(OLLIE_PREAMBLE).toContain('No preamble');
+    expect(OLLIE_PREAMBLE).toContain('em dashes or exclamation marks');
+    expect(OLLIE_PREAMBLE).toContain('Do not restate');
+    expect(OLLIE_PREAMBLE).toContain('Sarvam, Saaras, Bulbul, Prism, 105B, "AI", "model"');
+    expect(OLLIE_PREAMBLE).toContain('unless the learner explicitly asks how scoring works');
+    expect(OLLIE_PREAMBLE).toContain('binary contrasts');
+    for (const surface of [ONBOARDING_SYSTEM, COACH_SYSTEM, PROGRESS_SYSTEM]) {
+      expect(surface).toContain('1-2 short sentences');
+      expect(surface).toContain('Never mention backend services, providers or models');
+    }
   });
 });

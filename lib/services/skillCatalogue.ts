@@ -20,7 +20,7 @@ const CATALOGUE_COLUMNS = 'id, slug, name, theme_key, icon_key';
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[skillCatalogue] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load or save the skill catalogue right now. Please try again.');
+  throw AppError.internal('Could not load or save the skill catalogue. Try again.');
 }
 
 export async function findCatalogueBySlug(

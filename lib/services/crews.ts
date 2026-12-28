@@ -139,7 +139,7 @@ export async function getCrewSummary(
     .maybeSingle();
   if (error) {
     logRpcFailure('summary read', error);
-    throw AppError.internal('We could not load your Crew. Please try again.');
+    throw AppError.internal('Could not load your Crew. Try again.');
   }
   if (!data) return null;
 
@@ -168,7 +168,7 @@ export async function getInvitePreview(
 ): Promise<InvitePreviewResponse> {
   const code = rawCode.trim().toUpperCase();
   if (!CREW_CODE_PATTERN.test(code)) {
-    throw new AppError('invalid_code', "We couldn't find that Crew. Check the invite link.", { status: 404 });
+    throw new AppError('invalid_code', "Could not find that Crew. Check the invite link.", { status: 404 });
   }
   const db = admin ?? createAdminClient();
 
@@ -179,10 +179,10 @@ export async function getInvitePreview(
     .maybeSingle();
   if (error) {
     logRpcFailure('invite preview read', error);
-    throw AppError.internal('We could not load that invite. Please try again.');
+    throw AppError.internal('Could not load that invite. Try again.');
   }
   if (!crewRow) {
-    throw new AppError('invalid_code', "We couldn't find that Crew. Check the invite link.", { status: 404 });
+    throw new AppError('invalid_code', "Could not find that Crew. Check the invite link.", { status: 404 });
   }
 
   const crew = crewRow as { id: string; name: string };
@@ -193,7 +193,7 @@ export async function getInvitePreview(
     .eq('active', true);
   if (countError) {
     logRpcFailure('invite preview count', countError);
-    throw AppError.internal('We could not load that invite. Please try again.');
+    throw AppError.internal('Could not load that invite. Try again.');
   }
 
   const memberCount = count ?? 0;
@@ -226,7 +226,7 @@ export async function createCrew(
     });
     if (!error) {
       const crew = await getCrewSummary(userId, admin);
-      if (!crew) throw AppError.internal('We could not load your new Crew. Please try again.');
+      if (!crew) throw AppError.internal('Could not load your new Crew. Try again.');
       return { crew, nextPath: await nextPathFor(userId, admin) };
     }
 
@@ -244,10 +244,10 @@ export async function createCrew(
       continue;
     }
     logRpcFailure('create_crew_with_admin', error);
-    throw AppError.internal('We could not create your Crew. Please try again.');
+    throw AppError.internal('Could not create your Crew. Try again.');
   }
 
-  throw AppError.internal('We could not create your Crew right now. Please try again.');
+  throw AppError.internal('Could not create your Crew. Try again.');
 }
 
 export async function joinCrew(
@@ -262,7 +262,7 @@ export async function joinCrew(
   if (error) {
     const token = rpcErrorToken(error);
     if (token === 'invalid_code') {
-      throw new AppError('invalid_code', "We couldn't find a Crew with that invite code. Check the six characters and try again.");
+      throw new AppError('invalid_code', "Could not find a Crew with that invite code. Check the six characters and try again.");
     }
     if (token === 'crew_full') {
       throw new AppError('crew_full', `This Crew is full (${MAX_CREW_MEMBERS} members).`);
@@ -272,11 +272,11 @@ export async function joinCrew(
     }
     if (token === 'invalid_argument') throw AppError.validation('Enter a valid invite code.');
     logRpcFailure('join_crew_by_code', error);
-    throw AppError.internal('We could not join that Crew. Please try again.');
+    throw AppError.internal('Could not join that Crew. Try again.');
   }
 
   const crew = await getCrewSummary(userId, admin);
-  if (!crew) throw AppError.internal('We could not load your Crew. Please try again.');
+  if (!crew) throw AppError.internal('Could not load your Crew. Try again.');
   return { crew, nextPath: await nextPathFor(userId, admin) };
 }
 
@@ -287,7 +287,7 @@ export async function leaveCrew(userId: string, admin: SupabaseClient = createAd
       throw new AppError('not_in_crew', "You're not in a Crew.");
     }
     logRpcFailure('leave_crew', error);
-    throw AppError.internal('We could not leave your Crew. Please try again.');
+    throw AppError.internal('Could not leave your Crew. Try again.');
   }
   return { ok: true };
 }
@@ -316,10 +316,10 @@ export async function rotateInvite(
     if (token === 'forbidden') throw AppError.forbidden('Only the Crew admin can rotate the invite code.');
     if (token === 'invalid_argument') throw AppError.validation('Enter a valid Crew.');
     logRpcFailure('rotate_crew_code', error);
-    throw AppError.internal('We could not create a new invite code. Please try again.');
+    throw AppError.internal('Could not create a new invite code. Try again.');
   }
 
-  throw AppError.internal('We could not create a new invite code right now. Please try again.');
+  throw AppError.internal('Could not create a new invite code. Try again.');
 }
 
 export async function renameCrew(
@@ -339,11 +339,11 @@ export async function renameCrew(
     .maybeSingle();
   if (error) {
     logRpcFailure('rename crew', error);
-    throw AppError.internal('We could not rename your Crew. Please try again.');
+    throw AppError.internal('Could not rename your Crew. Try again.');
   }
-  if (!row) throw AppError.notFound("We couldn't find that Crew.");
+  if (!row) throw AppError.notFound("Could not find that Crew.");
 
   const crew = await getCrewSummary(userId, admin);
-  if (!crew) throw AppError.internal('We could not load your Crew. Please try again.');
+  if (!crew) throw AppError.internal('Could not load your Crew. Try again.');
   return { crew };
 }

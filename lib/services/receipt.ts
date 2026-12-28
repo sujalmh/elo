@@ -297,7 +297,7 @@ function shareCardFromRow(row: ShareCardLite, appUrl: string): ShareCardResponse
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[receipt] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not load that receipt right now. Please try again.');
+  throw AppError.internal('Could not load that receipt. Try again.');
 }
 
 /**
@@ -316,9 +316,9 @@ export async function buildReceipt(
     .eq('id', proofId)
     .maybeSingle();
   if (proofError) dbFail('proof read', proofError);
-  if (!proofData) throw AppError.notFound("We couldn't find that proof.");
+  if (!proofData) throw AppError.notFound("Could not find that proof.");
   const row = proofData as ReceiptProofRow;
-  if (row.user_id !== userId) throw AppError.notFound("We couldn't find that proof.");
+  if (row.user_id !== userId) throw AppError.notFound("Could not find that proof.");
 
   const { data: checkinData } = await admin
     .from('checkins')

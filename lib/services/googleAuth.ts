@@ -43,11 +43,11 @@ export function safeDisplayName(name: string | null | undefined, email: string):
 }
 
 function internalSignInError(): AppError {
-  return AppError.internal('We could not sign you in right now. Please try again.');
+  return AppError.internal('Could not sign you in. Try again.');
 }
 
 function internalProfileError(): AppError {
-  return AppError.internal('We could not finish setting up your profile. Please try again.');
+  return AppError.internal('Could not finish setting up your profile. Try again.');
 }
 
 function errorInfo(error: unknown): { code?: string; status?: number; message?: string } {

@@ -91,7 +91,7 @@ export async function getActiveMembership(
 
   if (error) {
     console.error('[authz] membership lookup failed', { code: error.code });
-    throw AppError.internal('We could not load your Crew. Please try again.');
+    throw AppError.internal('Could not load your Crew. Try again.');
   }
   if (!data) return null;
 
@@ -172,7 +172,7 @@ export async function hasSubmittedProofOn(
   const { data, error } = await query.limit(1);
   if (error) {
     console.error('[authz] feed-unlock lookup failed', { code: error.code });
-    throw AppError.internal('We could not check your Crew feed. Please try again.');
+    throw AppError.internal('Could not check your Crew feed. Try again.');
   }
   return Array.isArray(data) && data.length > 0;
 }
@@ -192,7 +192,7 @@ export async function assertCanViewProof(
   await assertCrewMember(viewerId, proof.crew_id, admin);
 
   if ((SUBMITTED_EXCLUDED_STATUSES as readonly string[]).includes(proof.status)) {
-    throw AppError.notFound("We couldn't find that proof.");
+    throw AppError.notFound("Could not find that proof.");
   }
 
   const unlocked = await hasSubmittedProofOn(viewerId, proof.proof_date, admin);

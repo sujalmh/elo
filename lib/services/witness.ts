@@ -52,7 +52,7 @@ interface WitnessLite {
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[witness] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not save that right now. Please try again.');
+  throw AppError.internal('Could not save that. Try again.');
 }
 
 function modeOf(proof: ProofRow, checkin: CheckinLite | null): ProofMode {
@@ -133,7 +133,7 @@ export async function vouchProof(
 ): Promise<WitnessResponse> {
   const viewer = await requireActiveCrew(viewerId, admin);
   const proof = await loadProof(admin, proofId);
-  if (!proof) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof) throw AppError.notFound("Could not find that proof.");
   if (proof.crew_id !== viewer.crewId) throw AppError.forbidden("You're not a member of this Crew.");
   if (proof.user_id === viewerId) throw AppError.forbidden("You can't review your own proof.");
 
@@ -157,7 +157,7 @@ export async function vouchProof(
     throw new AppError('conflict', "You flagged this proof, so you can't vouch for it.");
   }
   if (proof.status !== 'needs_witness') {
-    throw new AppError('vouch_unavailable', "This proof doesn't need a Vouch right now.");
+    throw new AppError('vouch_unavailable', "This proof doesn't need a Vouch.");
   }
 
   const tiers = parseTiers(proof.prism_json);
@@ -165,7 +165,7 @@ export async function vouchProof(
   const mode = modeOf(proof, checkin);
   const scored = tiers ? vouchResult({ rescue: mode === 'rescue', tiers }) : null;
   if (!tiers || !scored) {
-    throw new AppError('vouch_unavailable', "This proof can't be auto-scored yet. We couldn't verify it. Try again later.");
+    throw new AppError('vouch_unavailable', "This proof can't be auto-scored yet. Could not verify it. Try again later.");
   }
 
   // Multi-skill: grid threshold, feedback and Notebook title come from the proof's own skill.
@@ -411,7 +411,7 @@ export async function flagProof(
   if (!FLAG_REASONS.includes(reason)) throw AppError.validation('Choose a reason for the flag.');
   const viewer = await requireActiveCrew(viewerId, admin);
   const proof = await loadProof(admin, proofId);
-  if (!proof) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof) throw AppError.notFound("Could not find that proof.");
   if (proof.crew_id !== viewer.crewId) throw AppError.forbidden("You're not a member of this Crew.");
   if (proof.user_id === viewerId) throw AppError.forbidden("You can't review your own proof.");
 
@@ -511,11 +511,11 @@ export async function cheerProof(
 ): Promise<CheerResponse> {
   const viewer = await requireActiveCrew(viewerId, admin);
   const proof = await loadProof(admin, proofId);
-  if (!proof) throw AppError.notFound("We couldn't find that proof.");
+  if (!proof) throw AppError.notFound("Could not find that proof.");
   if (proof.crew_id !== viewer.crewId) throw AppError.forbidden("You're not a member of this Crew.");
   if (proof.user_id === viewerId) throw AppError.forbidden("You can't cheer your own proof.");
   if (['draft', 'failed', 'void', 'rejected'].includes(proof.status)) {
-    throw AppError.notFound("We couldn't find that proof.");
+    throw AppError.notFound("Could not find that proof.");
   }
   const unlocked = await hasSubmittedProofOn(viewerId, proof.proof_date, admin);
   if (!unlocked) throw AppError.forbidden("Submit today's proof to see your Crewmate's proof.");

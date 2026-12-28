@@ -69,7 +69,7 @@ export function mapContactSettings(contact: ContactRow | null): ContactSettings 
 
 function dbFail(scope: string, error: { code?: string } | null): never {
   console.error(`[contact] ${scope} failed`, { code: error?.code });
-  throw AppError.internal('We could not save your contact settings right now. Please try again.');
+  throw AppError.internal('Could not save your contact settings. Try again.');
 }
 
 export async function getContactRow(

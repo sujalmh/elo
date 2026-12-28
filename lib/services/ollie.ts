@@ -41,6 +41,7 @@ import {
   normalizeOllieAction,
   ollieSystemPrompt,
   sanitizeProposal,
+  sanitizeMultilineReplyText,
   sanitizeReplyText,
   sanitizeSuggestions,
   validateCoachOutput,
@@ -219,7 +220,7 @@ async function buildGroundState(params: {
   const { userId, surface, profileName, language, request, admin, profileActiveSkillId } = params;
   const shelf = await getSkillsWithPlans(userId, admin);
   if (shelf.length === 0) {
-    throw new AppError('conflict', 'Finish onboarding first, then ask Ollie anything.');
+    throw new AppError('conflict', 'Finish onboarding to chat with Ollie.');
   }
   const selected =
     (profileActiveSkillId ? shelf.find((entry) => entry.skill.id === profileActiveSkillId) : null) ?? shelf[0];
@@ -338,7 +339,7 @@ async function applyOllieAction(params: {
           },
           admin,
         );
-        return { type: 'add_skill', detail: `Added ${result.skill.name} to your shelf.` };
+        return { type: 'add_skill', detail: `Added ${result.skill.name}.` };
       }
       case 'select_skill': {
         const matched = matchShelfSkill(action.skillName, shelf);
@@ -384,7 +385,7 @@ async function applyOllieAction(params: {
   } catch (error) {
     if (error instanceof AppError) return { type: 'error', detail: error.message };
     logFallback('action', error);
-    return { type: 'error', detail: "I couldn't make that change just now. Please try again." };
+    return { type: 'error', detail: "Couldn't save that change. Try again." };
   }
 }
 
@@ -408,6 +409,7 @@ async function handleCoachChat(params: {
     profileActiveSkillId,
   });
   const messages = trimMessages(Array.isArray(request.messages) ? request.messages : []);
+  const targetCanDo = state.shelf.find((entry) => entry.id === state.targetSkillId)?.canDo ?? [];
 
   let reply = '';
   let suggestions: string[] = [];
@@ -427,6 +429,7 @@ async function handleCoachChat(params: {
         selected_skill_name: state.selectedSkillName,
         target_skill_id: state.targetSkillId,
         target_skill_name: state.targetSkillName,
+        ladder_can_do: targetCanDo,
         shelf: state.shelf,
         today: state.today,
         ...(state.overview ? { overview: state.overview } : {}),
@@ -443,7 +446,9 @@ async function handleCoachChat(params: {
     });
 
     if (outcome.ok && outcome.value) {
-      const modelReply = sanitizeReplyText(outcome.value.reply, '');
+      const modelReply = request.skipAudio
+        ? sanitizeMultilineReplyText(outcome.value.reply, '')
+        : sanitizeReplyText(outcome.value.reply, '');
       if (modelReply) {
         reply = modelReply;
         suggestions = sanitizeSuggestions(outcome.value.suggestions, defaultCoachSuggestions(state));
@@ -504,7 +509,7 @@ export async function handleOllieChat(
     profile = await getProfile(userId, admin);
   } catch (error) {
     if (error instanceof AppError && error.code === 'not_found') {
-      throw new AppError('not_found', 'Finish signing up first.');
+      throw new AppError('not_found', 'Finish signing up to use Ollie.');
     }
     throw error;
   }
@@ -602,8 +607,8 @@ export function normalizeVoiceLanguageHint(raw: unknown): string | null {
   return match[2] ? `${language}-${match[2].toUpperCase()}` : language;
 }
 
-const ASR_RETRY_MESSAGE = "We couldn't hear that clearly. Tap the mic and try again.";
-const ASR_EMPTY_MESSAGE = "We couldn't catch that. Tap the mic and try again, or type it.";
+const ASR_RETRY_MESSAGE = "Couldn't hear that. Tap the mic and try again.";
+const ASR_EMPTY_MESSAGE = "Didn't catch that. Try again or type.";
 
 /**
  * Transcribe a short voice clip for Ollie chat. Guard errors (AI off / credits / budget)
@@ -616,16 +621,16 @@ export async function transcribeVoice(
 ): Promise<VoiceTranscribeResponse> {
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
   if (bytes.length === 0) {
-    throw AppError.validation('No audio was recorded. Tap the mic and try again.');
+    throw AppError.validation('No audio recorded. Tap the mic and try again.');
   }
   if (bytes.length > MAX_AUDIO_BYTES) {
-    throw new AppError('file_too_large', 'That recording is a little long. Keep it under two minutes and try again.', {
+    throw new AppError('file_too_large', 'Recording too long. Keep it under two minutes.', {
       status: 413,
     });
   }
   const mime = normalizeVoiceMime(input.mime, input.filename);
   if (!(ALLOWED_AUDIO_MIME as readonly string[]).includes(mime)) {
-    throw new AppError('unsupported_mime', "That audio format isn't supported. Try recording again.", { status: 415 });
+    throw new AppError('unsupported_mime', 'Unsupported audio format. Try recording again.', { status: 415 });
   }
   const languageHint = normalizeVoiceLanguageHint(input.languageCode);
 

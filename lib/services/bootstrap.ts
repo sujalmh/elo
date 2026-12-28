@@ -336,7 +336,7 @@ function buildTwoMinPlan(skill: Skill, plan: HabitPlan): TwoMinPlan {
   const focus = focusMilestone.replace(/[\s.!?…।]+$/u, '') || focusMilestone;
   return {
     minutes,
-    action: `Spend ${minutes} min on this: ${focus}. Then tell Ollie what you did.`,
+    action: `Try ${focus} for 2 minutes.`,
     focusMilestone,
   };
 }
@@ -559,15 +559,15 @@ async function buildToday(
 
   if (checkinsResult.error) {
     console.error('[bootstrap] checkins read failed', { code: checkinsResult.error.code });
-    throw AppError.internal('We could not load today. Please try again.');
+    throw AppError.internal('Could not load today. Try again.');
   }
   if (proofsResult.error) {
     console.error('[bootstrap] proofs read failed', { code: proofsResult.error.code });
-    throw AppError.internal('We could not load today. Please try again.');
+    throw AppError.internal('Could not load today. Try again.');
   }
   if (counterResult.error) {
     console.error('[bootstrap] upload counter read failed', { code: counterResult.error.code });
-    throw AppError.internal('We could not load today. Please try again.');
+    throw AppError.internal('Could not load today. Try again.');
   }
 
   const allCheckins = (checkinsResult.data as CheckinRow[] | null) ?? [];

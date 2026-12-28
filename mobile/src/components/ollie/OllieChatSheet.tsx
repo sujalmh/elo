@@ -12,14 +12,13 @@ import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { Sheet } from '@/components/ui';
 import { VolumeIcon } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
-import { PressBounce, Reveal, ThinkingOrbit } from '@/components/painted/Motion';
+import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { useOllieChat, type OllieChatActionState } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
 import { clearOllieOrigin, peekOllieOrigin } from '@/state/ollieMorph';
 import { OllieActionChip } from './OllieActionChip';
 import { OlliePresence, OlliePresenceBar, type OllieState } from './OlliePresence';
 import { OllieComposer } from './OllieComposer';
-import { SarvamLine } from './SarvamLine';
 import { KaraokeText } from './KaraokeText';
 import { useOllieMic, type OllieMicClip } from './useOllieMic';
 
@@ -103,9 +102,9 @@ export function OllieChatSheet() {
           ? 'speaking'
           : 'idle';
   const presenceLabel = chat.transcribing
-    ? 'Saaras is transcribing…'
+    ? 'Transcribing…'
     : chat.sending
-      ? 'Ollie is thinking…'
+      ? 'Thinking…'
       : undefined;
   const hasMessages = chat.messages.length > 0;
   /* Keyboard / focused input flips the big orb to the compact footer presence immediately, so the
@@ -271,7 +270,6 @@ export function OllieChatSheet() {
             onFocus={handleComposerFocus}
             onLayout={handleComposerLayout}
           />
-          <SarvamLine />
         </View>
       }
     >
@@ -289,7 +287,7 @@ export function OllieChatSheet() {
       {chat.session.intro ? (
         <Reveal delay={60} y={8}>
           <View style={styles.intro} testID="ollie-intro">
-            <Text style={styles.introKicker}>OLLIE&apos;S FOCUS</Text>
+            <Text style={styles.introKicker}>FOCUS</Text>
             <Text style={styles.introText}>{chat.session.intro}</Text>
           </View>
         </Reveal>
@@ -322,15 +320,6 @@ export function OllieChatSheet() {
         ),
       )}
 
-      {chat.sending ? (
-        <Reveal y={8}>
-          <View style={styles.thinkingRow} testID="ollie-thinking">
-            <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
-            <Text style={styles.thinkingText}>Writing a reply…</Text>
-          </View>
-        </Reveal>
-      ) : null}
-
       {canSuggest && suggestions.length > 0 ? (
         <View style={styles.suggestWrap} testID="ollie-suggestions">
           {suggestions.map((suggestion, index) => (
@@ -358,8 +347,8 @@ export function OllieChatSheet() {
 const styles = StyleSheet.create({
   presenceWrap: { alignItems: 'center', paddingTop: 2, paddingBottom: 10 },
   intro: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.lg,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 12,
@@ -375,8 +364,8 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     backgroundColor: colors.butter,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -384,11 +373,11 @@ const styles = StyleSheet.create({
   aBubble: {
     flexShrink: 1,
     maxWidth: '84%',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.lg,
     borderTopLeftRadius: 6,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     paddingHorizontal: 12,
     paddingVertical: 9,
     ...shadows.cardSmall,
@@ -403,8 +392,8 @@ const styles = StyleSheet.create({
     gap: 5,
     marginTop: 8,
     width: 126,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.pill,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
@@ -416,6 +405,8 @@ const styles = StyleSheet.create({
     maxWidth: '84%',
     borderRadius: radii.lg,
     borderTopRightRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.lavender,
     paddingHorizontal: 13,
     paddingVertical: 9,
@@ -426,10 +417,10 @@ const styles = StyleSheet.create({
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 8 },
   suggestChip: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.pill,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     paddingHorizontal: 13,
     paddingVertical: 8,
     ...shadows.cardSmall,

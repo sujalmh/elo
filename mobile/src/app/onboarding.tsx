@@ -34,7 +34,6 @@ import { LaunchScreen } from '@/components/LaunchScreen';
 import { OlliePresence, type OllieState } from '@/components/ollie/OlliePresence';
 import { OllieComposer } from '@/components/ollie/OllieComposer';
 import { KaraokeText } from '@/components/ollie/KaraokeText';
-import { SarvamLine } from '@/components/ollie/SarvamLine';
 import { useOllieMic, type OllieMicClip } from '@/components/ollie/useOllieMic';
 import {
   DAY_TOGGLES,
@@ -246,8 +245,8 @@ export default function OnboardingScreen() {
       setSuggestions(fallbackSuggestions(fallback.added, fallback.proposal.skills.length));
       setFallbackNote(
         isApiError(err) && err.code === 'rate_limited'
-          ? 'Ollie is busy right now — replying with the built-in shelf helper. Try the mic again in a moment.'
-          : "Ollie's voice is offline — replying with the built-in shelf helper. You can still build your plan.",
+          ? 'Ollie is busy. Try again.'
+          : "Ollie's voice is offline.",
       );
     } finally {
       sendingRef.current = false;
@@ -268,7 +267,7 @@ export default function OnboardingScreen() {
         transcribingRef.current = false;
         setTranscribing(false);
         if (!text) {
-          setVoiceError("I didn't catch that — tap the mic and try again, or type to Ollie below.");
+          setVoiceError("Didn't catch that. Try again or type.");
           return;
         }
         void sendTurn(text);
@@ -417,7 +416,7 @@ export default function OnboardingScreen() {
   const start = async () => {
     if (busy) return;
     if (skills.length === 0) {
-      setError('Tell Ollie at least one skill to build your shelf.');
+      setError('Add at least one skill.');
       return;
     }
     setError(null);
@@ -509,14 +508,11 @@ export default function OnboardingScreen() {
               state={presenceState}
               level={mic.phase === 'recording' ? mic.level : null}
               size={112}
-              caption={skills.length > 0 ? `Building ${skills.length === 1 ? skills[0].name : `${skills.length} skills`} with you` : 'Your practice coach'}
+              caption={skills.length > 0 ? (skills.length === 1 ? skills[0].name : `${skills.length} skills`) : undefined}
             />
-            <Text style={styles.kicker}>OLLIE BUILDS YOUR SHELF</Text>
-            <Text style={styles.title}>Build your shelf with Ollie.</Text>
-            <Text style={styles.lead}>
-              Tell Ollie what you want to get better at — and when you can practise. Tap the mic and talk, or use the
-              suggestions. Then shape every schedule before you start.
-            </Text>
+            <Text style={styles.kicker}>YOUR SHELF</Text>
+            <Text style={styles.title}>Build your shelf.</Text>
+            <Text style={styles.lead}>Tell Ollie what you want to learn.</Text>
           </View>
 
           {/* Conversation */}
@@ -573,7 +569,7 @@ export default function OnboardingScreen() {
               {sending ? (
                 <View style={styles.thinkingRow} testID="onboarding-thinking">
                   <ActivityIndicator size="small" color={colors.indigo} />
-                  <Text style={styles.thinkingText}>Ollie is thinking…</Text>
+                  <Text style={styles.thinkingText}>Thinking…</Text>
                 </View>
               ) : null}
 
@@ -605,10 +601,9 @@ export default function OnboardingScreen() {
           {/* Ollie's plan for you */}
           {skills.length === 0 ? (
             <Card tone="marigoldSoft" style={{ marginTop: 14 }}>
-              <Txt variant="subhead">Your shelf is waiting for its first skill</Txt>
+              <Txt variant="subhead">No skills yet</Txt>
               <Txt variant="small" style={{ marginTop: 4 }}>
-                Tap a suggestion, type a skill like “Guitar”, or tap the mic and tell Ollie what you want to learn and
-                when you can practise.
+                Name one skill, like Guitar.
               </Txt>
             </Card>
           ) : (
@@ -617,9 +612,9 @@ export default function OnboardingScreen() {
                 <View style={styles.planHead}>
                   <OllieStamp size={36} />
                   <View style={styles.flex}>
-                    <Text style={styles.planKicker}>OLLIE&apos;S PLAN FOR YOU</Text>
+                    <Text style={styles.planKicker}>YOUR PLAN</Text>
                     <Text style={styles.planTitle}>
-                      {skills.length === 1 ? `${skills[0].name}, with a rhythm you can keep` : `${skills.length} skills, each with its own rhythm`}
+                      {skills.length === 1 ? skills[0].name : `${skills.length} skills`}
                     </Text>
                   </View>
                 </View>
@@ -670,8 +665,7 @@ export default function OnboardingScreen() {
                   testID="onboarding-language"
                 >
                   <View style={styles.flex}>
-                    <Text style={styles.langLabel}>Ollie speaks</Text>
-                    <Text style={styles.langSub}>His voice and questions use this language.</Text>
+                    <Text style={styles.langLabel}>Language</Text>
                   </View>
                   <Text style={styles.langValue}>{ollieLanguage}</Text>
                   <Text style={styles.langChevron}>›</Text>
@@ -685,20 +679,16 @@ export default function OnboardingScreen() {
 
                 <Btn
                   testID="onboarding-start"
-                  label={busy ? 'Building your shelf…' : 'Start practising'}
+                  label={busy ? 'Building…' : 'Start practising'}
                   onPress={() => void start()}
                   loading={busy}
                   disabled={busy}
                   style={{ marginTop: 16 }}
                 />
-                <Text style={styles.planHint}>
-                  Tap a skill to change its days, time, minutes or level. You can edit any time in Skills.
-                </Text>
               </View>
             </Card>
           )}
 
-          <SarvamLine testID="onboarding-sarvam-line" />
         </Screen>
       </View>
 
@@ -887,8 +877,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     backgroundColor: colors.butter,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -896,8 +886,8 @@ const styles = StyleSheet.create({
   aBubble: {
     flexShrink: 1,
     maxWidth: '84%',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 16,
     borderTopLeftRadius: 6,
     backgroundColor: colors.white,
@@ -913,8 +903,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 5,
     marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
@@ -936,8 +926,8 @@ const styles = StyleSheet.create({
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 4 },
   suggestChip: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 13,
@@ -952,8 +942,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 16,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -964,8 +954,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -973,8 +963,8 @@ const styles = StyleSheet.create({
   skillSummary: { fontFamily: fonts.semibold, fontSize: 12.5, lineHeight: 17, color: colors.ink, marginTop: 1 },
   skillLevel: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 2 },
   editPill: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.cream,
     paddingHorizontal: 10,
@@ -1004,8 +994,8 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 38,
     borderRadius: 19,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1019,8 +1009,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 12,
     backgroundColor: colors.white,
     paddingHorizontal: 4,

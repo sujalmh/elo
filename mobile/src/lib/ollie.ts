@@ -17,22 +17,17 @@ export const MIN_DAYS = 2;
 export const MIN_MINUTES = 5;
 export const MAX_MINUTES = 120;
 
-export const SARVAM_ATTRIBUTION = 'Powered by Sarvam — Saaras hears · 105B thinks · Prism scores · Bulbul speaks';
-
-export const OLLIE_ERROR_LINE = "I couldn't answer just now. Try again in a moment.";
+export const OLLIE_ERROR_LINE = "Couldn't answer. Try again.";
 
 export const OLLIE_GREETINGS: Record<OllieSurface, string> = {
-  onboarding:
-    "Hi, I'm Ollie. What do you want to get better at — and when can you practise? Tell me by voice, tap a suggestion, or type it.",
-  coach:
-    "Hi, I'm Ollie. Want to log some practice, tweak your plan, or add a skill? Tap the mic and talk to me, or type below.",
-  progress:
-    "Ask me about your practice and I'll tell you what's working and what needs a nudge. Tap the mic and talk to me, or type below.",
+  onboarding: "Hi, I'm Ollie. What do you want to learn?",
+  coach: "Hi, I'm Ollie.",
+  progress: "Hi, I'm Ollie.",
 };
 
 export const OLLIE_SUGGESTIONS: Record<OllieSurface, string[]> = {
   onboarding: ['Guitar', 'Python', 'Reading', 'Cooking'],
-  coach: ['Log 20 minutes of practice', 'Change my practice days', 'Add a new skill'],
+  coach: ['Log practice', 'Change my practice days', 'Add a skill'],
   progress: ["Hear Ollie's take", 'What should I focus on?', 'How did my week go?'],
 };
 
@@ -355,15 +350,15 @@ export function extractProposalLocally(current: OnboardingProposal | null, text:
 
   let reply: string;
   if (added.length === 1) {
-    reply = `${added[0]} is on your shelf. Add another if you like, or set your days and time below.`;
+    reply = `Added ${added[0]}.`;
   } else if (added.length > 1) {
     const list =
       added.length === 2 ? `${added[0]} and ${added[1]}` : `${added.slice(0, -1).join(', ')} and ${added[added.length - 1]}`;
-    reply = `Added ${list} to your shelf. Add another if you like, or set your days and time below.`;
+    reply = `Added ${list}.`;
   } else if (skills.length > 0) {
-    reply = `Your shelf has ${skills.length === 1 ? skills[0].name : `${skills.length} skills`}. Tell me another skill to add, or press Start practising below.`;
+    reply = `You have ${skills.length === 1 ? skills[0].name : `${skills.length} skills`} on your shelf.`;
   } else {
-    reply = "I didn't catch a skill there. Name one or a few, like Guitar, Python or Cooking.";
+    reply = "Name a skill, like Guitar or Python.";
   }
   return { proposal, added, reply };
 }
@@ -391,38 +386,38 @@ export function buildBriefFallback(input: BriefFallbackInput): string {
   const name = input.firstName.trim() || 'there';
   const skill = input.skillName.trim() || 'your skill';
   const eventLines: Record<EventType, string> = {
-    teach_it: `Today is Practice Update for ${skill} — one thing that clicked, with an example.`,
-    tricky_bit: `Today is Tricky Bit for ${skill} — name the exact mix-up and the fix you'll try.`,
-    from_memory: `Today is From Memory for ${skill} — two quick questions from what you proved earlier.`,
-    remix: `Today is Try It Another Way for ${skill} — show the same idea in a new situation.`,
-    before_after: `Today is Then and Now for ${skill} — what you can do now that you couldn't on Day 1.`,
+    teach_it: `Today is Practice Update for ${skill}.`,
+    tricky_bit: `Today is Tricky Bit for ${skill}.`,
+    from_memory: `Today is From Memory for ${skill}.`,
+    remix: `Today is Try It Another Way for ${skill}.`,
+    before_after: `Today is Then and Now for ${skill}.`,
   };
-  let ctaLine = "When you're ready, log what you did and tell me about it in one short proof.";
+  let ctaLine = 'Log practice when you are ready.';
   switch (input.cta) {
     case 'start':
-      ctaLine = "When you're ready, log what you did and tell me about it in one short proof.";
+      ctaLine = 'Log practice when you are ready.';
       break;
     case 'rest':
-      ctaLine = "It's a planned rest day, so nothing is required. Bonus practice is there if you want it.";
+      ctaLine = 'Rest day.';
       break;
     case 'practice_logged':
     case 'see_card':
     case 'see_bonus_receipt':
     case 'waiting_for_crewmate':
     case 'awaiting_answer':
-      ctaLine = 'Your proof is in. Open your card whenever you want to see how it went.';
+      ctaLine = 'Your proof is in.';
       break;
     case 'continue_checkin':
-      ctaLine = 'Your practice is logged — finish your proof and I will take a look.';
+      ctaLine = 'Finish your proof.';
       break;
     case 'technical_pending':
-      ctaLine = "I couldn't score your proof yet. Tap try again and I'll take another look.";
+      ctaLine = "Couldn't score your proof. Try again.";
       break;
     case 'bonus_in_progress':
-      ctaLine = 'Your bonus practice is waiting whenever you want to finish it.';
+      ctaLine = 'Bonus practice is waiting.';
       break;
     case 'retry_rejected':
-      ctaLine = 'Give it one more clean take today — I know you have it in you.';
+      ctaLine = 'One clean re-record left today.';
       break;
     default:
       break;
@@ -434,21 +429,21 @@ export function buildBriefFallback(input: BriefFallbackInput): string {
 /** Short line Ollie speaks at the top of the recorder for the day's event. */
 export function recorderPromptFor(event: EventType, mode: ProofMode, skillName: string): string {
   const skill = skillName.trim() || 'this skill';
-  if (mode === 'bonus') return `Bonus proof for ${skill}. Tell me what you practised — it still gets my feedback.`;
-  if (mode === 'rescue') return `A short rescue proof for ${skill}. One honest update is enough.`;
+  if (mode === 'bonus') return `Bonus proof for ${skill}.`;
+  if (mode === 'rescue') return `A short rescue proof for ${skill}.`;
   switch (event) {
     case 'teach_it':
-      return `Practice update for ${skill}. Tell me what you worked on, with one concrete example.`;
+      return `Practice update for ${skill}.`;
     case 'tricky_bit':
-      return `Tricky bit for ${skill}. Tell me what still feels tricky and the fix you'll try next.`;
+      return `Tricky bit for ${skill}.`;
     case 'from_memory':
-      return `From Memory for ${skill}. Answer both of my questions in one proof — a voice take or typed.`;
+      return `From Memory for ${skill}.`;
     case 'remix':
-      return `Try It Another Way for ${skill}. Tell me how today's idea works in a new situation.`;
+      return `Try It Another Way for ${skill}.`;
     case 'before_after':
-      return `Then and Now for ${skill}. Tell me what you can do now that you couldn't on Day 1.`;
+      return `Then and Now for ${skill}.`;
     default:
-      return `Tell me what you practised in ${skill} and one concrete example.`;
+      return `Tell me what you practised in ${skill}.`;
   }
 }
 
@@ -585,7 +580,7 @@ export function extractFocusIdeas(
 /** Slightly warmer copy for a chat error, keeping rate-limit guidance from the server. */
 export function ollieErrorReply(message?: string | null): string {
   const clean = (message ?? '').trim();
-  if (/too many|rate/i.test(clean)) return 'Too many requests just now. Give me a moment, then try again.';
-  if (/credits|unavailable/i.test(clean)) return "My voice needs a moment. I'm still here — try again shortly or type instead.";
+  if (/too many|rate/i.test(clean)) return 'Too many requests. Try again shortly.';
+  if (/credits|unavailable/i.test(clean)) return 'Voice unavailable. Try again or type.';
   return clean.length > 0 && clean.length <= 160 ? clean : OLLIE_ERROR_LINE;
 }

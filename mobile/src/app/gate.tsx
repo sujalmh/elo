@@ -38,7 +38,7 @@ export default function GateScreen() {
     if (busy) return;
     const name = crewName.trim();
     if (name.length < 2) {
-      setError('Give your Crew a name (at least 2 characters).');
+      setError('Enter a Crew name.');
       return;
     }
     setError(null);
@@ -59,7 +59,7 @@ export default function GateScreen() {
     if (busy) return;
     const clean = code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     if (clean.length < 4) {
-      setError('Enter the invite code your Crew shared.');
+      setError('Enter an invite code.');
       return;
     }
     setError(null);
@@ -99,7 +99,7 @@ export default function GateScreen() {
             </PopIn>
             <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
               <Text style={styles.title}>Your Crew is ready.</Text>
-              <Text style={styles.lead}>Share the code or invite link with 1–7 friends.</Text>
+              <Text style={styles.lead}>Invite 1–7 friends.</Text>
             </Reveal>
           </View>
 
@@ -118,17 +118,16 @@ export default function GateScreen() {
                   variant={copied === 'code' ? 'leaf' : 'secondary'}
                   size="md"
                   onPress={() => void copyText('code')}
-                  icon={copied === 'code' ? <CheckIcon size={16} color={colors.cream} /> : undefined}
+                  icon={copied === 'code' ? <CheckIcon size={16} color={colors.ink} /> : undefined}
                 />
                 <Btn
                   label={copied === 'link' ? 'Link copied' : 'Copy invite link'}
                   variant={copied === 'link' ? 'leaf' : 'indigo'}
                   size="md"
                   onPress={() => void copyText('link')}
-                  icon={copied === 'link' ? <CheckIcon size={16} color={colors.cream} /> : undefined}
+                  icon={copied === 'link' ? <CheckIcon size={16} color={colors.ink} /> : undefined}
                 />
               </View>
-              <Text style={styles.codeFine}>Anyone with the link can join this Crew on Elo.</Text>
             </View>
           </Reveal>
 
@@ -147,7 +146,7 @@ export default function GateScreen() {
             </PopIn>
             <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
               <Text style={styles.title}>Find your Crew.</Text>
-              <Text style={styles.lead}>A small Crew of 2–8 keeps each other honest.</Text>
+              <Text style={styles.lead}>Crews are 2–8 people.</Text>
             </Reveal>
           </View>
 
@@ -207,7 +206,7 @@ export default function GateScreen() {
                     editable={!busy}
                     inputStyle={styles.input}
                   />
-                  <Text style={styles.hint}>You’ll be the admin and get a 6-character invite code.</Text>
+                  <Text style={styles.hint}>You’ll be the admin.</Text>
                   <Btn
                     testID="gate-create-submit"
                     label={busy ? 'Creating your Crew…' : 'Create Crew'}
@@ -235,7 +234,7 @@ export default function GateScreen() {
                     onSubmitEditing={() => void submitJoin()}
                     editable={!busy}
                   />
-                  <Text style={styles.hint}>Ask your Crew admin for their invite code.</Text>
+                  <Text style={styles.hint}>Ask your admin for the code.</Text>
                   <Btn
                     testID="gate-join-submit"
                     label={busy ? 'Joining your Crew…' : 'Join Crew'}
@@ -279,8 +278,8 @@ const styles = StyleSheet.create({
   formCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     padding: 18,
     marginTop: 16,
     ...shadows.hero,
@@ -296,8 +295,8 @@ const styles = StyleSheet.create({
   codeCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     padding: 18,
     marginTop: 16,
     alignItems: 'center',

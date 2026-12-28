@@ -44,7 +44,7 @@ function QuestionAudio({ url }: { url: string | null }) {
   if (!url) {
     return (
       <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
-        Ollie&apos;s voice isn&apos;t available for this question — read it above.
+        Voice unavailable. Read it above.
       </Txt>
     );
   }
@@ -279,7 +279,7 @@ export default function OllieAsksScreen() {
   const submitTyped = async () => {
     if (submitting) return;
     if (typedWords < ANSWER_MIN_WORDS) {
-      setSubmitError(`Ollie needs a few more words — at least ${ANSWER_MIN_WORDS} (${typedWords} so far).`);
+      setSubmitError(`At least ${ANSWER_MIN_WORDS} words (${typedWords} so far).`);
       return;
     }
     setSubmitting(true);
@@ -295,8 +295,8 @@ export default function OllieAsksScreen() {
   const submitSkip = () => {
     if (submitting) return;
     Alert.alert(
-      'Skip Ollie’s question?',
-      'Ollie will score your proof without an answer. You can still see your card after.',
+      'Skip this question?',
+      'Ollie will score without an answer.',
       [
         { text: 'Keep answering', style: 'cancel' },
         {
@@ -322,7 +322,7 @@ export default function OllieAsksScreen() {
           <OwlMark size={84} />
           <ActivityIndicator size="small" color={colors.indigo} style={{ marginTop: 16 }} />
           <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 10 }}>
-            Ollie is reading your proof…
+            Loading…
           </Txt>
         </View>
       </Screen>
@@ -334,7 +334,7 @@ export default function OllieAsksScreen() {
       <Screen>
         <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
         <ErrorState
-          title="Ollie couldn't read your proof just now"
+          title="Couldn't load this question"
           message={loadError ?? 'Check your connection and try again.'}
           onRetry={() => {
             setLoadState('loading');
@@ -373,13 +373,13 @@ export default function OllieAsksScreen() {
     ? 'Opening the microphone…'
     : recording
       ? canStop
-        ? 'You can stop now, or keep going up to 20 seconds.'
-        : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
+        ? 'You can stop, or keep going.'
+        : `Keep going. ${remainingToMin}s to go.`
       : stopping
         ? 'Saving your answer…'
         : phase === 'failed'
-          ? 'Try recording again, or type your answer instead.'
-          : 'Tap the microphone when you are ready to answer.';
+          ? 'Try again, or type instead.'
+          : 'Tap the mic to answer.';
   const tokenLabel = requesting
     ? 'Opening microphone…'
     : recording
@@ -472,7 +472,7 @@ export default function OllieAsksScreen() {
               setTypedText(text);
               if (submitError) setSubmitError(null);
             }}
-            placeholder="Answer Ollie in a sentence or two…"
+            placeholder="Type your answer"
             multiline
             maxLength={1500}
             editable={!submitting}
@@ -482,7 +482,7 @@ export default function OllieAsksScreen() {
           {submitError ? <ErrorBanner message={submitError} /> : null}
           {submitting ? (
             <Txt variant="small" style={{ textAlign: 'center', marginTop: 4 }}>
-              Ollie is scoring your proof. This can take a few seconds.
+              Scoring…
             </Txt>
           ) : null}
         </Card>
@@ -492,7 +492,7 @@ export default function OllieAsksScreen() {
             <Card tone="cream" style={{ marginTop: 2 }}>
               <Text style={styles.cardHeading}>Microphone is blocked</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
-                Allow microphone access for Expo Go in Settings, or type your answer instead.
+                Allow microphone access, or type your answer.
               </Txt>
               <Btn
                 label="Type my answer"
@@ -538,7 +538,7 @@ export default function OllieAsksScreen() {
               />
               {submitting ? (
                 <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
-                  Ollie is scoring your proof. This can take a few seconds.
+                  Scoring…
                 </Txt>
               ) : (
                 <View style={styles.takeActions}>
@@ -660,7 +660,7 @@ export default function OllieAsksScreen() {
         <Text style={styles.skipLink}>Skip this question</Text>
       </Pressable>
       <Text style={styles.skipNote}>
-        Skipping still scores your proof — Ollie just won&apos;t use a follow-up answer.
+        Your proof still scores without this answer.
       </Text>
     </Screen>
   );
@@ -675,8 +675,8 @@ const styles = StyleSheet.create({
   scrollCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 16,
@@ -772,8 +772,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 14,

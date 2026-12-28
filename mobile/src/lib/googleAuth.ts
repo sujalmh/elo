@@ -16,7 +16,7 @@ import type { MobileSessionTokens } from '@/api/contracts';
 
 export const GOOGLE_AUTH_CALLBACK_PATH = 'auth-callback';
 export const GOOGLE_AUTH_ERROR =
-  "Google sign-in didn't work just now. Try again, or use email and password.";
+  "Google sign-in failed. Try email instead.";
 
 export type GoogleSignInResult =
   | { status: 'success'; tokens: MobileSessionTokens }

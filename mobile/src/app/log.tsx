@@ -179,21 +179,21 @@ export default function LogPracticeScreen() {
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       const asset = result.assets[0];
       if (!asset?.uri) {
-        setPhotoError('That photo couldn’t be read. Pick another one, or save without a photo.');
+        setPhotoError("Couldn't read that photo. Try another.");
         return;
       }
       try {
         const normalized = await normalizePickedPhoto(asset);
         if (normalized.fileSize != null && normalized.fileSize > MAX_PHOTO_BYTES) {
-          setPhotoError('That photo is over 4 MB even after resizing. Pick a smaller one, or save without a photo.');
+          setPhotoError('Photo is over 4 MB. Pick a smaller one.');
           return;
         }
         setPhoto(normalized);
       } catch {
-        setPhotoError('That photo couldn’t be prepared for upload. Pick a JPEG or PNG, or save without a photo.');
+        setPhotoError("Couldn't prepare that photo. Try JPEG or PNG.");
       }
     } catch {
-      setPhotoError('Could not open your photo library. You can still save without a photo.');
+      setPhotoError("Couldn't open your photo library.");
     } finally {
       setPickerBusy(false);
     }
@@ -222,11 +222,11 @@ export default function LogPracticeScreen() {
             fileName: photo.fileName,
           });
           if (!uploaded?.photoUrl) {
-            photoWarning = 'Your practice is saved, but your photo didn’t upload. You can add a photo next time.';
+            photoWarning = 'Saved, but the photo didn’t upload.';
           }
         } catch (err) {
           // Never lose the practice log over a photo — but tell the learner it didn't attach.
-          photoWarning = `Your practice is saved, but your photo didn’t upload (${errorMessage(err)}).`;
+          photoWarning = `Saved, but the photo didn’t upload (${errorMessage(err)}).`;
         }
       }
       const skillName = res.skillName?.trim() || chosen.name;
@@ -262,7 +262,7 @@ export default function LogPracticeScreen() {
             {done.minutes} min of {done.skillName} added to your week.
           </Txt>
           <Txt variant="small" style={{ marginTop: 6, textAlign: 'center' }}>
-            Today&apos;s ranked proof is already in, so this counts as extra practice.
+            Counts as extra practice.
           </Txt>
           {done.photoWarning ? (
             <View style={{ marginTop: 12, alignSelf: 'stretch' }}>
@@ -287,10 +287,10 @@ export default function LogPracticeScreen() {
     mode === 'rescue' ? 'Short on time?' : mode === 'bonus' ? 'Bonus practice' : 'What did you do?';
   const subline =
     mode === 'rescue'
-      ? `Log ${rescueMinutes} minutes for a rescue proof — it scores up to 6.0.`
+      ? `Log ${rescueMinutes} minutes.`
       : mode === 'bonus'
-        ? "Bonus practice is optional and doesn't count for the League or streak."
-        : `Target for ${chosen.name}: ${chosen.plan.minutesTarget} min.`;
+        ? 'Bonus practice. No League or streak.'
+        : `${chosen.plan.minutesTarget} min target.`;
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
@@ -402,13 +402,13 @@ export default function LogPracticeScreen() {
             )}
             <Txt variant="small" style={{ marginTop: 8 }}>
               {mode === 'rescue'
-                ? 'Rescue proofs use a shorter recording and have a 6.0 score cap.'
-                : `${minutes} min of ${chosen.name} will be added to your week.`}
+                ? 'Scores up to 6.0.'
+                : `${minutes} min this week.`}
             </Txt>
           </Card>
 
           <Field
-            label="What did you work on? (optional)"
+            label="Note (optional)"
             value={note}
             onChangeText={setNote}
             placeholder="e.g. Chord change from C to G, slowly"
@@ -420,7 +420,7 @@ export default function LogPracticeScreen() {
           />
 
           <Txt variant="label" style={{ marginBottom: 8 }}>
-            Add a practice photo (optional)
+            Photo (optional)
           </Txt>
           {photo ? (
             <View style={styles.photoWrap}>
@@ -504,8 +504,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 18,
     padding: 12,
     ...shadows.card,
@@ -514,8 +514,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -528,16 +528,16 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 12,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     ...shadows.cardSmall,
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 16,
     backgroundColor: colors.white,
     paddingHorizontal: 8,
@@ -548,8 +548,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
@@ -560,8 +560,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 14,
@@ -584,8 +584,8 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 190,
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
   },
   photoActions: { flexDirection: 'row', gap: 12, alignItems: 'center' },

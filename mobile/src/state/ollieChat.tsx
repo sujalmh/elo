@@ -105,16 +105,16 @@ function nextId(prefix: string): string {
 }
 
 const ACTION_COPY: Record<string, { working: string; done: string }> = {
-  add_skill: { working: 'Adding skill to your shelf', done: 'Skill added' },
-  update_plan: { working: 'Updating your plan', done: 'Plan updated' },
-  select_skill: { working: 'Switching Today’s skill', done: 'Today switched' },
-  set_focus: { working: 'Updating your focus', done: 'Focus updated' },
-  error: { working: "Couldn't apply that change", done: "Couldn't apply that change" },
+  add_skill: { working: 'Adding skill', done: 'Skill added' },
+  update_plan: { working: 'Updating plan', done: 'Plan updated' },
+  select_skill: { working: 'Switching skill', done: 'Skill switched' },
+  set_focus: { working: 'Updating focus', done: 'Focus updated' },
+  error: { working: "Couldn't apply", done: "Couldn't apply" },
 };
 
 function describeAction(action: OllieActionSummary): OllieChatActionState {
   const detail = typeof action.detail === 'string' && action.detail.trim() ? action.detail.trim() : '';
-  const copy = ACTION_COPY[action.type] ?? { working: 'Applying change', done: 'Change applied' };
+  const copy = ACTION_COPY[action.type] ?? { working: 'Applying', done: 'Applied' };
   const failed = action.type === 'error';
   return {
     type: action.type,
@@ -130,7 +130,7 @@ const ACTION_SETTLE_MS = 680;
 
 function surfaceGreeting(surface: ChatSurface, opts: OpenOllieOptions): string {
   if (opts.skillName && surface === 'progress') {
-    return `Ask me about ${opts.skillName} — your log, your plan, or what to focus on next. Tap the mic and talk to me, or type below.`;
+    return `Ask me about ${opts.skillName}. Tap the mic, or type.`;
   }
   return OLLIE_GREETINGS[surface];
 }
@@ -300,7 +300,7 @@ export function OllieChatProvider({ children }: { children: React.ReactNode }) {
         transcribingRef.current = false;
         setTranscribing(false);
         if (!text) {
-          setVoiceError("I didn't catch that — tap the mic and try again, or type to me.");
+          setVoiceError("Didn't catch that. Try again or type.");
           return;
         }
         void sendMessage(text);

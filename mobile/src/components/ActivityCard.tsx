@@ -8,24 +8,24 @@ import { colors, radii, shadows } from '@/theme/tokens';
 import { CheckIcon } from './icons';
 import { Avatar, Card, Ribbon, Txt } from './ui';
 
-const NO_PHONE_LINE = 'Add a phone number + consent in You to get call reminders.';
+const NO_PHONE_LINE = 'Add a phone in You for calls.';
 
 /** Plain confirmation shown under the response buttons once a status is saved. */
 function responseConfirmation(kind: ActivitySummary['kind'], value: ActivityStatus): string {
   if (kind === 'group') {
-    if (value === 'in') return 'Saved — you’re in. See you there.';
-    if (value === 'later') return 'Saved — we’ll nudge you when it’s time.';
-    return 'Saved — you’re not coming. You can change this anytime.';
+    if (value === 'in') return 'Saved.';
+    if (value === 'later') return 'Saved.';
+    return 'Saved.';
   }
-  if (value === 'in') return 'Saved — you’re doing it now.';
-  if (value === 'later') return 'Saved — we’ll remind you later.';
-  return 'Saved — not today. Taken off today’s list.';
+  if (value === 'in') return 'Saved.';
+  if (value === 'later') return 'Saved.';
+  return 'Saved.';
 }
 
 function callStateLabel(activity: ActivitySummary): string | null {
   const c = activity.call;
-  if (c.reason === 'no_contact_consent') return 'Add a phone number + consent in You to get call reminders.';
-  if (c.reason === 'outside_window') return 'Calls only happen between 8:00 am and 9:30 pm IST.';
+  if (c.reason === 'no_contact_consent') return 'Add a phone in You for calls.';
+  if (c.reason === 'outside_window') return 'Calls run 8 am to 9:30 pm IST.';
   if (c.reason === 'max_callbacks') return 'No more callbacks for this activity.';
   switch (c.state) {
     case 'scheduled': {
@@ -66,13 +66,13 @@ function statusOptions(kind: ActivitySummary['kind']): { value: ActivityStatus; 
 }
 
 function activeBg(value: ActivityStatus): string {
-  if (value === 'in') return colors.leaf;
-  if (value === 'later') return colors.marigold;
+  if (value === 'in') return colors.mint;
+  if (value === 'later') return colors.marigoldLight;
   return colors.paperDeep;
 }
 
 function activeFg(value: ActivityStatus): string {
-  return value === 'in' ? colors.cream : colors.ink;
+  return colors.ink;
 }
 
 const STATUS_MARK: Record<ActivityStatus | 'none', string> = {
@@ -129,7 +129,7 @@ export function ActivityCard({
   const toggleCall = async () => {
     if (callPending || pending) return;
     if (needsPhone) {
-      setError('Add a phone number and call consent in You first.');
+      setError('Add a phone in You first.');
       return;
     }
     setError(null);
@@ -175,10 +175,10 @@ export function ActivityCard({
         <View style={styles.callRow}>
           <Txt variant="tiny" style={styles.flex}>
             {needsPhone
-              ? `📞 ${NO_PHONE_LINE}`
+              ? NO_PHONE_LINE
               : activity.callReminder || activity.call.state !== 'none'
-                ? `📞 ${callLine ?? 'Call reminder on.'}`
-                : '📞 Call reminder off.'}
+                ? (callLine ?? 'Call reminder on.')
+                : 'Call reminder off.'}
           </Txt>
           {activity.createdByMe ? (
             <Pressable
@@ -267,8 +267,8 @@ export function ActivityCard({
 
       {confirmation ? (
         <View style={styles.confirmRow} testID="activity-confirm">
-          <CheckIcon size={14} color={colors.leaf} />
-          <Txt variant="small" color={colors.leaf} style={styles.flex}>
+          <CheckIcon size={14} color={colors.leafDeep} />
+          <Txt variant="small" color={colors.leafDeep} style={styles.flex}>
             {confirmation}
           </Txt>
         </View>
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.cream,
   },
-  callToggleOn: { backgroundColor: colors.marigoldSoft },
+  callToggleOn: { backgroundColor: colors.butter },
   callToggleDisabled: { opacity: 0.45 },
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   participants: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
@@ -311,6 +311,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     ...shadows.cardSmall,
   },
-  actionPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #1b1a2f' },
+  actionPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #272838' },
   actionLabel: { fontSize: 12, textAlign: 'center' },
 });

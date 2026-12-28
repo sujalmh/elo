@@ -111,8 +111,8 @@ function friendlyStatusMessage(status: number): string {
   if (status === 403) return 'You do not have access to that right now.';
   if (status === 404) return 'We could not find that. Try refreshing.';
   if (status === 413) return 'That file is too large to upload.';
-  if (status === 429) return 'Too many tries just now. Give it a minute and try again.';
-  if (status >= 500) return 'Elo hit a snag on our side. Please try again in a moment.';
+  if (status === 429) return 'Too many tries. Wait a minute and try again.';
+  if (status >= 500) return 'Something broke on our side. Try again.';
   return 'Something went wrong. Please try again.';
 }
 

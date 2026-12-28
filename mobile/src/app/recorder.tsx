@@ -89,18 +89,18 @@ function friendlySubmitError(err: unknown): string {
       case 'duplicate_audio':
         return 'That sounds like a take you already sent. Record something new.';
       case 'asr_unclear':
-        return "Ollie couldn't hear enough words. Record again a little closer to the mic, or type it instead.";
+        return "Didn't catch enough words. Try again or type.";
       case 'audio_too_long':
       case 'audio_too_short':
         return 'Record again within the time limit.';
       case 'credits_exhausted':
-        return "Ollie's voice credits are exhausted right now. Your take is still here — try again later or type it.";
+        return "Voice unavailable. Try later or type.";
       case 'proof_state_invalid':
         /* Show the server's specific reason (expired recall questions, ranked slot taken,
            re-record used, …). Only fall back when the server sent no message at all. */
-        return err.message || "This proof can't be sent right now. Head back to Today and check what's still needed.";
+        return err.message || "Can't send this proof right now.";
       default:
-        return err.message || 'Something went wrong sending your proof. Please try again.';
+        return err.message || 'Could not send your proof. Try again.';
     }
   }
   return errorMessage(err);
@@ -208,7 +208,7 @@ function RecallQuestionCard({ index, question }: { index: number; question: Reca
           <RecallAudioButton audioUrl={question.audioUrl} index={index} />
         ) : (
           <Txt variant="tiny" color={colors.inkSoft} style={{ marginTop: 8 }}>
-            Audio isn’t available for this question — read it above.
+            Audio unavailable. Read it above.
           </Txt>
         )}
       </Card>
@@ -229,7 +229,7 @@ export default function RecorderScreen() {
   const [context, setContext] = useState<CheckinContextResponse | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>(checkinId ? 'loading' : 'error');
   const [loadError, setLoadError] = useState<string | null>(
-    checkinId ? null : 'No practice log found. Log your practice first.',
+    checkinId ? null : 'No practice log found.',
   );
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -349,7 +349,7 @@ export default function RecorderScreen() {
           !Array.isArray(res.questions) ||
           res.questions.length < 2
         ) {
-          setRecallError('Ollie couldn’t pick your From Memory questions just now. Try again.');
+          setRecallError("Couldn't load your questions. Try again.");
           setRecallState('error');
           return;
         }
@@ -382,7 +382,7 @@ export default function RecorderScreen() {
       recallRequired &&
       /from memory|expired|start again|recall/i.test(err.message ?? '')
     ) {
-      restartRecall('Those questions expired. Here are two fresh ones — start again.');
+      restartRecall('Questions expired. Loaded two new ones.');
       return;
     }
     setSubmitError(friendlySubmitError(err));
@@ -424,7 +424,7 @@ export default function RecorderScreen() {
       const uri = recorder.uri;
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
       if (!uri) {
-        setRecordError('That take did not save. Try again, or type your proof instead.');
+        setRecordError('Take didn’t save. Try again or type.');
         setPhase('failed');
         return;
       }
@@ -436,7 +436,7 @@ export default function RecorderScreen() {
       setTake({ uri, durationMs: elapsed });
       setPhase('take');
     } catch {
-      setRecordError('That take did not record. Try again, or type your proof instead.');
+      setRecordError('Take didn’t record. Try again or type.');
       setPhase('failed');
     } finally {
       stoppingRef.current = false;
@@ -519,7 +519,7 @@ export default function RecorderScreen() {
   const submitTyped = async () => {
     if (!checkinId || submitting) return;
     if (typedWords < TYPED_PROOF_MIN_WORDS) {
-      setSubmitError(`Add a little more — at least ${TYPED_PROOF_MIN_WORDS} words (${typedWords} so far).`);
+      setSubmitError(`At least ${TYPED_PROOF_MIN_WORDS} words (${typedWords} so far).`);
       return;
     }
     setSubmitting(true);
@@ -611,13 +611,13 @@ export default function RecorderScreen() {
     ? 'Opening the microphone…'
     : recording
       ? canStop
-        ? 'You can stop now, or keep going up to the limit.'
-        : `Keep going — ${remainingToMin} more second${remainingToMin === 1 ? '' : 's'} to the minimum.`
+        ? 'You can stop, or keep going.'
+        : `Keep going. ${remainingToMin}s to go.`
       : stopping
         ? 'Saving your take…'
         : phase === 'failed'
-          ? 'Try recording again, or type your proof instead.'
-          : 'Tap the microphone and speak naturally.';
+          ? 'Try again, or type instead.'
+          : 'Tap the mic and speak.';
 
   return (
     <Screen
@@ -667,12 +667,12 @@ export default function RecorderScreen() {
       {compactTyped ? null : (
         <Text style={styles.eventSub}>
           {mode === 'rescue'
-            ? 'A short rescue proof — one honest update is enough.'
+            ? 'Short rescue proof.'
             : mode === 'bonus'
-              ? 'Bonus practice still gets Ollie feedback. It doesn’t count for the League or streak.'
+              ? 'Bonus practice. No League or streak.'
               : event === 'from_memory'
-                ? 'Answer both of Ollie’s questions in one proof — speak or type it.'
-                : 'Tell Ollie what you practised and one concrete example.'}
+                ? 'Answer both questions in one proof.'
+                : 'Tell Ollie what you practised.'}
         </Text>
       )}
 
@@ -741,7 +741,7 @@ export default function RecorderScreen() {
             <Card tone="cream" style={{ marginTop: 16 }}>
               <Text style={styles.cardHeading}>We couldn’t load your From Memory questions</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
-                {recallError ?? 'Something went wrong picking your questions. Try again.'}
+                {recallError ?? 'Could not load questions. Try again.'}
               </Txt>
               <Btn
                 testID="recall-retry"
@@ -771,7 +771,7 @@ export default function RecorderScreen() {
               <Text style={styles.recallKicker}>Before you record</Text>
               <Text style={styles.recallTitle}>Ollie’s two questions</Text>
               <Text style={styles.recallSub}>
-                Read or hear both first. Then answer both in one proof — a voice take or a typed proof.
+                Answer both in one proof.
               </Text>
               {recallNotice ? (
                 <View style={{ marginTop: 12 }} testID="recall-notice">
@@ -789,7 +789,7 @@ export default function RecorderScreen() {
               </View>
               <Btn
                 testID="recall-start"
-                label="I’ve got the questions — start"
+                label="Start proof"
                 onPress={() => {
                   setRecallNotice(null);
                   setRecallAcked(true);
@@ -797,7 +797,7 @@ export default function RecorderScreen() {
                 style={{ marginTop: 16 }}
               />
               <Text style={styles.recallFine}>
-                These questions last 15 minutes. If they expire, Ollie will pick two fresh ones.
+                Questions last 15 minutes.
               </Text>
             </>
           ) : (
@@ -807,7 +807,6 @@ export default function RecorderScreen() {
                 Ollie is picking your two questions…
               </Txt>
               <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 4, textAlign: 'center' }}>
-                They come from what you proved earlier this season.
               </Txt>
             </Card>
           )}
@@ -866,7 +865,7 @@ export default function RecorderScreen() {
             {submitError ? <ErrorBanner message={submitError} /> : null}
             {submitting ? (
               <Txt variant="small" style={{ textAlign: 'center', marginTop: 4 }}>
-                Ollie is reading and picking a follow-up question. This can take a few seconds.
+                Ollie is reading your proof…
               </Txt>
             ) : null}
             <Pressable
@@ -912,7 +911,7 @@ export default function RecorderScreen() {
           />
           {submitting ? (
             <Txt variant="small" style={{ textAlign: 'center', marginTop: 8 }}>
-              Uploading your take and listening for what you said. This can take a few seconds.
+              Sending to Ollie…
             </Txt>
           ) : (
             <View style={styles.takeActions}>
@@ -1026,7 +1025,7 @@ export default function RecorderScreen() {
             <Card tone="cream" style={{ marginTop: 16 }}>
               <Text style={styles.cardHeading}>Microphone is blocked</Text>
               <Txt variant="small" style={{ marginTop: 4 }}>
-                Allow microphone access for Expo Go in Settings to record, or type your proof instead.
+                Allow microphone access in Settings, or type your proof.
               </Txt>
               <Btn
                 label="Type my proof instead"
@@ -1148,8 +1147,8 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 13,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1184,8 +1183,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 17,
     backgroundColor: colors.butter,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1207,8 +1206,8 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.butterSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1252,8 +1251,8 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1264,8 +1263,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 8,
     marginTop: 10,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1281,8 +1280,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 14,
@@ -1334,8 +1333,8 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     backgroundColor: colors.white,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     padding: 10,
     marginTop: 16,
     gap: 4,
@@ -1356,8 +1355,8 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1382,8 +1381,8 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 14,
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 18,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1394,8 +1393,8 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     backgroundColor: colors.butter,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1417,8 +1416,8 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.butterSoft,
     alignItems: 'center',
     justifyContent: 'center',

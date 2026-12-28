@@ -69,11 +69,11 @@ export default function SkillsScreen() {
     if (addBusy) return;
     const name = newName.trim().replace(/\s+/g, ' ');
     if (name.length < 2) {
-      setAddError('Name a skill with at least 2 characters.');
+      setAddError('Enter at least 2 characters.');
       return;
     }
     if (skills.some((s) => s.name.toLowerCase() === name.toLowerCase())) {
-      setAddError(`“${name}” is already on your shelf.`);
+      setAddError(`Already on your shelf.`);
       return;
     }
     setAddError(null);
@@ -109,16 +109,12 @@ export default function SkillsScreen() {
       </View>
 
       <Text style={styles.title}>Your shelf.</Text>
-      <Text style={styles.subtitle}>Each skill has its own ladder and plan.</Text>
 
       {refreshError ? <ErrorBanner message={refreshError} onRetry={() => void refreshBootstrap()} /> : null}
 
       {skills.length === 0 ? (
-        <Card tone="marigoldSoft" style={{ marginTop: 18 }}>
-          <Txt variant="heading">Your shelf is empty</Txt>
-          <Txt variant="body" style={{ marginTop: 6 }}>
-            Add a skill to build a ladder and start practising.
-          </Txt>
+        <Card tone="butter" hero style={{ marginTop: 18 }}>
+          <Txt variant="heading">No skills yet</Txt>
           <Btn label="Add a skill" onPress={openAdd} style={{ marginTop: 14 }} />
         </Card>
       ) : (
@@ -199,7 +195,7 @@ export default function SkillsScreen() {
                     <View style={styles.statDivider} />
                     <View style={styles.stat}>
                       <Text style={styles.statValue} numberOfLines={1}>
-                        {skill.lastProofScore != null ? skill.lastProofScore.toFixed(1) : '—'}
+                        {skill.lastProofScore != null ? skill.lastProofScore.toFixed(1) : '-'}
                       </Text>
                       <Text style={styles.statLabel} numberOfLines={1}>
                         Last proof
@@ -232,7 +228,7 @@ export default function SkillsScreen() {
         footer={
           <Btn
             testID="skills-add-submit"
-            label={addBusy ? 'Building its ladder…' : 'Add skill'}
+            label={addBusy ? 'Building ladder…' : 'Add skill'}
             onPress={() => void submitAdd()}
             loading={addBusy}
             disabled={newName.trim().length < 2}
@@ -240,7 +236,7 @@ export default function SkillsScreen() {
         }
       >
         <Txt variant="small" style={{ marginBottom: 12 }}>
-          Ollie builds a 5-level ladder for the skill. Reading adds a books section inside that skill.
+          Ollie builds its ladder.
         </Txt>
         {addError ? <ErrorBanner message={addError} /> : null}
         <Field
@@ -280,7 +276,7 @@ export default function SkillsScreen() {
           </>
         ) : null}
         <Txt variant="tiny" style={{ marginTop: 14 }}>
-          New skills start with their own default plan (Mon–Fri, 20 min, 7:30 pm IST). You can edit it in the skill.
+          New skills start on Mon–Fri, 20 min.
         </Txt>
       </Sheet>
     </Screen>
@@ -299,16 +295,15 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginTop: 14,
   },
-  subtitle: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.inkSoft, marginTop: 2, marginBottom: 16 },
-
   skillCard: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 2,
+    borderColor: colors.ink,
     overflow: 'hidden',
-    marginBottom: 14,
-    ...shadows.cardSmall,
+    marginTop: 16,
+    marginBottom: 16,
+    ...shadows.card,
   },
   skillHead: {
     flexDirection: 'row',
@@ -316,23 +311,27 @@ const styles = StyleSheet.create({
     gap: 11,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39,40,56,0.08)',
+    borderBottomWidth: 1.5,
+    borderBottomColor: colors.ink,
   },
   glyphPlate: {
     width: 46,
     height: 46,
     borderRadius: 13,
-    backgroundColor: 'rgba(255,253,249,0.68)',
+    backgroundColor: colors.cream,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
   skillNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   skillName: { flexShrink: 1, fontFamily: fonts.display, fontWeight: '700', fontSize: 23, lineHeight: 27 },
   focusMark: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: colors.ink,
     backgroundColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
@@ -344,10 +343,10 @@ const styles = StyleSheet.create({
   weekText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink, flexShrink: 1 },
   weekDays: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17 },
   track: {
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(27,26,47,0.22)',
+    height: 9,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
     overflow: 'hidden',
     marginTop: 7,
@@ -356,8 +355,8 @@ const styles = StyleSheet.create({
 
   statRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   stat: { flex: 1, alignItems: 'center' },
-  statDivider: { width: 1.5, height: 30, backgroundColor: 'rgba(27,26,47,0.16)' },
-  statValue: { fontFamily: fonts.display, fontWeight: '700', fontSize: 22, lineHeight: 25, color: colors.indigo },
+  statDivider: { width: 1.5, height: 30, backgroundColor: 'rgba(39,40,56,0.2)' },
+  statValue: { fontFamily: fonts.display, fontWeight: '700', fontSize: 22, lineHeight: 25, color: colors.indigoDeep },
   statLabel: { fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
 
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

@@ -109,9 +109,9 @@ export function OllieComposer({
               scaleTo={0.9}
             >
               {mic.phase === 'stopping' ? (
-                <ActivityIndicator size="small" color={colors.white} />
+                <ActivityIndicator size="small" color={colors.ink} />
               ) : (
-                <CheckIcon size={22} color={colors.white} strokeWidth={3.2} />
+                <CheckIcon size={22} color={colors.ink} strokeWidth={3.2} />
               )}
             </PressBounce>
           </View>
@@ -126,7 +126,7 @@ export function OllieComposer({
                 ? 'Opening the microphone'
                 : busy
                   ? 'Ollie is busy'
-                  : 'Talk to Ollie — record a voice note'
+                  : 'Record a voice note'
             }
             accessibilityState={{ disabled: busy || requesting }}
             onPress={() => {
@@ -141,9 +141,9 @@ export function OllieComposer({
             {/* Only the mic-permission open shows a spinner here; transcribing/sending thinking
                 lives in the presence bar + thread row (no extra orbit in the composer). */}
             {requesting ? (
-              <ActivityIndicator size="small" color={colors.white} />
+              <ActivityIndicator size="small" color={colors.ink} />
             ) : (
-              <MicIcon size={24} color={colors.white} />
+              <MicIcon size={24} color={colors.ink} />
             )}
           </PressBounce>
 
@@ -155,7 +155,7 @@ export function OllieComposer({
               setText(next);
               if (mic.error) mic.clearError();
             }}
-            placeholder="Or type to Ollie…"
+            placeholder="Type a message"
             placeholderTextColor={colors.inkMuted}
             editable={!busy}
             multiline
@@ -189,9 +189,7 @@ export function OllieComposer({
           composer stays quiet instead of repeating "Ollie is thinking…" under the input. */}
       {!busy ? (
         <Text style={styles.hint} numberOfLines={1}>
-          {recording
-            ? 'Tap ✓ to send your voice note — or ✕ to cancel.'
-            : 'Tap the mic to talk, or type. Short and honest works best.'}
+          {recording ? 'Tap ✓ to send or ✕ to cancel.' : 'Tap the mic to talk, or type.'}
         </Text>
       ) : null}
     </View>
@@ -206,14 +204,14 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.ink,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.marigoldLight,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.primary,
+    ...shadows.cardSmall,
   },
-  micBtnActive: { backgroundColor: colors.leaf, borderColor: colors.leaf },
+  micBtnActive: { backgroundColor: colors.mint, borderColor: colors.ink },
   cancelBtn: {
     width: 40,
     height: 48,
@@ -226,10 +224,10 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 48,
     maxHeight: 104,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.lg,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     paddingHorizontal: 12,
     paddingTop: 12,
     paddingBottom: 10,
@@ -242,9 +240,9 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    backgroundColor: colors.butter,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.lavender,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.cardSmall,
@@ -257,10 +255,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: radii.pill,
-    backgroundColor: colors.vermilionSoft,
+    backgroundColor: colors.peach,
   },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.vermilion },
   recTime: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink, minWidth: 32 },

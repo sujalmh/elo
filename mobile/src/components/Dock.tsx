@@ -21,13 +21,11 @@ const BAR_HEIGHT = 64;
 const INDICATOR_W = 46;
 const INDICATOR_H = 30;
 const INDICATOR_TOP = 8;
-/* Top-to-bottom paper fade above the dock (colors.cream #FAF6F0 at increasing alpha). */
-const APRON_ALPHAS = [0.15, 0.4, 0.65, 0.85, 1] as const;
 
 /**
- * Calm pastel bottom dock: white bar, soft shadow and a springing active-tab indicator pill
- * that glides between Today / Crew / Skills / You (icon + label crossfade; no sliding pages).
- * The raised Log button stays the one primary action.
+ * Painted pastel dock: cream bar with an ink top edge, a springing pastel indicator pill
+ * with ink outline + offset shadow gliding between Today / Crew / Skills / You, and a raised
+ * painted Log button with an ink border, ink shadow and ink mic.
  */
 export function Dock({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
@@ -81,13 +79,6 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
 
   return (
     <View style={[styles.wrap, { paddingBottom: insets.bottom }]}>
-      {/* Soft paper apron above the dock so scrolling content fades into the paper instead of
-          hard-clipping behind the raised Log FAB. Non-interactive; bar/FAB draw above it. */}
-      <View pointerEvents="none" style={styles.apron}>
-        {APRON_ALPHAS.map((alpha) => (
-          <View key={alpha} style={[styles.apronStrip, { backgroundColor: `rgba(250,246,240,${alpha})` }]} />
-        ))}
-      </View>
       <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         {barW > 0 ? (
           <Animated.View
@@ -113,7 +104,7 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
             onPressOut={() => pressMic(1)}
             style={[styles.mic, { transform: [{ scale: micScale }] }]}
           >
-            <MicIcon size={26} color={colors.white} />
+            <MicIcon size={27} color={colors.ink} />
           </AnimatedPressable>
           <Text style={styles.centerLabel}>Log</Text>
         </View>
@@ -156,19 +147,11 @@ function TabButton({
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.white,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
+    backgroundColor: colors.cream,
+    borderTopWidth: 2,
+    borderTopColor: colors.ink,
     ...shadows.dock,
   },
-  apron: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: -30,
-    height: 30,
-  },
-  apronStrip: { flex: 1 },
   bar: {
     height: BAR_HEIGHT,
     flexDirection: 'row',
@@ -183,7 +166,10 @@ const styles = StyleSheet.create({
     width: INDICATOR_W,
     height: INDICATOR_H,
     borderRadius: 999,
-    backgroundColor: colors.lavender,
+    backgroundColor: colors.butter,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
   },
   tab: {
     flex: 1,
@@ -203,7 +189,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 11,
     lineHeight: 14,
-    color: colors.inkMuted,
+    color: colors.inkSoft,
   },
   tabLabelActive: {
     fontFamily: fonts.bold,
@@ -219,14 +205,16 @@ const styles = StyleSheet.create({
   },
   mic: {
     position: 'absolute',
-    top: -20,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.ink,
+    top: -22,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.marigoldLight,
+    borderWidth: 3,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.primary,
+    boxShadow: '2px 3px 0px #272838',
   },
   centerLabel: {
     fontFamily: fonts.bold,

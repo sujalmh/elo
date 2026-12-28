@@ -9,9 +9,9 @@ export type OllieState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 const STATE_LABELS: Record<OllieState, string> = {
   idle: 'Ollie is here',
-  listening: 'Ollie is listening…',
-  thinking: 'Ollie is thinking…',
-  speaking: 'Ollie is speaking…',
+  listening: 'Listening…',
+  thinking: 'Thinking…',
+  speaking: 'Speaking…',
 };
 
 export function ollieStateLabel(state: OllieState): string {
@@ -365,13 +365,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: colors.white,
+    borderWidth: 2.5,
+    borderColor: colors.ink,
     ...shadows.card,
   },
   plate: { alignItems: 'center', justifyContent: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, minHeight: 20 },
-  dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1, borderColor: colors.hairline },
+  dot: { width: 7, height: 7, borderRadius: 4, borderWidth: 1.5, borderColor: colors.ink },
   label: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink, letterSpacing: 0.2 },
   labelDark: { color: colors.cream },
   caption: { fontFamily: fonts.medium, fontSize: 12, color: colors.inkSoft, marginTop: 2 },
@@ -384,8 +384,8 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',

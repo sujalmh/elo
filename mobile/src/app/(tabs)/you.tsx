@@ -336,7 +336,7 @@ export default function YouScreen() {
     setIcsBusy(true);
     try {
       await shareReminderIcs();
-      setIcsNotice('Reminder ready — choose your calendar app in the share sheet to add it.');
+      setIcsNotice('Reminder ready.');
     } catch (err) {
       if (isApiError(err) && err.status === 404) {
         setIcsError('Finish onboarding first so Elo has a practice plan to turn into a reminder.');
@@ -420,7 +420,7 @@ export default function YouScreen() {
       </View>
 
       {/* Profile */}
-      <SectionHeader title="Profile" caption="How you show up to your Crew and Ollie" />
+      <SectionHeader title="Profile" />
       <Card tone="cream">
         {profileError ? <ErrorBanner message={profileError} /> : null}
         {profileNotice ? <NoticeBanner tone="success" message={profileNotice} /> : null}
@@ -435,7 +435,6 @@ export default function YouScreen() {
           maxLength={40}
           autoCapitalize="words"
           editable={!profileBusy}
-          hint="Seen by your Crew on boards and the feed."
         />
         <Pressable
           accessibilityRole="button"
@@ -446,9 +445,6 @@ export default function YouScreen() {
         >
           <View style={styles.flex}>
             <Txt variant="label">Ollie&apos;s language</Txt>
-            <Txt variant="small" style={{ marginTop: 2 }}>
-              Questions and feedback in this language.
-            </Txt>
           </View>
           <Txt variant="bodyMedium">{OLLIE_LANG_LABELS[ollieLang]}</Txt>
           <ChevronRightIcon size={18} />
@@ -465,10 +461,7 @@ export default function YouScreen() {
       </Card>
 
       {/* Calling */}
-      <SectionHeader
-        title="Call reminders"
-        caption="Optional phone calls when it's time to practise"
-      />
+      <SectionHeader title="Call reminders" />
       <Card tone="cream">
         {contactLoading ? (
           <CallingSettingsSkeleton />
@@ -495,11 +488,11 @@ export default function YouScreen() {
               textContentType="telephoneNumber"
               autoCorrect={false}
               editable={!contactSaving}
-              hint="International format, e.g. +919876543210. Never shown to your Crew."
+              hint="Never shown to your Crew."
             />
             <ToggleRow
               title="I consent to reminder calls"
-              subtitle="Automated practice reminder calls from Elo at this number, between 8:00 am and 9:30 pm IST."
+              subtitle="Calls from Elo, 8 am to 9:30 pm IST."
               value={callConsent}
               onValueChange={(next) => {
                 setCallConsent(next);
@@ -510,7 +503,6 @@ export default function YouScreen() {
             />
             <ToggleRow
               title="Call reminders on"
-              subtitle="Use calls for activity reminders and callbacks. Turn off any time."
               value={callReminders}
               onValueChange={(next) => {
                 setCallReminders(next);
@@ -532,15 +524,10 @@ export default function YouScreen() {
                 }
                 tone={contact?.callable ? 'leaf' : 'neutral'}
               />
-              <Txt variant="tiny" style={styles.flex}>
-                {contact?.callable
-                  ? 'Call reminders are active for this number.'
-                  : 'Calls only happen with a valid number, consent and reminders on.'}
-              </Txt>
             </View>
             <Btn
               testID="you-contact-save"
-              label={contactSaving ? 'Saving calling settings…' : 'Save calling settings'}
+              label={contactSaving ? 'Saving…' : 'Save calls'}
               variant={contactChanged ? 'indigo' : 'secondary'}
               size="md"
               onPress={() => void saveContact()}
@@ -553,7 +540,7 @@ export default function YouScreen() {
       </Card>
 
       {/* Reading visibility */}
-      <SectionHeader title="Reading visibility" caption="Your books stay yours unless you share them" />
+      <SectionHeader title="Reading" />
       <Card tone="cream">
         {readingError ? <ErrorBanner message={readingError} /> : null}
         {!readingLoaded ? (
@@ -561,16 +548,14 @@ export default function YouScreen() {
         ) : (
           <>
             <ToggleRow
-              title="Share my reading with my Crew"
-              subtitle="Crew-mates can see your current and finished books and reading pace. On by default."
+              title="Share reading with my Crew"
               value={shareReading}
               onValueChange={(next) => void toggleReading('crew', next)}
               disabled={readingBusy !== null}
             />
             <View style={styles.inlineDivider} />
             <ToggleRow
-              title="Show my current book on Proof Cards"
-              subtitle="Adds the book title to public share cards for Reading proofs. Off by default."
+              title="Show my book on Proof Cards"
               value={shareReadingPublic}
               onValueChange={(next) => void toggleReading('public', next)}
               disabled={readingBusy !== null}
@@ -580,7 +565,7 @@ export default function YouScreen() {
       </Card>
 
       {/* Practice reminder (.ics) */}
-      <SectionHeader title="Practice reminder" caption="Add your practice days to your phone calendar" />
+      <SectionHeader title="Practice reminder" />
       <Card tone="cream">
         {icsError ? <ErrorBanner message={icsError} /> : null}
         {icsNotice ? <NoticeBanner tone="success" message={icsNotice} /> : null}
@@ -593,11 +578,9 @@ export default function YouScreen() {
           style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.8 }]}
         >
           <View style={styles.flex}>
-            <Txt variant="bodyMedium">Add practice reminder to calendar (.ics)</Txt>
+            <Txt variant="bodyMedium">Add to calendar</Txt>
             <Txt variant="small" style={{ marginTop: 2 }}>
-              {icsBusy
-                ? 'Preparing reminder…'
-                : `Reminder at ${formatTimeLabel(reminderTime)} on your practice days. Downloads a recurring .ics file that opens in your calendar app.`}
+              {icsBusy ? 'Preparing…' : `Reminder at ${formatTimeLabel(reminderTime)}`}
             </Txt>
           </View>
           {icsBusy ? (
@@ -611,16 +594,12 @@ export default function YouScreen() {
       {/* Your Crew */}
       {bootstrap?.crew ? (
         <>
-          <SectionHeader title="Your Crew" caption="Boards, feed and Crewmates" />
+          <SectionHeader title="Your Crew" />
           <Card tone="cream">
             <Txt variant="subhead">{bootstrap.crew.name}</Txt>
             <Txt variant="small" style={{ marginTop: 3 }}>
               {bootstrap.crew.memberCount} of {bootstrap.crew.maxMembers} members ·{' '}
               {bootstrap.crew.role === 'admin' ? "You're the admin" : "You're a member"}
-            </Txt>
-            <Txt variant="small" style={{ marginTop: 6 }}>
-              Leaving removes you from this Crew&apos;s feed and boards. Your own practice data stays
-              with you.
             </Txt>
             <Btn
               testID="you-leave-crew"
@@ -647,10 +626,7 @@ export default function YouScreen() {
           style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.8 }]}
         >
           <View style={styles.flex}>
-            <Txt variant="bodyMedium">Sign out</Txt>
-            <Txt variant="small" style={{ marginTop: 2 }}>
-              {signOutBusy ? 'Signing out…' : 'This device will forget your session.'}
-            </Txt>
+            <Txt variant="bodyMedium">{signOutBusy ? 'Signing out…' : 'Sign out'}</Txt>
           </View>
           {signOutBusy ? <ActivityIndicator size="small" color={colors.indigo} /> : <ChevronRightIcon size={18} />}
         </Pressable>
@@ -668,9 +644,6 @@ export default function YouScreen() {
             <Txt variant="bodyMedium" color={colors.vermilionDeep}>
               Delete account
             </Txt>
-            <Txt variant="small" style={{ marginTop: 2 }}>
-              Permanently remove your profile, logs and proofs.
-            </Txt>
           </View>
           <ChevronRightIcon size={18} />
         </Pressable>
@@ -678,7 +651,6 @@ export default function YouScreen() {
 
       <View style={styles.footBrand}>
         <OwlMark size={34} />
-        <Txt variant="tiny">Elo · Your daily proof, rated.</Txt>
       </View>
 
       {/* Language sheet */}
@@ -704,9 +676,6 @@ export default function YouScreen() {
             </Pressable>
           );
         })}
-        <Txt variant="tiny" style={{ marginTop: 8, textAlign: 'center' }}>
-          Tap Save profile after choosing a language.
-        </Txt>
       </Sheet>
 
       {/* Leave Crew confirm sheet */}
@@ -731,12 +700,7 @@ export default function YouScreen() {
         }
       >
         <Txt variant="body">
-          You&apos;ll lose access to this Crew&apos;s feed and boards. Your own practice data stays
-          with you.
-        </Txt>
-        <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
-          If you&apos;re the admin, another member becomes admin. If you&apos;re the last member, the
-          Crew is closed.
+          You&apos;ll lose access to this Crew&apos;s feed and boards. Your practice data stays.
         </Txt>
         <Btn
           label="Stay"
@@ -761,7 +725,7 @@ export default function YouScreen() {
             {deleteError ? <ErrorBanner message={deleteError} /> : null}
             <Btn
               testID="you-delete-confirm"
-              label={deleteBusy ? 'Deleting your account…' : 'Permanently delete account'}
+              label={deleteBusy ? 'Deleting…' : 'Delete account'}
               variant="danger"
               onPress={() => void confirmDelete()}
               loading={deleteBusy}
@@ -771,11 +735,10 @@ export default function YouScreen() {
         }
       >
         <Txt variant="body">
-          This permanently deletes your Elo profile, practice logs, proofs, photos, reading list and calling
-          settings. Your Crew-mates keep their own data. This cannot be undone.
+          This deletes your profile, logs, proofs and settings. It cannot be undone.
         </Txt>
         <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
-          Type DELETE below to confirm.
+          Type DELETE to confirm.
         </Txt>
         <Field
           testID="you-delete-input"
@@ -821,8 +784,8 @@ const styles = StyleSheet.create({
   skelInput: {
     height: 50,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: 'rgba(27,26,47,0.06)',
     marginTop: 8,
     marginBottom: 12,

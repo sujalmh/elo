@@ -22,9 +22,9 @@ export function FieldDecor({
   sparkles?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  /* Quiet painted sparkles/dots for pastel fields: white or soft ink, never loud. */
-  const starColor = tone === 'cream' ? colors.marigold : colors.white;
-  const softColor = tone === 'cream' ? 'rgba(39,40,56,0.08)' : 'rgba(255,253,249,0.5)';
+  /* Painted accents on pastel fields: butter/white sparkles and soft dots, never loud. */
+  const starColor = tone === 'cream' ? colors.marigold : tone === 'indigo' ? colors.butter : colors.white;
+  const softColor = tone === 'cream' ? 'rgba(39,40,56,0.08)' : 'rgba(255,253,249,0.55)';
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
       {sparkles ? (
@@ -226,14 +226,10 @@ export function SeasonTrail({
                       width: size,
                       height: size,
                       borderRadius: size / 2,
-                      backgroundColor: colors.marigold,
-                      borderWidth: 1.5,
-                      borderColor: colors.white,
-                      shadowColor: colors.ink,
-                      shadowOffset: { width: 0, height: 4 },
-                      shadowOpacity: 0.18,
-                      shadowRadius: 8,
-                      elevation: 3,
+                      backgroundColor: colors.marigoldLight,
+                      borderWidth: 2,
+                      borderColor: colors.ink,
+                      boxShadow: '2px 2px 0px #272838',
                     },
                     animStyle,
                   ]}

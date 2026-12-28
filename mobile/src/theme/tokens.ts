@@ -1,10 +1,9 @@
 import type { TextStyle, ViewStyle } from 'react-native';
 
 /**
- * Elo pastel "calm painted" palette.
- * Warm paper canvas, white/cream surfaces, soft pastel hero tones with deep soft-navy ink.
- * Semantic names are kept from the earlier palette so screens stay consistent; values now
- * target WCAG AA for ink-on-pastel and white/ink-on-accent.
+ * Elo "Painted Pastel League" palette.
+ * Pastel colours, ink outlines, hard offset shadows and color-blocked fields: the Painted
+ * League design language with the batch-8 pastel values. Semantic names are kept stable.
  */
 export const colors = {
   /* Primary accents (deeper pastel-friendly accents for CTA / highlights) */
@@ -48,13 +47,17 @@ export const colors = {
   roseDeep: '#9C4A63',
   roseSoft: '#F7DCE4',
 
+  /* Color-blocked pastel fields */
+  fieldLavender: '#E4DFFB',
+  fieldMint: '#D6EEE2',
+
   /* Ink + neutrals */
   ink: '#272838',
   inkSoft: '#5C5E72',
   inkMuted: '#8C8DA1',
   hairline: 'rgba(39,40,56,0.10)',
   line: 'rgba(39,40,56,0.08)',
-  scrim: 'rgba(39,40,56,0.32)',
+  scrim: 'rgba(39,40,56,0.38)',
 } as const;
 
 export const fonts = {
@@ -97,13 +100,13 @@ export const layout = {
   pushedBottomPad: 36,
 } as const;
 
-/** Soft pastel shadows — no hard black blocks; hairline ink borders do the structural work. */
+/** Hard offset ink shadows — the painted-card signature. No blur. */
 export const shadows = {
-  hero: { boxShadow: '0px 12px 32px rgba(39,40,56,0.10)' },
-  card: { boxShadow: '0px 8px 24px rgba(39,40,56,0.08)' },
-  cardSmall: { boxShadow: '0px 4px 14px rgba(39,40,56,0.06)' },
-  primary: { boxShadow: '0px 8px 20px rgba(39,40,56,0.18)' },
-  dock: { boxShadow: '0px -8px 24px rgba(39,40,56,0.07)' },
+  hero: { boxShadow: '4px 4px 0px #272838' } satisfies ViewStyle,
+  card: { boxShadow: '3px 3px 0px #272838' } satisfies ViewStyle,
+  cardSmall: { boxShadow: '2px 2px 0px #272838' } satisfies ViewStyle,
+  primary: { boxShadow: '3px 4px 0px #272838' } satisfies ViewStyle,
+  dock: { boxShadow: '0px -2px 0px #272838' } satisfies ViewStyle,
   none: {} satisfies ViewStyle,
 } as const;
 

@@ -58,7 +58,7 @@ import { FluidBars, Reveal, SkeletonPulse, ThinkingOrbit, useReducedMotion } fro
 import { PlanEditorFields } from '@/components/PlanEditor';
 import { extractFocusIdeas, focusIdeasPrompt } from '@/lib/ollie';
 import { rebaseTwoMinPlan } from '@/lib/twoMinPlan';
-import { ELO_PAR_RATING, ELO_START_RATING, eloRatingOrStart } from '@/lib/elo';
+import { eloRatingOrStart } from '@/lib/elo';
 import {
   buildIfThenText,
   cleanPlan,
@@ -475,7 +475,7 @@ export default function SkillDetailScreen() {
       }
       setPlanOpen(false);
       setPlanSaving(false);
-      setPlanNotice('Plan updated — it applies from the next Proof Day.');
+      setPlanNotice('Plan updated.');
       await load();
       await refreshBootstrap();
     } catch (err) {
@@ -498,7 +498,7 @@ export default function SkillDetailScreen() {
     if (!overview || focusSaving) return;
     const nextFocus = draftFocus.trim().replace(/\s+/g, ' ');
     if (nextFocus.length < 1) {
-      setFocusError('Write your focus — even a few words is enough.');
+      setFocusError('Write your focus.');
       return;
     }
     if (nextFocus.length > 300) {
@@ -551,7 +551,7 @@ export default function SkillDetailScreen() {
       const ideas = extractFocusIdeas(res.reply, res.suggestions, canDos, skillForIdeas.focusMilestone);
       setFocusIdeas(ideas);
       if (ideas.length === 0) {
-        setFocusIdeasError("Ollie didn't share ideas just now — try again, or write your own.");
+        setFocusIdeasError("Couldn't load ideas. Try again.");
       }
     } catch (err) {
       // Keep the sheet useful offline: varied ladder picks (never the current focus) instead of a dead end.
@@ -559,7 +559,7 @@ export default function SkillDetailScreen() {
       setFocusIdeas(fallback);
       setFocusIdeasError(
         fallback.length > 0
-          ? `Ollie couldn't reach the coach just now — here are some varied picks instead. (${errorMessage(err)})`
+          ? `Offline. Showing ladder picks. (${errorMessage(err)})`
           : errorMessage(err),
       );
     } finally {
@@ -880,7 +880,7 @@ export default function SkillDetailScreen() {
             hitSlop={14}
           >
             <Txt variant="label" color={colors.indigo} style={{ textDecorationLine: 'underline' }}>
-              Log this short practice
+              Log 2-minute practice
             </Txt>
           </Pressable>
         </Card>
@@ -889,14 +889,14 @@ export default function SkillDetailScreen() {
         <View style={styles.statsGrid} testID="skill-stats-grid">
           {hasQualityStats ? (
             <>
-              <StatPill label="Proof quality" value={stats.proofQuality != null ? stats.proofQuality.toFixed(1) : '—'} />
+              <StatPill label="Proof quality" value={stats.proofQuality != null ? stats.proofQuality.toFixed(1) : '-'} />
               <StatPill
                 label="Consistency"
-                value={stats.consistency != null ? `${Math.round(stats.consistency * 100)}%` : '—'}
+                value={stats.consistency != null ? `${Math.round(stats.consistency * 100)}%` : '-'}
               />
               <StatPill
                 label="Growth"
-                value={stats.growthIndex != null ? `${Math.round(stats.growthIndex * 100)}%` : '—'}
+                value={stats.growthIndex != null ? `${Math.round(stats.growthIndex * 100)}%` : '-'}
               />
             </>
           ) : null}
@@ -906,7 +906,7 @@ export default function SkillDetailScreen() {
         </View>
         {!hasQualityStats ? (
           <Text style={styles.statsEmptyCaption}>
-            Quality, consistency and growth appear after your first proof.
+            After your first proof.
           </Text>
         ) : null}
 
@@ -929,9 +929,6 @@ export default function SkillDetailScreen() {
               {plan.ifThenText.trim()}
             </Txt>
           ) : null}
-          <Txt variant="tiny" style={{ marginTop: 8 }}>
-            Plan edits apply from the next Proof Day.
-          </Txt>
         </Card>
 
         {/* Elo rating */}
@@ -944,15 +941,11 @@ export default function SkillDetailScreen() {
               <Txt variant="small" color={colors.inkSoft}>
                 {elo?.rank != null
                   ? `#${elo.rank} globally${elo.delta != null ? ` · ${elo.delta >= 0 ? '+' : ''}${elo.delta} last proof` : ''}`
-                  : `Unranked · starts at ${ELO_START_RATING}. Submit a scored proof to join the ladder.`}
+                  : 'Unranked'}
               </Txt>
             </View>
             <Seal label="Elo" tone="indigo" size={46} />
           </View>
-          <Txt variant="tiny" style={{ marginTop: 8 }}>
-            Everyone starts at {ELO_START_RATING} Elo · par {ELO_PAR_RATING} · K=32. Baseline and Rescue
-            count; bonus practice doesn&apos;t.
-          </Txt>
           <Btn
             label="View global ladder"
             variant="secondary"
@@ -963,7 +956,7 @@ export default function SkillDetailScreen() {
         </Card>
 
         {/* Ladder */}
-        <SectionHeader title="Your ladder" caption="Five levels, three can-do statements each" />
+        <SectionHeader title="Your ladder" />
         {skill.ladder.levels.map((level) => (
           <Card key={level.n} tone="cream" style={styles.ladderCard}>
             <View style={styles.ladderHead}>
@@ -1125,7 +1118,7 @@ export default function SkillDetailScreen() {
         {/* Notebook */}
         {overview.notebook.length > 0 ? (
           <>
-            <SectionHeader title="Notebook" caption="Things Ollie has filed away from your proofs" />
+            <SectionHeader title="Notebook" />
             <Card tone="cream" style={{ paddingVertical: 4 }}>
               {overview.notebook.slice(0, 8).map((note, index, list) => (
                 <View key={note.id} style={[styles.noteRow, index < list.length - 1 && styles.logRowBorder]}>
@@ -1167,7 +1160,7 @@ export default function SkillDetailScreen() {
           </>
         }
       >
-        <PlanEditorFields plan={draftPlan} onChange={setDraftPlan} skillName={skill.name} />
+        <PlanEditorFields plan={draftPlan} onChange={setDraftPlan} />
         <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 12 }}>
           {buildIfThenText(skill.name, draftPlan)}
         </Txt>
@@ -1194,8 +1187,7 @@ export default function SkillDetailScreen() {
         }
       >
         <Txt variant="small" style={{ marginBottom: 10 }}>
-          Make it personal — write your own focus, ask Ollie for ideas, or pick a quick option from
-          your ladder. Today&apos;s prompt, brief and 2-minute version use it.
+          Write your own focus, or pick one below.
         </Txt>
         <Field
           testID="skill-focus-input"
@@ -1229,7 +1221,7 @@ export default function SkillDetailScreen() {
               {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
             </Text>
             <Text style={styles.ideasBtnSub} numberOfLines={1}>
-              Three fresh angles for {skill.name} — tap one to use it
+              Tap one to use it
             </Text>
           </View>
           {focusIdeasBusy ? (
@@ -1244,7 +1236,7 @@ export default function SkillDetailScreen() {
               <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
               <View style={styles.flex}>
                 <Text style={styles.ideasLoadingTitle}>Ollie is drafting three fresh ideas…</Text>
-                <Text style={styles.ideasLoadingSub}>New angles — not your current focus or ladder picks</Text>
+                <Text style={styles.ideasLoadingSub}>Fresh picks</Text>
               </View>
               <FluidBars
                 active
@@ -1365,24 +1357,19 @@ export default function SkillDetailScreen() {
         ) : lbData ? (
           <>
             <Txt variant="small" style={{ marginBottom: 10 }}>
-              {lbData.totalPlayers} {lbData.totalPlayers === 1 ? 'player' : 'players'} rated in {lbData.skillName}.
               {lbData.myRank != null
-                ? ` You are #${lbData.myRank} with ${eloRatingOrStart(lbData.myRating)} Elo.`
-                : ` You are not on the board yet — you start at ${eloRatingOrStart(lbData.myRating)} Elo.`}
+                ? `#${lbData.myRank} · ${eloRatingOrStart(lbData.myRating)} Elo`
+                : `${eloRatingOrStart(lbData.myRating)} Elo · Unranked`}
             </Txt>
             {lbData.entries.length === 0 ? (
               <Card tone="paper">
                 <Txt variant="bodyMedium">No ranked proofs yet.</Txt>
-                <Txt variant="small" style={{ marginTop: 3 }}>
-                  Everyone starts at {ELO_START_RATING} Elo. Be the first on the {lbData.skillName} ladder
-                  with a scored proof.
-                </Txt>
               </Card>
             ) : (
               lbData.entries.map((entry) => (
                 <View
                   key={`${entry.rank}-${entry.displayName}`}
-                  style={[styles.lbRow, entry.isMe && { backgroundColor: colors.marigoldSoft }]}
+                  style={[styles.lbRow, entry.isMe && { backgroundColor: colors.butter }]}
                 >
                   <Txt style={styles.lbRank}>{entry.rank}</Txt>
                   <View style={styles.flex}>
@@ -1408,11 +1395,6 @@ export default function SkillDetailScreen() {
                 </View>
               ))
             )}
-            <Txt variant="tiny" style={{ marginTop: 12 }}>
-              Elo-style rating from scored proofs: everyone starts at {ELO_START_RATING}, par{' '}
-              {ELO_PAR_RATING}, K=32. Baseline and Rescue (capped) count; bonus practice and
-              practice-only logs don&apos;t.
-            </Txt>
           </>
         ) : null}
       </Sheet>
@@ -1552,11 +1534,11 @@ const styles = StyleSheet.create({
   morphGhost: {
     position: 'absolute',
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 2,
+    borderColor: colors.ink,
     zIndex: 40,
     elevation: 12,
-    ...shadows.hero,
+    ...shadows.card,
   },
   morphGhostInner: {
     flex: 1,
@@ -1569,7 +1551,9 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,253,249,0.72)',
+    backgroundColor: colors.cream,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1588,8 +1572,8 @@ const styles = StyleSheet.create({
   heroCard: {
     overflow: 'hidden',
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 2,
+    borderColor: colors.ink,
     ...shadows.hero,
   },
   heroBand: {
@@ -1598,14 +1582,16 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(39,40,56,0.10)',
+    borderBottomWidth: 2,
+    borderBottomColor: colors.ink,
   },
   heroTile: {
     width: 46,
     height: 46,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,253,249,0.72)',
+    backgroundColor: colors.cream,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1649,12 +1635,13 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: '30%',
     minWidth: 0,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.white,
     paddingHorizontal: 10,
     paddingVertical: 10,
+    ...shadows.cardSmall,
   },
   statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
   statsEmptyCaption: {
@@ -1666,7 +1653,7 @@ const styles = StyleSheet.create({
   },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   eloRating: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.ink, marginTop: 1 },
-  ladderCard: { marginBottom: 10, padding: 14 },
+  ladderCard: { marginBottom: 12, padding: 14 },
   ladderHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   canDoRow: {
     flexDirection: 'row',
@@ -1675,8 +1662,10 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
   },
   canDoRowCurrent: {
-    backgroundColor: colors.marigoldSoft,
+    backgroundColor: colors.butterSoft,
     borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     paddingHorizontal: 8,
   },
   focusTagText: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 0.6, color: colors.vermilionDeep },
@@ -1692,13 +1681,13 @@ const styles = StyleSheet.create({
   logRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
   logDate: { width: 78, gap: 1 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
-  focusInput: { minHeight: 78, backgroundColor: colors.white },
+  focusInput: { minHeight: 78, backgroundColor: colors.cream },
   ideasBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 16,
     backgroundColor: colors.butterSoft,
     paddingHorizontal: 10,
@@ -1709,8 +1698,8 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.butter,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1724,8 +1713,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 12,
     backgroundColor: colors.white,
     paddingHorizontal: 10,
@@ -1751,8 +1740,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 12,
     backgroundColor: colors.white,
     paddingHorizontal: 12,
@@ -1775,19 +1764,20 @@ const styles = StyleSheet.create({
   /* Push skeleton */
   skelBar: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
   skelCard: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 16,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     padding: 14,
     marginBottom: 12,
+    ...shadows.cardSmall,
   },
   skelStatRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   skelStat: {
     flex: 1,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.white,
     paddingVertical: 12,
@@ -1796,8 +1786,8 @@ const styles = StyleSheet.create({
   /* Ask Ollie for ideas loading state */
   ideasLoading: {
     marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.paper,
     paddingHorizontal: 10,

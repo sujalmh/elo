@@ -16,11 +16,9 @@ import { Txt } from './ui';
 export function PlanEditorFields({
   plan,
   onChange,
-  skillName,
 }: {
   plan: SkillPlan;
   onChange: (next: SkillPlan) => void;
-  skillName?: string;
 }) {
   const [dayWarning, setDayWarning] = useState(false);
 
@@ -144,10 +142,6 @@ export function PlanEditorFields({
         </View>
       </View>
 
-      <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 12 }}>
-        Changes apply from the next Proof Day
-        {skillName ? ` for ${skillName}` : ''}.
-      </Txt>
     </View>
   );
 }
@@ -165,7 +159,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayBtnOn: { backgroundColor: colors.marigold },
+  dayBtnOn: { backgroundColor: colors.marigoldLight },
   split: { flexDirection: 'row', gap: 12, marginTop: 14 },
   col: { flex: 1 },
   stepper: {

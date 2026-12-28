@@ -123,7 +123,7 @@ export default function ReadingScreen() {
 
   const load = useCallback(async () => {
     if (!skillId) {
-      setLoadError('Open Reading from your Reading skill.');
+      setLoadError('Open Reading from Skills.');
       setLoadState('error');
       return;
     }
@@ -160,7 +160,7 @@ export default function ReadingScreen() {
   const runSearch = async () => {
     const q = query.trim();
     if (q.length < 2) {
-      setAddError('Type at least 2 characters of the title or author.');
+      setAddError('Type at least 2 characters.');
       return;
     }
     if (searching) return;
@@ -187,7 +187,7 @@ export default function ReadingScreen() {
       await createReadingEntry({ skillId, bookId: rec.bookId, status: 'want' });
       setRecAdded((prev) => ({ ...prev, [rec.bookId]: true }));
       await load();
-      setNotice(`Added “${rec.title}” to your Reading shelf.`);
+      setNotice(`Added “${rec.title}”.`);
     } catch (err) {
       setRecError(errorMessage(err));
     } finally {
@@ -208,7 +208,7 @@ export default function ReadingScreen() {
       await load();
       setAddBusyId(null);
       setAddOpen(false);
-      setNotice(`Added “${book.title}” to your Reading shelf.`);
+      setNotice(`Added “${book.title}”.`);
     } catch (err) {
       setAddError(errorMessage(err));
       setAddBusyId(null);
@@ -219,7 +219,7 @@ export default function ReadingScreen() {
     if (addBusyId || !overview) return;
     const title = manualTitle.trim();
     if (!title) {
-      setAddError('Add a book title.');
+      setAddError('Enter a book title.');
       return;
     }
     const authors = manualAuthors
@@ -230,7 +230,7 @@ export default function ReadingScreen() {
     const pagesRaw = manualPages.trim();
     const pages = pagesRaw ? Number(pagesRaw) : undefined;
     if (pages !== undefined && (!Number.isInteger(pages) || pages < 1 || pages > 20000)) {
-      setAddError('Total pages must be a whole number between 1 and 20000.');
+      setAddError('Enter total pages.');
       return;
     }
     setAddError(null);
@@ -248,7 +248,7 @@ export default function ReadingScreen() {
       await load();
       setAddBusyId(null);
       setAddOpen(false);
-      setNotice(`Added “${title}” to your Reading shelf.`);
+      setNotice(`Added “${title}”.`);
     } catch (err) {
       setAddError(errorMessage(err));
       setAddBusyId(null);
@@ -268,14 +268,14 @@ export default function ReadingScreen() {
     if (!overview?.current || logBusy) return;
     const pages = Number(logPages.trim());
     if (!logPages.trim() || !Number.isInteger(pages) || pages < 1 || pages > 5000) {
-      setLogError('Enter how many pages you read (a whole number, at least 1).');
+      setLogError('Enter pages read.');
       return;
     }
     let minutes: number | undefined;
     if (logMinutes.trim()) {
       minutes = Number(logMinutes.trim());
       if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
-        setLogError('Minutes must be a whole number between 1 and 1440.');
+        setLogError('Enter minutes.');
         return;
       }
     }
@@ -310,14 +310,14 @@ export default function ReadingScreen() {
     if (!overview?.current || editBusy) return;
     const page = Number(editPage.trim());
     if (!editPage.trim() || !Number.isInteger(page) || page < 0 || page > 20000) {
-      setEditError('Current page must be a whole number between 0 and 20000.');
+      setEditError('Enter the current page.');
       return;
     }
     let total: number | undefined;
     if (editTotal.trim()) {
       total = Number(editTotal.trim());
       if (!Number.isInteger(total) || total < 1 || total > 20000) {
-        setEditError('Total pages must be a whole number between 1 and 20000.');
+        setEditError('Enter total pages.');
         return;
       }
     }
@@ -364,7 +364,7 @@ export default function ReadingScreen() {
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={colors.indigo} />
           <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 12 }}>
-            Loading your Reading shelf…
+            Loading…
           </Txt>
         </View>
       </Screen>
@@ -375,8 +375,8 @@ export default function ReadingScreen() {
     return (
       <Screen>
         <ErrorState
-          title="We couldn't load Reading"
-          message={loadError ?? 'Check your connection and try again.'}
+          title="Couldn't load Reading"
+          message={loadError ?? 'Try again.'}
           onRetry={() => {
             setLoadState('loading');
             void load();
@@ -421,7 +421,7 @@ export default function ReadingScreen() {
         Reading
       </Txt>
       <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
-        Log pages, keep a steady pace, then take a Reading proof through the normal practice flow.
+        Log pages and track your pace.
       </Txt>
 
       {notice ? (
@@ -509,7 +509,7 @@ export default function ReadingScreen() {
             <Txt variant="subhead">Start a book</Txt>
           </View>
           <Txt variant="body" style={{ marginTop: 6 }}>
-            Search Open Library or add a book manually. Log pages as you read and Elo tracks your 7-day pace.
+            Add a book to start.
           </Txt>
           <Btn label="Add a book" onPress={openAdd} style={{ marginTop: 14 }} testID="reading-add-open" />
         </Card>
@@ -518,7 +518,7 @@ export default function ReadingScreen() {
       {/* Shelf */}
       {shelfOthers.length > 0 ? (
         <>
-          <SectionHeader title="Your shelf" caption="Want to read and finished books" />
+          <SectionHeader title="Your shelf" />
           <Card padded={false} style={{ overflow: 'hidden' }}>
             {shelfOthers.map((entry, index) => (
               <View
@@ -567,7 +567,7 @@ export default function ReadingScreen() {
       {/* Recommendations (hidden when the server has none yet) */}
       {overview.recommendations.length > 0 ? (
         <>
-          <SectionHeader title="Next to read" caption="Picked for you by Elo" />
+          <SectionHeader title="Next to read" />
           {recError ? <ErrorBanner message={recError} /> : null}
           <View style={{ gap: 10 }} testID="reading-recs">
             {overview.recommendations.slice(0, 3).map((rec, index) => {
@@ -597,11 +597,11 @@ export default function ReadingScreen() {
                         </Txt>
                       ) : null}
                       <Txt variant="small" style={{ marginTop: 4 }}>
-                        Why this? {rec.reason}
+                        {rec.reason}
                       </Txt>
                       <Btn
                         testID={`reading-rec-add-${index}`}
-                        label={added ? 'Added to shelf' : busy ? 'Adding…' : 'Add to your shelf'}
+                        label={added ? 'Added' : busy ? 'Adding…' : 'Add to shelf'}
                         variant="secondary"
                         size="sm"
                         full={false}
@@ -651,10 +651,6 @@ export default function ReadingScreen() {
         </Card>
       )}
 
-      <Txt variant="tiny" style={{ marginTop: 18, textAlign: 'center' }}>
-        Crew reading visibility is controlled in You. Log a Reading practice from Today to take a proof.
-      </Txt>
-
       {/* Add book sheet */}
       <Sheet
         visible={addOpen}
@@ -675,13 +671,13 @@ export default function ReadingScreen() {
       >
         {addError ? <ErrorBanner message={addError} /> : null}
         <Field
-          label="Search Open Library"
+          label="Search books"
           value={query}
           onChangeText={(text) => {
             setQuery(text);
             if (addError) setAddError(null);
           }}
-          placeholder="Title or author"
+          placeholder="Search books"
           returnKeyType="search"
           onSubmitEditing={() => void runSearch()}
           editable={!searching && !addBusyId}
@@ -697,7 +693,7 @@ export default function ReadingScreen() {
 
         {searched && results.length === 0 && !searching ? (
           <Txt variant="small" style={{ marginTop: 12 }}>
-            No matches found. Try a different spelling, or add the book manually below.
+            No matches. Add it manually below.
           </Txt>
         ) : null}
 
@@ -896,7 +892,7 @@ export default function ReadingScreen() {
         </View>
         {editStatus === 'finished' ? (
           <Txt variant="tiny" style={{ marginTop: 10 }}>
-            Finished books count as 100% read — current page moves to the last page.
+            Finished books count as 100% read.
           </Txt>
         ) : null}
       </Sheet>
@@ -938,8 +934,8 @@ const styles = StyleSheet.create({
     width: 54,
     height: 78,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
   },
   currentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
@@ -960,8 +956,8 @@ const styles = StyleSheet.create({
     width: 36,
     height: 52,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
   },
   manualDivider: {

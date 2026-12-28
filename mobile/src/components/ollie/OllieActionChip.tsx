@@ -96,9 +96,9 @@ export function OllieActionChip({ action }: { action: OllieChatActionState }) {
             style={[styles.iconWrap, checkStyle, reduced ? null : { transform: [{ scale: doneScale }] }]}
           >
             {failed ? (
-              <CloseIcon size={15} color={colors.white} strokeWidth={3} />
+              <CloseIcon size={15} color={colors.ink} strokeWidth={3} />
             ) : (
-              <CheckIcon size={16} color={colors.white} strokeWidth={3.2} />
+              <CheckIcon size={16} color={colors.ink} strokeWidth={3.2} />
             )}
           </Animated.View>
         ) : (
@@ -108,7 +108,7 @@ export function OllieActionChip({ action }: { action: OllieChatActionState }) {
         )}
         <View style={styles.copy}>
           <Text style={styles.kicker}>
-            {failed ? "OLLIE COULDN'T APPLY THAT" : done ? 'OLLIE APPLIED IT' : 'OLLIE IS APPLYING…'}
+            {failed ? "Couldn't apply" : done ? 'Applied' : 'Applying…'}
           </Text>
           <Text style={styles.detail} numberOfLines={3}>
             {action.detail}
@@ -147,23 +147,23 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     ...shadows.cardSmall,
   },
-  cardWorking: { backgroundColor: colors.marigoldSoft },
-  cardDone: { backgroundColor: colors.leafSoft },
-  cardError: { backgroundColor: colors.vermilionSoft },
+  cardWorking: { backgroundColor: colors.butter },
+  cardDone: { backgroundColor: colors.mint },
+  cardError: { backgroundColor: colors.peach },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconWrap: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
   checkDone: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.leaf,
-    backgroundColor: colors.leaf,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.mint,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -171,9 +171,9 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.vermilionDeep,
-    backgroundColor: colors.vermilionDeep,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.peach,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -187,8 +187,8 @@ const styles = StyleSheet.create({
   },
   detail: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17, color: colors.ink, marginTop: 1 },
   donePill: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 999,
     backgroundColor: colors.white,
     paddingHorizontal: 8,
@@ -199,20 +199,20 @@ const styles = StyleSheet.create({
     height: 5,
     marginTop: 7,
     borderRadius: 3,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.paper,
     overflow: 'hidden',
   },
   trackDone: { backgroundColor: colors.leaf, borderColor: colors.leaf },
   trackError: { backgroundColor: colors.vermilionDeep },
-  trackFillReduced: { height: '100%', width: '46%', backgroundColor: colors.marigold },
+  trackFillReduced: { height: '100%', width: '46%', backgroundColor: colors.marigoldLight },
   trackBlob: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     width: 52,
     borderRadius: 2,
-    backgroundColor: colors.marigold,
+    backgroundColor: colors.marigoldLight,
   },
 });

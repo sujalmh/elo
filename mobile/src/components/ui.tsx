@@ -300,7 +300,7 @@ export function Card({
   hero?: boolean;
 }) {
   const bg: Record<string, string> = {
-    cream: colors.white,
+    cream: colors.cream,
     white: colors.white,
     paper: colors.paper,
     lavender: colors.lavender,
@@ -343,10 +343,10 @@ export function Ribbon({
   textStyle?: StyleProp<TextStyle>;
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
-    marigold: { bg: colors.marigold, fg: colors.ink },
-    indigo: { bg: colors.indigo, fg: colors.cream },
-    vermilion: { bg: colors.vermilionDeep, fg: colors.cream },
-    leaf: { bg: colors.leaf, fg: colors.cream },
+    marigold: { bg: colors.marigoldLight, fg: colors.ink },
+    indigo: { bg: colors.lavender, fg: colors.ink },
+    vermilion: { bg: colors.peach, fg: colors.ink },
+    leaf: { bg: colors.mint, fg: colors.ink },
     cream: { bg: colors.cream, fg: colors.ink },
   };
   const t = map[tone] ?? map.marigold;
@@ -385,11 +385,11 @@ export function Seal({
   size?: number;
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
-    marigold: { bg: colors.butter, fg: colors.ink },
-    indigo: { bg: colors.lavender, fg: colors.indigoDeep },
-    vermilion: { bg: colors.peach, fg: colors.vermilionDeep },
-    leaf: { bg: colors.mint, fg: colors.leafDeep },
-    cream: { bg: colors.white, fg: colors.ink },
+    marigold: { bg: colors.marigoldLight, fg: colors.ink },
+    indigo: { bg: colors.lavender, fg: colors.ink },
+    vermilion: { bg: colors.peach, fg: colors.ink },
+    leaf: { bg: colors.mint, fg: colors.ink },
+    cream: { bg: colors.cream, fg: colors.ink },
   };
   const t = map[tone] ?? map.marigold;
   return (
@@ -409,12 +409,12 @@ export function Badge({
   tone?: 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
 }) {
   const map: Record<string, { bg: string; fg: string }> = {
-    neutral: { bg: colors.paper, fg: colors.inkSoft },
-    leaf: { bg: colors.leafSoft, fg: colors.leafDeep },
-    marigold: { bg: colors.marigoldSoft, fg: colors.ink },
-    vermilion: { bg: colors.vermilionSoft, fg: colors.vermilionDeep },
-    indigo: { bg: colors.lavender, fg: colors.indigoDeep },
-    sky: { bg: colors.skySoft, fg: colors.skyDeep },
+    neutral: { bg: colors.paper, fg: colors.ink },
+    leaf: { bg: colors.mint, fg: colors.ink },
+    marigold: { bg: colors.marigoldLight, fg: colors.ink },
+    vermilion: { bg: colors.peach, fg: colors.ink },
+    indigo: { bg: colors.lavender, fg: colors.ink },
+    sky: { bg: colors.skySoft, fg: colors.ink },
   };
   const t = map[tone] ?? map.neutral;
   return (
@@ -457,29 +457,30 @@ export function Btn({
   testID?: string;
 }) {
   const reduced = useReducedMotion();
-  const [scale] = useState(() => new Animated.Value(1));
+  const [press] = useState(() => new Animated.Value(0));
   const pressTo = (value: number) => {
     if (reduced) return;
-    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 5 }).start();
+    Animated.spring(press, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 5 }).start();
   };
   const variantMap: Record<BtnVariant, { bg: string; fg: string }> = {
-    /* One calm dark primary action (reference-style), soft pastel fills for the rest. */
-    primary: { bg: colors.ink, fg: colors.white },
-    secondary: { bg: colors.white, fg: colors.ink },
-    indigo: { bg: colors.indigo, fg: colors.white },
-    danger: { bg: colors.vermilionDeep, fg: colors.white },
+    /* Painted pastel fills with ink text; all buttons keep an ink outline + offset shadow. */
+    primary: { bg: colors.marigoldLight, fg: colors.ink },
+    secondary: { bg: colors.cream, fg: colors.ink },
+    indigo: { bg: colors.lavender, fg: colors.ink },
+    danger: { bg: colors.peach, fg: colors.ink },
     ghost: { bg: 'transparent', fg: colors.ink },
-    leaf: { bg: colors.leafDeep, fg: colors.white },
+    leaf: { bg: colors.mint, fg: colors.ink },
   };
   const v = variantMap[variant];
   const h = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
   const fs = size === 'lg' ? 17.5 : size === 'md' ? 15.5 : 14;
   const isDisabled = disabled || loading;
   const isSecondary = variant === 'secondary';
-  const borderWidth = isSecondary ? 1 : 0;
-  const borderColor = isSecondary ? 'rgba(39,40,56,0.12)' : 'transparent';
+  const isGhost = variant === 'ghost';
+  const borderWidth = isGhost ? 0 : isSecondary ? 1.5 : 2;
   const shadowStyle =
-    variant === 'ghost' ? null : isSecondary ? shadows.cardSmall : shadows.primary;
+    isGhost ? null : isSecondary ? shadows.cardSmall : shadows.primary;
+  const nudge = isGhost ? 0 : 2;
   return (
     <AnimatedPressable
       testID={testID}
@@ -488,18 +489,21 @@ export function Btn({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      onPressIn={() => pressTo(0.96)}
-      onPressOut={() => pressTo(1)}
+      onPressIn={() => pressTo(1)}
+      onPressOut={() => pressTo(0)}
       style={[
         styles.btn,
         {
           height: h,
           backgroundColor: v.bg,
-          borderColor,
+          borderColor: colors.ink,
           borderWidth,
           paddingHorizontal: size === 'sm' ? 14 : 20,
           alignSelf: full ? 'stretch' : 'flex-start',
-          transform: [{ scale }],
+          transform: [
+            { translateX: press.interpolate({ inputRange: [0, 1], outputRange: [0, nudge] }) },
+            { translateY: press.interpolate({ inputRange: [0, 1], outputRange: [0, nudge] }) },
+          ],
         },
         shadowStyle,
         isDisabled && { opacity: 0.48 },
@@ -537,8 +541,9 @@ export function Chip({
   leading?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const selectedBg = tone === 'marigold' ? colors.marigold : tone === 'leaf' ? colors.leafDeep : colors.ink;
-  const selectedFg = tone === 'marigold' ? colors.ink : colors.white;
+  const selectedBg =
+    tone === 'marigold' ? colors.marigoldLight : tone === 'leaf' ? colors.mint : colors.lavender;
+  const selectedFg = colors.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -550,8 +555,8 @@ export function Chip({
         small && styles.chipSmall,
         {
           backgroundColor: selected ? selectedBg : colors.cream,
-          borderColor: selected ? colors.ink : 'rgba(27,26,47,0.26)',
-          borderWidth: selected ? 1.5 : 1,
+          borderColor: colors.ink,
+          borderWidth: 1.5,
           opacity: disabled ? 0.45 : 1,
         },
         pressed && styles.btnPressed,
@@ -628,8 +633,8 @@ export function Field({
         style={[
           styles.input,
           multiline && styles.inputMultiline,
-          focused && { borderColor: colors.indigo, borderWidth: 1.5, backgroundColor: colors.white },
-          error ? { borderColor: colors.vermilion } : null,
+          focused && { borderColor: colors.indigoDeep, backgroundColor: colors.white },
+          error ? { borderColor: colors.vermilionDeep } : null,
           inputStyle,
         ]}
       />
@@ -704,9 +709,9 @@ export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: (
 
 export function NoticeBanner({ message, tone = 'info' }: { message: string; tone?: 'info' | 'success' | 'warn' }) {
   const map = {
-    info: { bg: colors.skySoft, fg: colors.ink, border: 'rgba(60,106,138,0.18)' },
-    success: { bg: colors.leafSoft, fg: colors.ink, border: 'rgba(47,107,82,0.18)' },
-    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: 'rgba(182,95,72,0.2)' },
+    info: { bg: colors.skySoft, fg: colors.ink, border: colors.ink },
+    success: { bg: colors.mint, fg: colors.ink, border: colors.ink },
+    warn: { bg: colors.marigoldSoft, fg: colors.ink, border: colors.ink },
   } as const;
   const t = map[tone];
   return (
@@ -880,8 +885,8 @@ export function ScoreMedallion({
   size?: number;
   caption?: string;
 }) {
-  const bg = score === null ? colors.paper : score >= 8 ? colors.leaf : score >= 5 ? colors.marigold : colors.vermilion;
-  const fg = score !== null && score >= 8 ? colors.cream : score !== null && score >= 5 ? colors.ink : colors.cream;
+  const bg = score === null ? colors.paper : score >= 8 ? colors.mint : score >= 5 ? colors.marigoldLight : colors.peach;
+  const fg = colors.ink;
   return (
     <View
       style={[
@@ -889,7 +894,7 @@ export function ScoreMedallion({
         { width: size, height: size, borderRadius: size / 2, backgroundColor: bg },
       ]}
     >
-      <Text style={[styles.medallionScore, { color: fg, fontSize: size * 0.36 }]}>{score === null ? '—' : score.toFixed(1)}</Text>
+      <Text style={[styles.medallionScore, { color: fg, fontSize: size * 0.36 }]}>{score === null ? '-' : score.toFixed(1)}</Text>
       <Text style={[styles.medallionCaption, { color: fg, fontSize: Math.max(8.5, size * 0.078) }]}>
         {capped ? `${caption} · CAPPED` : caption}
       </Text>
@@ -921,8 +926,8 @@ export function ProofTiles({
         const raw = grid[key];
         const isUncertain = key !== 'showUp' && key !== 'growth' && uncertain?.[key as CheckKey] === true;
         const value = isUncertain ? '?' : String(raw);
-        const bg = value === '?' ? colors.paper : raw === 2 ? colors.leaf : raw === 1 ? colors.marigold : colors.paper;
-        const fg = value === '?' ? colors.inkSoft : raw === 2 ? colors.cream : colors.ink;
+        const bg = value === '?' ? colors.paper : raw === 2 ? colors.mint : raw === 1 ? colors.marigoldLight : colors.paper;
+        const fg = value === '?' ? colors.inkSoft : colors.ink;
         return (
           <View key={key} style={styles.tileCol}>
             <View
@@ -1229,9 +1234,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.cream },
   footer: {
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
-    backgroundColor: colors.white,
+    borderTopWidth: 2,
+    borderTopColor: colors.ink,
+    backgroundColor: colors.cream,
     paddingHorizontal: space.xl,
     paddingTop: space.md,
   },
@@ -1249,22 +1254,23 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    backgroundColor: colors.cream,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
   },
-  backBtnPressed: { opacity: 0.75 },
+  backBtnPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], boxShadow: '1px 1px 0px #272838' },
   backSpacer: { width: 40 },
   topBarCopy: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   topBarTitle: { textAlign: 'center' },
   topBarRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
-  /* Calm pastel surfaces: standard cards = white + hairline + soft shadow; hero = stronger radius/shadow. */
+  /* Painted cards: 1.5px ink outline + hard offset shadow; hero cards step up to 2px + larger shadow. */
   card: {
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: 'rgba(39,40,56,0.10)',
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
   },
-  cardHero: { borderWidth: 1.5, borderColor: 'rgba(39,40,56,0.16)', borderRadius: radii.xxl },
+  cardHero: { borderWidth: 2, borderRadius: radii.xl },
   cardPadded: { padding: layout.cardPad },
   ribbonWrap: {
     alignSelf: 'flex-start',
@@ -1284,16 +1290,20 @@ const styles = StyleSheet.create({
   seal: {
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
   },
-  sealText: { fontFamily: fonts.bold },
+  sealText: { fontFamily: fonts.display, fontWeight: '700' },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 999,
-    borderWidth: 0,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2.5,
   },
-  badgeText: { fontFamily: fonts.semibold, fontSize: 10.5, letterSpacing: 0.1 },
+  badgeText: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 0.2 },
   btn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1302,19 +1312,19 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     borderColor: colors.ink,
   },
-  btnPressed: { opacity: 0.92 },
-  btnText: { flexShrink: 1, fontFamily: fonts.semibold, fontWeight: '600', letterSpacing: 0.1 },
+  btnPressed: { transform: [{ translateX: 1 }, { translateY: 1 }], opacity: 0.9 },
+  btnText: { flexShrink: 1, fontFamily: fonts.display, fontWeight: '700', letterSpacing: 0.15 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     minHeight: 40,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
   },
   chipSmall: { minHeight: 32, paddingHorizontal: 11, paddingVertical: 5 },
   chipText: { fontFamily: fonts.semibold, fontSize: 14 },
@@ -1322,10 +1332,10 @@ const styles = StyleSheet.create({
   fieldLabel: { marginBottom: 6 },
   input: {
     minHeight: 50,
-    borderWidth: 1,
-    borderColor: 'rgba(39,40,56,0.16)',
-    borderRadius: layout.controlRadius,
-    backgroundColor: colors.white,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: radii.md,
+    backgroundColor: colors.cream,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontFamily: fonts.medium,
@@ -1345,36 +1355,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     backgroundColor: colors.vermilionSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(182,95,72,0.22)',
-    borderRadius: layout.controlRadius,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: radii.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: space.md,
+    ...shadows.cardSmall,
   },
   notice: {
-    borderWidth: 1,
-    borderColor: colors.hairline,
-    borderRadius: layout.controlRadius,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: radii.md,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginBottom: space.md,
+    ...shadows.cardSmall,
   },
   centered: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48 },
   stateWrap: { paddingTop: 24, alignItems: 'center' },
   avatar: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(39,40,56,0.08)',
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    ...shadows.cardSmall,
   },
-  avatarText: { fontFamily: fonts.bold, fontWeight: '700' },
+  avatarText: { fontFamily: fonts.display, fontWeight: '700' },
   progressTrack: {
     width: '100%',
-    backgroundColor: colors.paperDeep,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
     overflow: 'hidden',
   },
-  divider: { height: 1, backgroundColor: colors.hairline, marginVertical: space.md },
+  divider: { height: 1.5, backgroundColor: colors.ink, opacity: 0.14, marginVertical: space.md },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1417,12 +1432,15 @@ const styles = StyleSheet.create({
   },
   sheetPanel: {
     minHeight: 220,
-    backgroundColor: colors.white,
+    backgroundColor: colors.cream,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+    borderTopWidth: 2,
+    borderLeftWidth: 2,
+    borderRightWidth: 2,
+    borderColor: colors.ink,
     paddingHorizontal: space.xl,
     paddingTop: 10,
-    ...shadows.hero,
   },
   sheetPanelTall: {
     /* Concrete height: with only maxHeight, a ScrollView child using flex: 1 collapses the
@@ -1447,8 +1465,8 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 2,
     flexShrink: 0,
-    borderTopWidth: 1,
-    borderTopColor: colors.hairline,
+    borderTopWidth: 1.5,
+    borderTopColor: colors.ink,
     marginTop: 4,
   },
   sheetHeadRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
@@ -1458,10 +1476,10 @@ const styles = StyleSheet.create({
   sheetCloseSlot: { width: 40, paddingTop: 13 },
   sheetHandle: {
     alignSelf: 'center',
-    width: 42,
+    width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.paperDeep,
+    backgroundColor: colors.inkSoft,
     marginBottom: 8,
     transform: [{ translateX: 25 }],
   },

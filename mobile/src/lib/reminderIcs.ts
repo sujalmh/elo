@@ -10,7 +10,7 @@ import { getRemindersIcs } from '@/api/endpoints';
 export async function shareReminderIcs(): Promise<void> {
   const { text, filename } = await getRemindersIcs();
   if (!text || !text.includes('BEGIN:VCALENDAR')) {
-    throw new Error("Elo couldn't build your reminder just now. Please try again.");
+    throw new Error("Couldn't build the reminder. Try again.");
   }
   const available = await Sharing.isAvailableAsync();
   if (!available) {

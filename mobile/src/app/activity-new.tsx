@@ -158,11 +158,11 @@ export default function ActivityNewScreen() {
     setError(null);
     const cleanTitle = title.trim().replace(/\s+/g, ' ');
     if (kind === 'group' && cleanTitle.length < 1) {
-      setError('Add a short title for the Crew activity.');
+      setError('Enter a title.');
       return;
     }
     if (kind === 'skill' && !chosenSkill) {
-      setError('Pick a skill for this activity.');
+      setError('Pick a skill.');
       return;
     }
     if (!selectedDay) {
@@ -171,7 +171,7 @@ export default function ActivityNewScreen() {
     }
     const startsAt = `${selectedDay.key}T${time}:00+05:30`;
     if (new Date(startsAt).getTime() <= Date.now()) {
-      setError('Pick a time in the future.');
+      setError('Pick a future time.');
       return;
     }
     const body: CreateActivityRequest = {
@@ -293,7 +293,7 @@ export default function ActivityNewScreen() {
             editable={!busy}
             hint={
               kind === 'group'
-                ? 'Your Crew sees this on their Today and Crew tabs.'
+                ? 'Your Crew sees this.'
                 : `Leave blank to call it “${chosenSkill?.name ?? 'Skill'} practice”.`
             }
           />
@@ -302,7 +302,7 @@ export default function ActivityNewScreen() {
             label="Note (optional)"
             value={note}
             onChangeText={setNote}
-            placeholder="What will you work on together?"
+            placeholder="Note for your Crew"
             multiline
             maxLength={240}
             editable={!busy}
@@ -415,10 +415,8 @@ export default function ActivityNewScreen() {
               title={kind === 'group' ? 'Call me before this activity' : 'Call me when it starts'}
               subtitle={
                 !canCall
-                  ? 'Add a phone number and call consent in You to turn on call reminders.'
-                  : kind === 'group'
-                    ? 'Uses your saved phone, consent and call reminders setting.'
-                    : 'A quick nudge so you start on time.'
+                  ? 'Add a phone and consent in You.'
+                  : undefined
               }
               value={wantsCall}
               onValueChange={(next) => {
@@ -448,8 +446,6 @@ export default function ActivityNewScreen() {
           </Card>
           {wantsCall ? (
             <Txt variant="tiny" style={{ marginTop: 8 }}>
-              Calls need a phone number, consent and &apos;Call reminders on&apos; in You. Calls only happen between 8:00
-              am and 9:30 pm IST.
             </Txt>
           ) : null}
 
@@ -499,16 +495,16 @@ const styles = StyleSheet.create({
     height: 38,
     paddingHorizontal: 11,
     borderRadius: 19,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     ...shadows.cardSmall,
   },
   dayRow: { gap: 8, paddingBottom: 4 },
   dayCard: {
     width: 82,
     borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.white,
     paddingVertical: 8,
     alignItems: 'center',
@@ -521,8 +517,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.white,
     paddingHorizontal: 4,

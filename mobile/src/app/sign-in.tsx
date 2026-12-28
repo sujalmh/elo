@@ -12,7 +12,7 @@ import { Wordmark } from '@/components/painted/Wordmark';
 import { signInWithGoogleBrowser } from '@/lib/googleAuth';
 
 const GOOGLE_FALLBACK =
-  "Google sign-in didn't work just now. Try again, or use email and password.";
+  "Google sign-in failed. Try email instead.";
 
 export default function SignInScreen() {
   const { signIn, signInWithGoogleTokens } = useAuth();
@@ -56,7 +56,7 @@ export default function SignInScreen() {
     if (busy || googleBusy) return;
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError('Enter the email address you signed up with.');
+      setError('Enter your email.');
       return;
     }
     if (!password) {
@@ -91,7 +91,7 @@ export default function SignInScreen() {
         <View style={[styles.formCard, { marginTop: 18 }]}>
           <Text style={styles.cardTitle}>Confirm your email</Text>
           <Text style={styles.cardBody}>
-            We sent a confirmation link to {confirmEmail}. Open it, then come back and sign in.
+            Confirmation link sent to {confirmEmail}.
           </Text>
           <Btn
             label="Back to sign in"
@@ -127,7 +127,6 @@ export default function SignInScreen() {
         </PopIn>
         <Reveal delay={130} y={10}>
           <Text style={styles.headline}>Welcome back.</Text>
-          <Text style={styles.sub}>Sign in to pick up today&apos;s proof.</Text>
         </Reveal>
       </View>
 
@@ -236,8 +235,8 @@ const styles = StyleSheet.create({
   formCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     padding: 18,
     marginTop: 18,
     ...shadows.hero,

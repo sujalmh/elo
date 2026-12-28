@@ -13,7 +13,6 @@ import * as Clipboard from 'expo-clipboard';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
-import { SarvamLine } from '@/components/ollie/SarvamLine';
 import { errorMessage, isApiError } from '@/api/client';
 import { createShareCard, getReceipt, speakOllie } from '@/api/endpoints';
 import {
@@ -212,9 +211,9 @@ function PaintedProofCard(props: PreviewCardProps) {
   const firstName = sharerName.trim().split(/\s+/)[0] || sharerName;
   const ribbonText = dayNo ? `${firstName}'s Day ${dayNo}` : `${sharerName}'s Proof Card`;
   const scoreNote = isRescue
-    ? '2-minute version · capped at 6.0'
+    ? '2-min · max 6.0'
     : capped
-      ? 'Capped at 6.0'
+      ? 'Max 6.0'
       : isBaseline
         ? 'Baseline proof'
         : null;
@@ -576,7 +575,7 @@ export default function ReceiptScreen() {
             Ollie is still marking this proof.
           </Txt>
           <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 6, textAlign: 'center' }}>
-            Give it a few seconds — this screen refreshes on its own.
+            Refreshing…
           </Txt>
           <Btn
             label="Refresh now"
@@ -617,8 +616,7 @@ export default function ReceiptScreen() {
           </View>
           <Text style={styles.sealedTitle}>Ollie isn&apos;t sure yet.</Text>
           <Text style={styles.sealedBody}>
-            One Crew-mate can vouch for this proof. It&apos;s saved and your streak counts for now — it joins the
-            League once someone confirms it.
+            One Crewmate needs to vouch for it.
           </Text>
         </View>
 
@@ -669,7 +667,6 @@ export default function ReceiptScreen() {
           onPress={() => router.dismissTo('/' as never)}
           style={{ marginTop: 10 }}
         />
-        <SarvamLine testID="receipt-sarvam-line" />
       </Screen>
     );
   }
@@ -789,7 +786,7 @@ export default function ReceiptScreen() {
                 <View key={key} style={styles.checkRow}>
                   <View style={[styles.checkChip, { backgroundColor: chipBg }]}>
                     <Text style={[styles.checkChipText, val === 2 ? { color: colors.white } : null]}>
-                      {val ?? '—'}
+                      {val ?? '-'}
                     </Text>
                   </View>
                   <View style={styles.flex}>
@@ -856,7 +853,7 @@ export default function ReceiptScreen() {
           />
           {card ? (
             <View style={{ marginTop: 12 }}>
-              <NoticeBanner tone="success" message="Your proof card is saved — share it again any time." />
+              <NoticeBanner tone="success" message="Card saved." />
               <View style={styles.savedActions}>
                 <Btn
                   label={copied === 'text' ? 'Text copied' : 'Copy share text'}
@@ -886,8 +883,8 @@ export default function ReceiptScreen() {
             tone="info"
             message={
               proof.isBonus || proof.mode === 'bonus'
-                ? 'Bonus practice gives Ollie feedback but no Proof Card or League score.'
-                : 'This proof doesn’t have a shareable card.'
+                ? 'Bonus practice. No card or League score.'
+                : 'No shareable card.'
             }
           />
           <Btn
@@ -908,7 +905,6 @@ export default function ReceiptScreen() {
           <Text style={styles.backLink}>Back to Today</Text>
         </Pressable>
       ) : null}
-      <SarvamLine dark testID="receipt-sarvam-line" />
 
       {/* Share sheet */}
       <Sheet
@@ -930,8 +926,8 @@ export default function ReceiptScreen() {
             {!quoteValid ? (
               <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6, textAlign: 'center' }}>
                 {customMode
-                  ? 'Write a short line from your proof to make the card.'
-                  : 'Choose a line from your proof to make the card.'}
+                  ? 'Write a line to make the card.'
+                  : 'Choose a line to make the card.'}
               </Txt>
             ) : null}
           </>
@@ -985,7 +981,7 @@ export default function ReceiptScreen() {
           </View>
         ) : (
           <Txt variant="small" style={{ marginBottom: 8 }}>
-            No spoken quote was captured for this proof — write your own line below.
+            No quote captured. Write your own.
           </Txt>
         )}
         <View style={{ marginTop: 8 }}>
@@ -1142,8 +1138,8 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 16,
     overflow: 'hidden',
     backgroundColor: colors.paper,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
   },
   archImage: { width: '100%', height: '100%' },
   photoTag: {
@@ -1151,8 +1147,8 @@ const styles = StyleSheet.create({
     top: 12,
     left: 12,
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -1164,8 +1160,8 @@ const styles = StyleSheet.create({
     right: 10,
     bottom: 10,
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     borderRadius: 12,
     paddingVertical: 5,
     paddingHorizontal: 10,
@@ -1302,8 +1298,8 @@ const styles = StyleSheet.create({
   sealedCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     paddingHorizontal: 20,
     paddingBottom: 20,
     paddingTop: 12,

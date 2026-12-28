@@ -13,7 +13,7 @@ import { Wordmark } from '@/components/painted/Wordmark';
 import { signInWithGoogleBrowser } from '@/lib/googleAuth';
 
 const GOOGLE_FALLBACK =
-  "Google sign-in didn't work just now. Try again, or use email and password.";
+  "Google sign-in failed. Try email instead.";
 
 export default function SignUpScreen() {
   const { signUp, signInWithGoogleTokens } = useAuth();
@@ -60,7 +60,7 @@ export default function SignUpScreen() {
     const cleanName = displayName.trim();
     const cleanEmail = email.trim();
     if (cleanName.length < 2) {
-      setError('Tell us the name your Crew should see (at least 2 characters).');
+      setError('Enter a display name.');
       return;
     }
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -68,11 +68,11 @@ export default function SignUpScreen() {
       return;
     }
     if (password.length < 8) {
-      setError('Choose a password of at least 8 characters.');
+      setError('Use 8+ characters.');
       return;
     }
     if (!consent) {
-      setError("Please confirm you're 18 or older and agree to Elo's Privacy Policy.");
+      setError("Confirm you're 18+ and accept the Privacy Policy.");
       return;
     }
     setError(null);
@@ -103,8 +103,7 @@ export default function SignUpScreen() {
         <View style={[styles.formCard, { marginTop: 18 }]}>
           <Text style={styles.cardTitle}>Check your email</Text>
           <Text style={styles.cardBody}>
-            We created your account and sent a confirmation link to {confirmEmail}. Open it, then sign in to
-            build your shelf.
+            Confirmation link sent to {confirmEmail}.
           </Text>
           <Btn label="Go to sign in" onPress={() => router.replace('/sign-in')} style={{ marginTop: 16 }} />
         </View>
@@ -133,7 +132,6 @@ export default function SignUpScreen() {
         </PopIn>
         <Reveal delay={120} y={10} style={{ alignItems: 'center' }}>
           <Text style={styles.headline}>Start your shelf.</Text>
-          <Text style={styles.sub}>One proof a day. A Crew to keep you honest.</Text>
         </Reveal>
       </View>
 
@@ -156,7 +154,7 @@ export default function SignUpScreen() {
               setDisplayName(text);
               if (error) setError(null);
             }}
-            placeholder="What your Crew will call you"
+            placeholder="Your name"
             autoCapitalize="words"
             autoComplete="name"
             textContentType="name"
@@ -191,8 +189,7 @@ export default function SignUpScreen() {
               setPassword(text);
               if (error) setError(null);
             }}
-            placeholder="At least 8 characters"
-            hint="At least 8 characters."
+            placeholder="8+ characters"
             secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
@@ -275,8 +272,8 @@ const styles = StyleSheet.create({
   formCard: {
     backgroundColor: colors.white,
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     padding: 18,
     marginTop: 14,
     ...shadows.hero,
@@ -289,14 +286,14 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
     backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
   },
-  checkboxOn: { backgroundColor: colors.marigold },
+  checkboxOn: { backgroundColor: colors.marigoldLight },
   consentText: { flex: 1, fontFamily: fonts.medium, fontSize: 13.5, lineHeight: 19, color: colors.ink },
   switchRow: { alignSelf: 'center', marginTop: 18, paddingHorizontal: 8, paddingVertical: 4 },
   switchText: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.inkSoft },

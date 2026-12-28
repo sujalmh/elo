@@ -98,13 +98,16 @@ function countdownLabel(diffMinutes: number): string {
 }
 
 /**
- * Photo-only playing-card art window: renders when the skill has a practice photo (signed URL)
- * and hides itself gracefully if the image fails to load. No-photo cards have no placeholder art.
+ * Photo-only playing-card art window: renders only after today's practice is completed for
+ * this skill (check-in or proof) and a photo URL exists; hides itself gracefully if the image
+ * fails to load. Cards without a today-completed photo have no photo window or placeholder art.
  */
 function SkillArtWindow({ skill }: { skill: SkillSummary }) {
   const photoUrl = skill.photoUrl?.trim() || null;
+  const completedToday = Boolean(skill.todayCheckinId) || Boolean(skill.todayHasProof);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  if (!photoUrl || failedUrl === photoUrl) return null;
+  // Backend photoUrl is today's photo only; gate on today's completion defensively too.
+  if (!photoUrl || !completedToday || failedUrl === photoUrl) return null;
   return (
     <View style={styles.photoWindow}>
       <Image
@@ -175,6 +178,17 @@ export default function TodayScreen() {
     if (!selectedSkill) return skills.slice(0, 5);
     return [selectedSkill, ...skills.filter((s) => s.id !== selectedSkill.id)].slice(0, 5);
   }, [skills, selectedSkill]);
+
+  /* Front card tracking: resets to card 0 whenever selectedId changes (keyed state) and clamps
+     if the deck shrinks. Active features belong only to the front card when it is the selected skill. */
+  const [frontState, setFrontState] = useState<{ selectedId: string; index: number }>(() => ({
+    selectedId,
+    index: 0,
+  }));
+  const frontIndexRaw = frontState.selectedId === selectedId ? frontState.index : 0;
+  const safeFrontIndex =
+    deckSkills.length > 0 ? Math.min(Math.max(frontIndexRaw, 0), deckSkills.length - 1) : 0;
+  const frontSkillId = deckSkills[safeFrontIndex]?.id ?? selectedId;
 
   const cardWidth = Math.max(260, windowWidth - 40 - 28);
 
@@ -431,18 +445,21 @@ export default function TodayScreen() {
               keyExtractor={(skill) => skill.id}
               cardWidth={cardWidth}
               resetKey={selectedId}
+              onIndexChange={(index) => setFrontState({ selectedId, index })}
               testID="today-skill-deck"
               cardTestIDPrefix="today-skill-card"
               beadTestIDPrefix="today-deck-bead"
               renderCard={(skill) => {
-                const isActive = skill.id === selectedId;
+                const isFront = skill.id === frontSkillId;
+                const isSelected = skill.id === selectedId;
+                const showActive = isFront && isSelected;
                 const visual = skillTheme(skill.themeKey);
                 const pending = pendingSelectId === skill.id;
                 const eloValue = eloRatingOrStart(skill.elo?.rating);
                 const eloRank = skill.elo?.rank ?? null;
                 const isRestCard =
                   !skill.scheduledToday && !skill.todayCheckinId && !skill.todayHasProof;
-                const statusLabel = isActive
+                const statusLabel = showActive
                   ? activeStatusLabel
                   : skill.todayHasProof
                     ? 'Proof in'
@@ -451,27 +468,27 @@ export default function TodayScreen() {
                       : skill.scheduledToday
                         ? 'Today'
                         : 'Rest day';
-                const statusTone: BadgeTone = isActive
+                const statusTone: BadgeTone = showActive
                   ? activeStatusTone
                   : skill.todayHasProof
                     ? 'leaf'
                     : skill.todayCheckinId || skill.scheduledToday
                       ? 'marigold'
                       : 'neutral';
-                const ctaLabel = isActive
+                const ctaLabel = showActive
                   ? activePrimary?.label
                   : isRestCard
                     ? 'Log bonus practice'
                     : 'Log practice';
-                const ctaVariant: 'primary' | 'secondary' = isActive
+                const ctaVariant: 'primary' | 'secondary' = showActive
                   ? activePrimary?.variant ?? 'primary'
                   : isRestCard
                     ? 'secondary'
                     : 'primary';
-                const ctaPress = isActive
+                const ctaPress = showActive
                   ? activePrimary?.onPress
                   : () => void logOtherSkill(skill, isRestCard);
-                const ctaLoading = isActive
+                const ctaLoading = showActive
                   ? retrying && today.cta === 'technical_pending'
                   : pending;
                 return (
@@ -480,11 +497,11 @@ export default function TodayScreen() {
                       cardRefs.current[skill.id] = node;
                     }}
                     collapsable={false}
-                    style={[styles.cardShadow, isActive && styles.cardShadowActive]}
+                    style={[styles.cardShadow, showActive && styles.cardShadowActive]}
                   >
                     <View style={styles.cardClip}>
                       <PressBounce
-                        testID={isActive ? 'today-skill-card' : `today-skill-band-${skill.id}`}
+                        testID={showActive ? 'today-skill-card' : `today-skill-band-${skill.id}`}
                         accessibilityRole="button"
                         accessibilityLabel={`Open ${skill.name} details`}
                         onPress={() => openSkillCard(skill.id)}
@@ -527,7 +544,7 @@ export default function TodayScreen() {
                         <View style={styles.miniRow}>
                           <View
                             style={[styles.miniTile, styles.streakMini]}
-                            testID={isActive ? 'today-streak-tile' : undefined}
+                            testID={showActive ? 'today-streak-tile' : undefined}
                           >
                             <View style={styles.miniTop}>
                               <View style={styles.miniIconBadge}>
@@ -542,7 +559,7 @@ export default function TodayScreen() {
                           </View>
                           <View
                             style={[styles.miniTile, styles.eloMini]}
-                            testID={isActive ? 'today-elo-tile' : undefined}
+                            testID={showActive ? 'today-elo-tile' : undefined}
                           >
                             <View style={styles.miniTop}>
                               <View style={styles.miniIconBadge}>
@@ -557,14 +574,14 @@ export default function TodayScreen() {
                           </View>
                         </View>
 
-                        {isActive && activeNote ? (
+                        {showActive && activeNote ? (
                           <View style={styles.noteRow}>
                             <Star4 size={13} color={colors.marigoldLight} />
                             <Text style={styles.noteText}>{activeNote}</Text>
                           </View>
                         ) : null}
 
-                        {isActive && retryError ? (
+                        {showActive && retryError ? (
                           <View style={{ marginTop: 8 }}>
                             <ErrorBanner message={retryError} />
                           </View>
@@ -572,7 +589,7 @@ export default function TodayScreen() {
 
                         {ctaLabel && ctaPress ? (
                           <Btn
-                            testID={isActive ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
+                            testID={showActive ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
                             label={ctaLabel}
                             variant={ctaVariant}
                             onPress={ctaPress}
@@ -581,7 +598,7 @@ export default function TodayScreen() {
                           />
                         ) : null}
 
-                        {isActive && activeLink ? (
+                        {showActive && activeLink ? (
                           <Pressable
                             accessibilityRole="button"
                             onPress={activeLink.onPress}

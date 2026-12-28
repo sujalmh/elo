@@ -291,14 +291,34 @@ export function PlayingCardDeck<T>({
         testID={`${cardTestIDPrefix}-${key}`}
         collapsable={false}
         pointerEvents={isFront ? 'auto' : 'none'}
-        onLayout={(event) => handleCardLayout(key, event.nativeEvent.layout.height)}
         style={[
           styles.card,
           { width: cardWidth, zIndex: count - depth, opacity },
           { transform },
         ]}
       >
-        {renderCard(item, index)}
+        {isFront ? (
+          /* Front card: natural height, unclipped painted face. */
+          <View
+            collapsable={false}
+            onLayout={(event) => handleCardLayout(key, event.nativeEvent.layout.height)}
+            style={styles.cardContent}
+          >
+            {renderCard(item, index)}
+          </View>
+        ) : (
+          /* Back layers: clipped to the current front height so taller hidden content can
+             never peek below the front card; inner content still lays out full for measuring. */
+          <Animated.View style={[styles.backFace, { height: stageHeight }]}>
+            <View
+              collapsable={false}
+              onLayout={(event) => handleCardLayout(key, event.nativeEvent.layout.height)}
+              style={styles.cardContentBack}
+            >
+              {renderCard(item, index)}
+            </View>
+          </Animated.View>
+        )}
       </Animated.View>
     );
   });
@@ -350,6 +370,16 @@ const styles = StyleSheet.create({
   root: { marginHorizontal: -PAGE_GUTTER },
   stage: { position: 'relative', width: '100%' },
   card: { position: 'absolute', left: PAGE_GUTTER, top: 0 },
+  cardContent: { alignSelf: 'stretch' },
+  cardContentBack: { position: 'absolute', top: 0, left: 0, right: 0 },
+  backFace: {
+    width: '100%',
+    overflow: 'hidden',
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+  },
   backingCard: {
     position: 'absolute',
     left: PAGE_GUTTER,

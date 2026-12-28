@@ -64,8 +64,8 @@ export function CrewStories({
 }
 
 const styles = StyleSheet.create({
-  scroll: { marginTop: 2 },
-  content: { gap: 14, paddingVertical: 2, paddingRight: 6 },
+  scroll: { marginTop: 0 },
+  content: { gap: 12, paddingVertical: 2, paddingRight: 4 },
   item: { alignItems: 'center', width: 66 },
   ring: {
     borderWidth: 2.5,

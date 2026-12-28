@@ -234,5 +234,3 @@ export function Trophy({ size = 44 }: { size?: number }) {
     </Svg>
   );
 }
-
-export { Star4 as StarSmall } from './Motifs';

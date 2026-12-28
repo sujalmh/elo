@@ -11,7 +11,7 @@ import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { createCrew, joinCrew } from '@/api/endpoints';
 import type { CrewSummary } from '@/api/contracts';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { Btn, ErrorBanner, Field, Screen } from '@/components/ui';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { CheckIcon } from '@/components/icons';
@@ -88,7 +88,7 @@ export default function GateScreen() {
   };
 
   return (
-    <Screen keyboard bottomPad={44} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
+    <Screen keyboard bottomPad={layout.pushedBottomPad} background={colors.cream}>
       <View style={styles.topRow}>
         <Wordmark size={32} color={colors.ink} />
         <Pressable accessibilityRole="button" onPress={() => void signOut()} hitSlop={8}>
@@ -211,13 +211,11 @@ export default function GateScreen() {
                     editable={!busy}
                     inputStyle={styles.input}
                   />
-                  <Text style={styles.hint}>You’ll be the admin.</Text>
                   <Btn
                     testID="gate-create-submit"
                     label={busy ? 'Creating your Crew…' : 'Create Crew'}
                     onPress={() => void submitCreate()}
                     loading={busy}
-                    style={{ marginTop: 6 }}
                   />
                 </>
               ) : (
@@ -239,13 +237,11 @@ export default function GateScreen() {
                     onSubmitEditing={() => void submitJoin()}
                     editable={!busy}
                   />
-                  <Text style={styles.hint}>Ask your admin for the code.</Text>
                   <Btn
                     testID="gate-join-submit"
                     label={busy ? 'Joining your Crew…' : 'Join Crew'}
                     onPress={() => void submitJoin()}
                     loading={busy}
-                    style={{ marginTop: 6 }}
                   />
                 </>
               )}
@@ -282,10 +278,10 @@ const styles = StyleSheet.create({
   },
   formCard: {
     backgroundColor: colors.white,
-    borderRadius: 24,
-    borderWidth: 1.5,
+    borderRadius: layout.heroRadius,
+    borderWidth: 2,
     borderColor: colors.ink,
-    padding: 18,
+    padding: layout.cardPad,
     marginTop: 16,
     ...shadows.hero,
   },
@@ -295,14 +291,13 @@ const styles = StyleSheet.create({
   modeTabTextActive: { fontFamily: fonts.bold, color: colors.ink },
   modeTabLine: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, borderRadius: 2, backgroundColor: colors.ink },
   input: { backgroundColor: colors.white },
-  hint: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.inkSoft, marginBottom: 12 },
   codeInput: { letterSpacing: 3, fontSize: 20, textAlign: 'center' },
   codeCard: {
     backgroundColor: colors.white,
-    borderRadius: 24,
-    borderWidth: 1.5,
+    borderRadius: layout.heroRadius,
+    borderWidth: 2,
     borderColor: colors.ink,
-    padding: 18,
+    padding: layout.cardPad,
     marginTop: 16,
     alignItems: 'center',
     ...shadows.hero,
@@ -318,7 +313,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   codeMeta: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.inkSoft, marginTop: 2 },
-  copyRow: { gap: 10, marginTop: 16, alignSelf: 'stretch' },
-  codeFine: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 12, textAlign: 'center' },
+  copyRow: { gap: layout.cardGap, marginTop: layout.cardPad, alignSelf: 'stretch' },
   flex: { flex: 1 },
 });

@@ -64,6 +64,7 @@ export function OllieComposer({
         </Text>
       ) : null}
 
+
       {recording ? (
         <View style={styles.row} testID="ollie-composer-recording">
           <PressBounce
@@ -184,13 +185,6 @@ export function OllieComposer({
         </View>
       )}
 
-      {/* While transcribing/sending the thread carries the single animated status row, so the
-          composer stays quiet instead of repeating "Ollie is thinking…" under the input. */}
-      {!busy ? (
-        <Text style={styles.hint} numberOfLines={1}>
-          {recording ? 'Tap ✓ to send or ✕ to cancel.' : 'Tap the mic to talk, or type.'}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -261,5 +255,4 @@ const styles = StyleSheet.create({
   },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.vermilion },
   recTime: { fontFamily: fonts.bold, fontSize: 14, color: colors.ink, minWidth: 32 },
-  hint: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, textAlign: 'center' },
 });

@@ -10,7 +10,7 @@ import { errorMessage } from '@/api/client';
 import { addSkill } from '@/api/endpoints';
 import { LEVEL_LABELS, type DeclaredLevel } from '@/api/contracts';
 import { QUICK_SKILLS, skillTheme } from '@/theme/skillTheme';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, Field, Screen, Sheet, Txt } from '@/components/ui';
 import { CheckIcon, ChevronRightIcon, PlusIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
@@ -63,7 +63,7 @@ export default function SkillsScreen() {
     if (node?.measureInWindow) {
       node.measureInWindow((x, y, width, height) => {
         if (width > 0 && height > 0) {
-          rememberSkillOrigin(skillId, { x, y, width, height, radius: 18 });
+          rememberSkillOrigin(skillId, { x, y, width, height, radius: layout.cardRadius });
         }
         open();
       });
@@ -140,7 +140,7 @@ export default function SkillsScreen() {
   const suggestions = QUICK_SKILLS.filter((name) => !existingNames.has(name.toLowerCase()));
 
   return (
-    <Screen bottomPad={56}>
+    <Screen bottomPad={layout.dockBottomPad}>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         <Btn
@@ -159,9 +159,9 @@ export default function SkillsScreen() {
       {refreshError ? <ErrorBanner message={refreshError} onRetry={() => void refreshBootstrap()} /> : null}
 
       {skills.length === 0 ? (
-        <Card tone="butter" hero style={{ marginTop: 18 }}>
+        <Card tone="butter" hero>
           <Txt variant="heading">No skills yet</Txt>
-          <Btn label="Add a skill" onPress={openAdd} style={{ marginTop: 14 }} />
+          <Btn label="Add a skill" onPress={openAdd} style={{ marginTop: layout.cardGap }} />
         </Card>
       ) : (
         <Reveal y={12}>
@@ -286,9 +286,6 @@ export default function SkillsScreen() {
           />
         }
       >
-        <Txt variant="small" style={{ marginBottom: 12 }}>
-          Ollie builds its ladder.
-        </Txt>
         {addError ? <ErrorBanner message={addError} /> : null}
         <Field
           testID="skills-add-name"
@@ -371,9 +368,6 @@ export default function SkillsScreen() {
             />
           ))}
         </View>
-        <Txt variant="tiny" style={{ marginTop: 14 }}>
-          7:30 pm · editable in Plan
-        </Txt>
       </Sheet>
     </Screen>
   );
@@ -381,7 +375,7 @@ export default function SkillsScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
   title: {
     fontFamily: fonts.display,
     fontWeight: '700',
@@ -389,23 +383,22 @@ const styles = StyleSheet.create({
     lineHeight: 42,
     letterSpacing: -0.8,
     color: colors.ink,
-    marginTop: 14,
+    marginBottom: layout.cardGap,
   },
   skillCard: {
     backgroundColor: colors.cream,
-    borderRadius: 20,
+    borderRadius: layout.cardRadius,
     borderWidth: 2,
     borderColor: colors.ink,
     overflow: 'hidden',
-    marginTop: 16,
-    marginBottom: 16,
+    marginBottom: layout.cardGap,
     ...shadows.card,
   },
   skillHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    paddingHorizontal: 14,
+    gap: 12,
+    paddingHorizontal: layout.cardPad,
     paddingVertical: 12,
     borderBottomWidth: 1.5,
     borderBottomColor: colors.ink,
@@ -434,7 +427,7 @@ const styles = StyleSheet.create({
   },
   skillSub: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, opacity: 0.9, marginTop: 1 },
 
-  skillBody: { paddingHorizontal: 13, paddingTop: 11, paddingBottom: 12 },
+  skillBody: { paddingHorizontal: layout.cardPad, paddingTop: 12, paddingBottom: layout.cardPad },
   weekRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   weekText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink, flexShrink: 1 },
   weekDays: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 17 },

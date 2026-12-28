@@ -11,7 +11,7 @@ import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
 import { errorMessage } from '@/api/client';
 import { ollieChat, selectSkill, updateSkillFocus } from '@/api/endpoints';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -178,7 +178,7 @@ export default function SkillFocusScreen() {
 
   if (!overview && loadState !== 'error') {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Focus & ladder" onBack={goBack} />
         <View style={styles.centerBox}>
           <ActivityIndicator size="small" color={colors.indigo} />
@@ -189,7 +189,7 @@ export default function SkillFocusScreen() {
 
   if (loadState === 'error' || !overview) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Focus & ladder" onBack={goBack} />
         <ErrorState
           title="We couldn't load this skill"
@@ -209,18 +209,15 @@ export default function SkillFocusScreen() {
   const focusUnchanged = trimmedDraftFocus === skill.focusMilestone.trim();
 
   return (
-    <Screen bottomPad={48}>
+    <Screen bottomPad={layout.pushedBottomPad}>
       <TopBar title="Focus & ladder" onBack={goBack} />
 
       {/* Directly editable focus */}
       <Card tone="cream" style={styles.focusCard}>
         <View style={styles.rowBetween}>
-          <View style={styles.focusEyebrowRow}>
-            <Text style={styles.focusStar}>✦</Text>
-            <Txt variant="eyebrow" style={styles.focusEyebrow}>
-              YOUR FOCUS
-            </Txt>
-          </View>
+          <Txt variant="eyebrow" style={styles.focusEyebrow}>
+            YOUR FOCUS
+          </Txt>
           {isSelected ? (
             <View style={styles.selectedRow}>
               <CheckIcon size={15} color={colors.leafDeep} />
@@ -257,10 +254,10 @@ export default function SkillFocusScreen() {
           onPress={() => void saveFocus()}
           loading={focusSaving}
           disabled={!trimmedDraftFocus || trimmedDraftFocus.length > 300 || focusUnchanged}
-          style={{ marginTop: 10 }}
+          style={{ marginTop: layout.cardGap }}
         />
         {saveNotice ? (
-          <View style={{ marginTop: 10 }}>
+          <View style={{ marginTop: layout.cardGap }}>
             <NoticeBanner tone="success" message={saveNotice} />
           </View>
         ) : null}
@@ -271,11 +268,11 @@ export default function SkillFocusScreen() {
             size="md"
             loading={focusBusy}
             onPress={() => void makeFocus()}
-            style={{ marginTop: 10 }}
+            style={{ marginTop: layout.cardGap }}
           />
         ) : null}
         {actionError ? (
-          <View style={{ marginTop: 10 }}>
+          <View style={{ marginTop: layout.cardGap }}>
             <ErrorBanner message={actionError} />
           </View>
         ) : null}
@@ -298,9 +295,7 @@ export default function SkillFocusScreen() {
         </Text>
         {focusIdeasBusy ? (
           <ThinkingOrbit size={24} color={colors.vermilion} accent={colors.marigold} />
-        ) : (
-          <Text style={styles.ideasSpark}>✦</Text>
-        )}
+        ) : null}
       </Pressable>
       {focusIdeasBusy ? (
         <View style={styles.ideasLoading} testID="skill-focus-ideas-loading">
@@ -359,10 +354,10 @@ export default function SkillFocusScreen() {
       ) : null}
 
       {/* Two-minute plan */}
-      <Card tone="mintSoft" style={{ marginTop: 16 }}>
+      <Card tone="mintSoft" style={{ marginTop: layout.cardGap }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <LeafCheck size={20} />
-          <Txt variant="label">Short on time? {overview.twoMinPlan.minutes} minutes</Txt>
+          <Txt variant="label">Short version · {overview.twoMinPlan.minutes} min</Txt>
         </View>
         <Txt variant="body" style={{ marginTop: 6 }}>
           {overview.twoMinPlan.action}
@@ -423,7 +418,7 @@ export default function SkillFocusScreen() {
         </Card>
       ))}
       {skill.ladder.starterTask || skill.ladder.firstWeekPlan ? (
-        <Card tone="paper" style={{ marginTop: 2 }}>
+        <Card tone="paper">
           {skill.ladder.starterTask ? (
             <>
               <Txt variant="eyebrow">Starter task</Txt>
@@ -453,8 +448,6 @@ const styles = StyleSheet.create({
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   focusCard: { marginTop: 8 },
-  focusEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  focusStar: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 14, color: colors.vermilionDeep },
   focusEyebrow: { letterSpacing: 0.8 },
   selectedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   selectedText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.leafDeep },
@@ -481,7 +474,7 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: colors.inkMuted,
   },
-  ladderCard: { marginBottom: 12, padding: 14 },
+  ladderCard: { marginBottom: layout.cardGap },
   ladderHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   canDoRow: {
     flexDirection: 'row',
@@ -530,8 +523,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   ideasBtnTitle: { flex: 1, fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
-  ideasSpark: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 24, color: colors.vermilionDeep },
-  ideasList: { marginTop: 10, marginBottom: 2, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.butter },
+  ideasList: { marginTop: 12, marginBottom: layout.cardGap, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.butter },
   ideaCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -542,7 +534,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   ideaCardOn: { backgroundColor: colors.leafSoft },
   ideaNum: {

@@ -8,7 +8,7 @@ import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { createCheckin, getReadingOverview, uploadCheckinPhoto } from '@/api/endpoints';
 import { skillVisualFor, skillTheme, isReadingSkillName } from '@/theme/skillTheme';
-import { colors, shadows } from '@/theme/tokens';
+import { colors, layout, shadows } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -136,7 +136,7 @@ export default function LogPracticeScreen() {
   if (phase === 'signedOut') return <LaunchScreen label="Redirecting…" />;
   if (!bootstrap || !today || !chosen) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Log practice" />
         <Card tone="cream">
           <Txt variant="body">We couldn&apos;t load your shelf. Go back and try again.</Txt>
@@ -250,9 +250,9 @@ export default function LogPracticeScreen() {
 
   if (done) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Log practice" />
-        <Card tone="leafSoft" style={{ alignItems: 'center', paddingVertical: 26, marginTop: 10 }}>
+        <Card tone="leafSoft" style={{ alignItems: 'center', paddingVertical: 24, marginTop: 8 }}>
           <View style={styles.doneSeal}>
             <CheckIcon size={28} color={colors.white} strokeWidth={3} />
           </View>
@@ -261,9 +261,6 @@ export default function LogPracticeScreen() {
           </Txt>
           <Txt variant="body" style={{ marginTop: 6, textAlign: 'center' }}>
             {done.minutes} min of {done.skillName} added to your week.
-          </Txt>
-          <Txt variant="small" style={{ marginTop: 6, textAlign: 'center' }}>
-            Counts as extra practice.
           </Txt>
           {done.photoWarning ? (
             <View style={{ marginTop: 12, alignSelf: 'stretch' }}>
@@ -276,7 +273,7 @@ export default function LogPracticeScreen() {
               if (router.canGoBack()) router.back();
               else router.replace('/');
             }}
-            style={{ marginTop: 18 }}
+            style={{ marginTop: 16 }}
             testID="log-done"
           />
         </Card>
@@ -285,12 +282,14 @@ export default function LogPracticeScreen() {
   }
 
   const heading =
-    mode === 'rescue' ? 'Short on time?' : mode === 'bonus' ? 'Bonus practice' : 'What did you do?';
+    mode === 'rescue' ? 'Rescue practice' : mode === 'bonus' ? 'Bonus practice' : 'Practice details';
   const subline = mode === 'rescue' ? `Log ${rescueMinutes} minutes.` : null;
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
-      <TopBar title="Log practice" />
+      <View style={styles.topBarWrap}>
+        <TopBar title="Log practice" />
+      </View>
       {/* Edge-to-edge Android doesn't resize for the keyboard, so pad on both platforms. */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
@@ -351,7 +350,7 @@ export default function LogPracticeScreen() {
             </ScrollView>
           ) : null}
 
-          <Txt variant="title" style={{ marginTop: 18 }}>
+          <Txt variant="title" style={{ marginTop: 16 }}>
             {heading}
           </Txt>
           {subline ? (
@@ -360,7 +359,7 @@ export default function LogPracticeScreen() {
             </Txt>
           ) : null}
 
-          <Card tone="cream" style={{ marginTop: 16 }}>
+          <Card tone="cream" style={{ marginTop: layout.cardGap }}>
             <Txt variant="label" style={{ marginBottom: 8 }}>
               {mode === 'rescue' ? 'Rescue minutes' : 'Minutes practised'}
             </Txt>
@@ -418,7 +417,7 @@ export default function LogPracticeScreen() {
             multiline
             maxLength={280}
             editable={!busy}
-            style={{ marginTop: 16 }}
+            style={{ marginTop: layout.cardGap }}
             testID="log-note"
           />
 
@@ -473,7 +472,7 @@ export default function LogPracticeScreen() {
           )}
 
           {error ? (
-            <View style={{ marginTop: 16 }}>
+            <View style={{ marginTop: layout.cardGap }}>
               <ErrorBanner message={error} />
             </View>
           ) : null}
@@ -489,7 +488,7 @@ export default function LogPracticeScreen() {
             }
             onPress={() => void submit()}
             loading={busy}
-            style={{ marginTop: 22 }}
+            style={{ marginTop: 16 }}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -499,15 +498,16 @@ export default function LogPracticeScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 44 },
+  topBarWrap: { paddingHorizontal: layout.gutter },
+  scrollContent: { paddingHorizontal: layout.gutter, paddingBottom: layout.pushedBottomPad },
   skillBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    borderRadius: 18,
-    padding: 12,
+    borderRadius: layout.cardRadius,
+    padding: 14,
     ...shadows.card,
   },
   skillTile: {

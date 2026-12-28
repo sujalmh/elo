@@ -6,7 +6,7 @@ import { errorMessage } from '@/api/client';
 import { createActivity, getContact } from '@/api/endpoints';
 import type { ActivityKind, CreateActivityRequest } from '@/api/contracts';
 import { skillTheme } from '@/theme/skillTheme';
-import { colors, shadows } from '@/theme/tokens';
+import { colors, layout, shadows } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -199,7 +199,9 @@ export default function ActivityNewScreen() {
 
   return (
     <Screen scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
-      <TopBar title="Plan an activity" />
+      <View style={styles.topBarWrap}>
+        <TopBar title="Plan an activity" />
+      </View>
       {/* Edge-to-edge Android doesn't resize for the keyboard, so pad on both platforms. */}
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
@@ -208,11 +210,6 @@ export default function ActivityNewScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Txt variant="title">What are you planning?</Txt>
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 4 }}>
-            One-off sessions nudge you at the right time. Crew activities let everyone say if they&apos;re in.
-          </Txt>
-
           <View style={styles.kindRow}>
             <Chip
               label="Skill session"
@@ -291,11 +288,6 @@ export default function ActivityNewScreen() {
             placeholder={kind === 'group' ? 'e.g. Sunday guitar jam' : `e.g. ${chosenSkill?.name ?? 'Skill'} practice`}
             maxLength={60}
             editable={!busy}
-            hint={
-              kind === 'group'
-                ? 'Your Crew sees this.'
-                : `Leave blank to call it “${chosenSkill?.name ?? 'Skill'} practice”.`
-            }
           />
 
           <Field
@@ -410,7 +402,7 @@ export default function ActivityNewScreen() {
           </View>
 
           {/* Call reminder */}
-          <Card tone="cream" style={{ marginTop: 18, paddingVertical: 4, paddingHorizontal: 14 }}>
+          <Card tone="cream" style={{ marginTop: 16 }}>
             <ToggleRow
               title={kind === 'group' ? 'Call me before this activity' : 'Call me when it starts'}
               subtitle={
@@ -444,17 +436,13 @@ export default function ActivityNewScreen() {
               </View>
             ) : null}
           </Card>
-          {wantsCall ? (
-            <Txt variant="tiny" style={{ marginTop: 8 }}>
-            </Txt>
-          ) : null}
 
           <Btn
             testID="activity-save"
             label={busy ? 'Saving activity…' : 'Save activity'}
             onPress={() => void submit()}
             loading={busy}
-            style={{ marginTop: 22 }}
+            style={{ marginTop: 16 }}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -464,8 +452,9 @@ export default function ActivityNewScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingBottom: 48 },
-  kindRow: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 16 },
+  topBarWrap: { paddingHorizontal: layout.gutter },
+  content: { paddingHorizontal: layout.gutter, paddingBottom: layout.pushedBottomPad },
+  kindRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   skillPreview: {
     flexDirection: 'row',
     alignItems: 'center',

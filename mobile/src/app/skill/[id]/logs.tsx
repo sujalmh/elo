@@ -13,7 +13,7 @@ import { useOllieChat } from '@/state/ollieChat';
 import { getReadingOverview } from '@/api/endpoints';
 import type { ReadingOverviewResponse } from '@/api/contracts';
 import { isReadingSkillName } from '@/theme/skillTheme';
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, layout } from '@/theme/tokens';
 import {
   Badge,
   Btn,
@@ -101,7 +101,7 @@ export default function SkillLogsScreen() {
 
   if (!overview && loadState !== 'error') {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Practice log" onBack={goBack} />
         <View style={styles.centerBox}>
           <ActivityIndicator size="small" color={colors.indigo} />
@@ -112,7 +112,7 @@ export default function SkillLogsScreen() {
 
   if (loadState === 'error' || !overview) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Practice log" onBack={goBack} />
         <ErrorState
           title="We couldn't load this skill"
@@ -130,7 +130,7 @@ export default function SkillLogsScreen() {
   const skill = overview.skill;
 
   return (
-    <Screen bottomPad={48}>
+    <Screen bottomPad={layout.pushedBottomPad}>
       <TopBar title="Practice log" onBack={goBack} />
 
       {/* Practice log */}
@@ -287,11 +287,11 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: layout.cardPad, paddingVertical: 12 },
   logRowBorder: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
   logDate: { width: 78, gap: 1 },
   logPhotoFrame: {
-    marginHorizontal: 14,
+    marginHorizontal: layout.cardPad,
     marginTop: 2,
     marginBottom: 12,
     height: 148,
@@ -301,13 +301,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
     overflow: 'hidden',
   },
-  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: layout.cardPad, paddingVertical: 12 },
   askOllieRow: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
     gap: 6,
-    marginTop: 20,
+    marginTop: 16,
     paddingVertical: 10,
     paddingHorizontal: 8,
   },

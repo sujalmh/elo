@@ -26,7 +26,7 @@ import {
   type ReceiptResponse,
   type ShareCardResponse,
 } from '@/api/contracts';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -145,7 +145,7 @@ function HearOllieButton({ text }: { text: string }) {
       />
       {state === 'unavailable' ? (
         <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6 }}>
-          Ollie&apos;s voice isn&apos;t available right now. You can still read his take above.
+          Ollie&apos;s voice is unavailable.
         </Txt>
       ) : null}
     </View>
@@ -573,7 +573,7 @@ export default function ReceiptScreen() {
 
   if (loadState === 'loading' && !receipt) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.centerBox}>
           <OwlMark size={84} />
@@ -588,7 +588,7 @@ export default function ReceiptScreen() {
 
   if (loadState === 'error' || !receipt) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <ErrorState
           title="We couldn't load your card"
@@ -616,16 +616,13 @@ export default function ReceiptScreen() {
 
   if (processing) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <Card tone="cream" style={{ alignItems: 'center', paddingVertical: 28, marginTop: 8 }}>
           <OwlMark size={78} />
           <ActivityIndicator size="small" color={colors.indigo} style={{ marginTop: 14 }} />
           <Txt variant="heading" style={{ marginTop: 12, textAlign: 'center' }}>
             Ollie is still marking this proof.
-          </Txt>
-          <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 6, textAlign: 'center' }}>
-            Refreshing…
           </Txt>
           <Btn
             label="Refresh now"
@@ -656,7 +653,7 @@ export default function ReceiptScreen() {
 
   if (isNeedsCrewmate) {
     return (
-      <Screen bottomPad={48} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
+      <Screen bottomPad={layout.pushedBottomPad} background={colors.cream}>
         <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.sealedCard}>
           <View style={styles.sealedSealWrap}>
@@ -671,7 +668,7 @@ export default function ReceiptScreen() {
         </View>
 
         {proof.transcript?.trim() ? (
-          <Card tone="cream" style={{ marginTop: 14 }}>
+          <Card tone="cream" style={{ marginTop: layout.cardGap }}>
             <Text style={styles.kicker}>What you said</Text>
             <Txt variant="body" style={{ marginTop: 6 }}>
               {proof.transcript.trim()}
@@ -679,7 +676,7 @@ export default function ReceiptScreen() {
           </Card>
         ) : null}
         {receipt.checkinNote ? (
-          <Card tone="cream" style={{ marginTop: 14 }}>
+          <Card tone="cream" style={{ marginTop: layout.cardGap }}>
             <Text style={styles.kicker}>What you worked on</Text>
             <Txt variant="body" style={{ marginTop: 6 }}>
               {receipt.checkinNote}
@@ -709,13 +706,13 @@ export default function ReceiptScreen() {
             setLoadError(null);
             setReloadKey((k) => k + 1);
           }}
-          style={{ marginTop: 10 }}
+          style={{ marginTop: layout.cardGap }}
         />
         <Btn
           label="Back to Today"
           variant="secondary"
           onPress={() => router.dismissTo('/' as never)}
-          style={{ marginTop: 10 }}
+          style={{ marginTop: layout.cardGap }}
         />
       </Screen>
     );
@@ -723,7 +720,7 @@ export default function ReceiptScreen() {
 
   if (!isScored) {
     return (
-      <Screen bottomPad={44}>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Proof card" onBack={() => router.dismissTo('/' as never)} />
         <Card tone="vermilionSoft" style={{ paddingVertical: 22, marginTop: 8 }}>
           <Txt variant="title">This proof didn&apos;t score.</Txt>
@@ -739,7 +736,7 @@ export default function ReceiptScreen() {
         <Btn
           label="Back to Today"
           onPress={() => router.dismissTo('/' as never)}
-          style={{ marginTop: 20 }}
+          style={{ marginTop: 16 }}
         />
       </Screen>
     );
@@ -751,7 +748,7 @@ export default function ReceiptScreen() {
   const previewBeat = card?.preview.beat ?? null;
 
   return (
-    <Screen bottomPad={50} background={colors.cream} contentStyle={{ paddingHorizontal: 20 }}>
+    <Screen bottomPad={layout.pushedBottomPad} background={colors.cream}>
       <TopBar
         title="Proof card"
         onBack={() => router.dismissTo('/' as never)}
@@ -817,7 +814,7 @@ export default function ReceiptScreen() {
 
       {/* Ollie feedback */}
       {feedback ? (
-        <Card tone="cream" style={{ marginTop: 14 }}>
+        <Card tone="cream" style={{ marginTop: layout.cardGap }}>
           <View style={styles.ollieRow}>
             <OllieStamp size={46} />
             <View style={styles.flex}>
@@ -857,7 +854,7 @@ export default function ReceiptScreen() {
             </View>
           ) : null}
 
-          <View style={{ marginTop: 14 }}>
+          <View style={{ marginTop: layout.cardGap }}>
             <HearOllieButton text={feedback.ollieLine} />
           </View>
         </Card>
@@ -877,12 +874,12 @@ export default function ReceiptScreen() {
               intro: 'Ask Ollie about this score',
             })
           }
-          style={{ marginTop: 12 }}
+          style={{ marginTop: layout.cardGap }}
         />
       ) : null}
 
       {proof.transcript?.trim() ? (
-        <Card tone="cream" style={{ marginTop: 14 }}>
+        <Card tone="cream" style={{ marginTop: layout.cardGap }}>
           <Text style={styles.kicker}>Your proof</Text>
           <Txt variant="body" style={{ marginTop: 5 }}>
             {proof.transcript.trim()}
@@ -900,10 +897,10 @@ export default function ReceiptScreen() {
               setShareNotice(null);
               setShareOpen(true);
             }}
-            style={{ marginTop: 20 }}
+            style={{ marginTop: 16 }}
           />
           {card ? (
-            <View style={{ marginTop: 12 }}>
+            <View style={{ marginTop: layout.cardGap }}>
               <NoticeBanner tone="success" message="Card saved." />
               <View style={styles.savedActions}>
                 <Btn
@@ -983,7 +980,7 @@ export default function ReceiptScreen() {
               onPress={() => void downloadImage()}
               loading={shareAction === 'download'}
               disabled={!quoteValid || shareAction !== null}
-              style={{ marginTop: 10 }}
+              style={{ marginTop: layout.cardGap }}
             />
             {!quoteValid ? (
               <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6, textAlign: 'center' }}>
@@ -1025,7 +1022,7 @@ export default function ReceiptScreen() {
           Choose a quote
         </Txt>
         {candidates.length > 0 ? (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: layout.cardGap }}>
             {candidates.map((candidate, index) => (
               <Pressable
                 key={`${candidate}-${index}`}
@@ -1366,7 +1363,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: 'rgba(27,26,47,0.14)',
   },
-  savedActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  savedActions: { flexDirection: 'row', alignItems: 'center', gap: layout.cardGap },
   linkRow: { alignSelf: 'center', marginTop: 10 },
 
   /* ---------------- Needs a Crewmate ---------------- */

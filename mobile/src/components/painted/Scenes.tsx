@@ -12,7 +12,7 @@ import type { SeasonDayState } from '@/api/contracts';
 import { colors, fonts } from '@/theme/tokens';
 import { EASE_OUT } from '@/theme/motion';
 import { CheckIcon, CloseIcon } from '@/components/icons';
-import { Flame, Kite, LeafSprig, Marigold, Sparkle, Star4 } from './Motifs';
+import { Flame, Kite, LeafSprig, Marigold } from './Motifs';
 import { useReducedMotion } from './Motion';
 
 /**
@@ -20,37 +20,17 @@ import { useReducedMotion } from './Motion';
  * clutter, and the five-token Season Trail that replaces pill rows on Today.
  */
 
-/** A few quiet painted stars/marigolds/kites for full-bleed colour fields. */
+/** Quiet painted kites, marigolds and leaf sprigs for full-bleed colour fields. */
 export function FieldDecor({
   tone = 'indigo',
-  withStars = true,
   style,
 }: {
   tone?: 'indigo' | 'vermilion' | 'butter' | 'leaf' | 'cream';
-  withStars?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  /* Painted accents on pastel fields: butter/white star marks and soft dots, never loud. */
-  const starColor = tone === 'cream' ? colors.marigold : tone === 'indigo' ? colors.butter : colors.white;
   const softColor = tone === 'cream' ? 'rgba(39,40,56,0.08)' : 'rgba(255,253,249,0.55)';
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-      {withStars ? (
-        <>
-          <View style={styles.fd1}>
-            <Sparkle size={16} color={starColor} opacity={0.9} />
-          </View>
-          <View style={styles.fd2}>
-            <Sparkle size={10} color={starColor} opacity={0.55} />
-          </View>
-          <View style={styles.fd3}>
-            <Sparkle size={12} color={starColor} opacity={0.4} />
-          </View>
-          <View style={styles.fd4}>
-            <Sparkle size={8} color={starColor} opacity={0.45} />
-          </View>
-        </>
-      ) : null}
       {tone === 'indigo' ? (
         <>
           <View style={styles.fdKite}>
@@ -61,35 +41,15 @@ export function FieldDecor({
           </View>
         </>
       ) : null}
-      {tone === 'vermilion' ? (
-        <>
-          <View style={styles.fdLeaf}>
-            <LeafSprig size={34} />
-          </View>
-          <View style={styles.fdStar}>
-            <Star4 size={20} color={colors.marigoldLight} stroke={colors.ink} />
-          </View>
-        </>
-      ) : null}
-      {tone === 'butter' ? (
-        <>
-          <View style={styles.fdLeafDark}>
-            <LeafSprig size={34} />
-          </View>
-          <View style={styles.fdStar}>
-            <Star4 size={20} color={colors.cream} stroke={colors.ink} />
-          </View>
-        </>
+      {tone === 'vermilion' || tone === 'butter' ? (
+        <View style={tone === 'vermilion' ? styles.fdLeaf : styles.fdLeafDark}>
+          <LeafSprig size={34} />
+        </View>
       ) : null}
       {tone === 'leaf' ? (
-        <>
-          <View style={styles.fdMarigold}>
-            <Marigold size={24} />
-          </View>
-          <View style={styles.fd2}>
-            <Sparkle size={12} color={starColor} opacity={0.5} />
-          </View>
-        </>
+        <View style={styles.fdMarigold}>
+          <Marigold size={24} />
+        </View>
       ) : null}
       <View style={[styles.fdDotA, { backgroundColor: softColor }]} />
       <View style={[styles.fdDotB, { backgroundColor: softColor }]} />
@@ -101,8 +61,7 @@ export function FieldDecor({
  * Painted foot for sparse colour fields: a cropped marigold, a kite and a leaf sprig along
  * the bottom edge so a short screen still feels like a finished gouache page.
  */
-export function FieldFoot({ tone = 'indigo' }: { tone?: 'indigo' | 'leaf' }) {
-  const starColor = tone === 'indigo' ? colors.butter : colors.white;
+export function FieldFoot() {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View style={styles.ffMarigold}>
@@ -113,12 +72,6 @@ export function FieldFoot({ tone = 'indigo' }: { tone?: 'indigo' | 'leaf' }) {
       </View>
       <View style={styles.ffKite}>
         <Kite size={38} />
-      </View>
-      <View style={styles.ffSpark1}>
-        <Sparkle size={14} color={starColor} opacity={0.85} />
-      </View>
-      <View style={styles.ffSpark2}>
-        <Sparkle size={10} color={starColor} opacity={0.6} />
       </View>
       <View style={styles.ffDot} />
     </View>
@@ -470,23 +423,16 @@ const styles = StyleSheet.create({
   },
   streakBadgeMarigold: { backgroundColor: colors.marigoldSoft },
   streakBadgeText: { fontFamily: fonts.bold, fontSize: 10.5, lineHeight: 13.5, color: colors.ink },
-  fd1: { position: 'absolute', top: 26, left: 30 },
-  fd2: { position: 'absolute', top: 76, right: 34 },
-  fd3: { position: 'absolute', top: 168, left: 22 },
-  fd4: { position: 'absolute', top: 236, right: 20 },
   fdKite: { position: 'absolute', top: 10, right: 16, opacity: 0.95 },
   fdMarigold: { position: 'absolute', top: 214, left: 10, opacity: 0.95 },
   fdLeaf: { position: 'absolute', top: 20, left: 14, opacity: 0.85 },
   fdLeafDark: { position: 'absolute', top: 22, left: 14, opacity: 0.9 },
-  fdStar: { position: 'absolute', top: 20, right: 18 },
   fdDotA: { position: 'absolute', top: 58, left: '38%', width: 6, height: 6, borderRadius: 3 },
   fdDotB: { position: 'absolute', top: 200, left: '12%', width: 5, height: 5, borderRadius: 2.5 },
   /* FieldFoot: painted motifs anchored along the bottom of a colour field. */
   ffMarigold: { position: 'absolute', bottom: -34, left: -30, opacity: 0.95 },
   ffLeaf: { position: 'absolute', bottom: 16, right: -10, opacity: 0.9, transform: [{ rotate: '-14deg' }] },
   ffKite: { position: 'absolute', bottom: 96, right: 34, opacity: 0.95, transform: [{ rotate: '10deg' }] },
-  ffSpark1: { position: 'absolute', bottom: 208, right: 84 },
-  ffSpark2: { position: 'absolute', bottom: 138, left: 118 },
   ffDot: {
     position: 'absolute',
     bottom: 84,

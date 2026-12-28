@@ -40,7 +40,6 @@ function AssistantBubble({
         <OllieStamp size={30} />
       </View>
       <View style={styles.aBubble}>
-        <Text style={styles.aLabel}>OLLIE SAYS…</Text>
         <KaraokeText text={text} active={playing} style={styles.aText} />
         {audioUrl ? (
           <PressBounce
@@ -280,7 +279,6 @@ export function OllieChatSheet() {
       {chat.session.intro ? (
         <Reveal delay={60} y={8}>
           <View style={styles.intro} testID="ollie-intro">
-            <Text style={styles.introKicker}>FOCUS</Text>
             <Text style={styles.introText}>{chat.session.intro}</Text>
           </View>
         </Reveal>
@@ -351,8 +349,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     ...shadows.cardSmall,
   },
-  introKicker: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.1, color: colors.inkSoft },
-  introText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.ink, marginTop: 2 },
+  introText: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 19, color: colors.ink },
   aRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
   aAvatar: {
     width: 36,
@@ -377,8 +374,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  aLabel: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.1, color: colors.vermilionDeep },
-  aText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 3 },
+  aText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   hearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -408,8 +404,6 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
-  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 44, marginBottom: 10, minHeight: 26 },
-  thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 8 },
   suggestChip: {
     borderWidth: 1.5,

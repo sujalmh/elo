@@ -4,22 +4,17 @@ import { respondActivity, updateActivity } from '@/api/endpoints';
 import type { ActivityStatus, ActivitySummary } from '@/api/contracts';
 import { errorMessage } from '@/api/client';
 import { formatIstDateTime } from '@/lib/format';
-import { colors, radii, shadows } from '@/theme/tokens';
-import { CheckIcon } from './icons';
+import { colors, layout, radii, shadows } from '@/theme/tokens';
+import { CheckIcon, ClockIcon, CloseIcon } from './icons';
 import { Avatar, Card, Ribbon, Txt } from './ui';
 
 const NO_PHONE_LINE = 'Add a phone in You for calls.';
 
-/** Plain confirmation shown under the response buttons once a status is saved. */
-function responseConfirmation(kind: ActivitySummary['kind'], value: ActivityStatus): string {
-  if (kind === 'group') {
-    if (value === 'in') return 'Saved.';
-    if (value === 'later') return 'Saved.';
-    return 'Saved.';
-  }
-  if (value === 'in') return 'Saved.';
-  if (value === 'later') return 'Saved.';
-  return 'Saved.';
+function StatusMark({ status, size = 14 }: { status: ActivityStatus | 'none'; size?: number }) {
+  if (status === 'in') return <CheckIcon size={size} color={colors.leafDeep} strokeWidth={3} />;
+  if (status === 'later') return <ClockIcon size={size} color={colors.inkSoft} />;
+  if (status === 'out') return <CloseIcon size={size} color={colors.vermilionDeep} strokeWidth={2.8} />;
+  return null;
 }
 
 function callStateLabel(activity: ActivitySummary): string | null {
@@ -75,13 +70,6 @@ function activeFg(value: ActivityStatus): string {
   return colors.ink;
 }
 
-const STATUS_MARK: Record<ActivityStatus | 'none', string> = {
-  in: '✓',
-  later: '⏳',
-  out: '✕',
-  none: '·',
-};
-
 export function ActivityCard({
   activity,
   onChanged,
@@ -104,7 +92,7 @@ export function ActivityCard({
   const canTurnCallOn = callReady !== false;
   const needsPhone = !canTurnCallOn && !activity.callReminder;
   const callToggleBlocked = callPending || pending !== null || needsPhone;
-  const confirmation = activity.myStatus ? responseConfirmation(activity.kind, activity.myStatus) : null;
+  const confirmation = activity.myStatus ? 'Saved.' : null;
 
   const respond = async (value: ActivityStatus) => {
     if (pending || callPending) return;
@@ -218,8 +206,9 @@ export function ActivityCard({
             <View key={`${p.displayName}-${index}`} style={styles.participant}>
               <Avatar name={p.displayName} color={p.avatarColor} size={24} />
               <Txt variant="tiny" color={colors.ink}>
-                {p.displayName} {STATUS_MARK[p.response ?? 'none']}
+                {p.displayName}
               </Txt>
+              <StatusMark status={p.response ?? 'none'} size={12} />
             </View>
           ))}
         </View>
@@ -251,14 +240,16 @@ export function ActivityCard({
               {isPending ? (
                 <ActivityIndicator size="small" color={selected ? activeFg(opt.value) : colors.ink} />
               ) : (
-                <Txt
-                  variant="label"
-                  style={[styles.actionLabel, { color: selected ? activeFg(opt.value) : colors.ink }]}
-                  numberOfLines={1}
-                >
-                  {selected ? `${STATUS_MARK[opt.value]} ` : ''}
-                  {opt.label}
-                </Txt>
+                <>
+                  {selected ? <StatusMark status={opt.value} size={14} /> : null}
+                  <Txt
+                    variant="label"
+                    style={[styles.actionLabel, { color: selected ? activeFg(opt.value) : colors.ink }]}
+                    numberOfLines={1}
+                  >
+                    {opt.label}
+                  </Txt>
+                </>
               )}
             </Pressable>
           );
@@ -279,7 +270,7 @@ export function ActivityCard({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  card: { marginBottom: 12, padding: 14 },
+  card: { marginBottom: layout.cardGap },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   ribbonRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   callRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
@@ -298,16 +289,18 @@ const styles = StyleSheet.create({
   confirmRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   participants: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
   participant: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  actions: { flexDirection: 'row', gap: 6, marginTop: 12 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   actionBtn: {
     flex: 1,
-    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 40,
     borderRadius: radii.md,
     borderWidth: 2,
     borderColor: colors.ink,
     backgroundColor: colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
     paddingHorizontal: 4,
     ...shadows.cardSmall,
   },

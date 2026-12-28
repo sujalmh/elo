@@ -26,12 +26,11 @@ import {
   ANSWER_MIN_WORDS,
   type ProofQuestionResponse,
 } from '@/api/contracts';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { Btn, Card, ErrorBanner, ErrorState, Field, Screen, Txt, TopBar } from '@/components/ui';
 import { MicIcon, OwlMark, VolumeIcon } from '@/components/icons';
 import { OwlArch } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
-import { Star4 } from '@/components/painted/Motifs';
 import { FluidBars, PopIn, PulseRings, Reveal } from '@/components/painted/Motion';
 import { countWords } from '@/lib/format';
 import { METERED_RECORDING_OPTIONS, normaliseMicLevel } from '@/lib/micLevel';
@@ -87,7 +86,7 @@ function QuestionAudio({ url }: { url: string | null }) {
       />
       {failed ? (
         <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
-          Ollie&apos;s voice couldn&apos;t play just now. You can still read the question above.
+          Voice couldn&apos;t play. Read the question above.
         </Txt>
       ) : null}
     </View>
@@ -325,7 +324,7 @@ export default function OllieAsksScreen() {
 
   if (loadState === 'loading') {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
         <View style={styles.centerBox}>
           <OwlMark size={84} />
@@ -340,7 +339,7 @@ export default function OllieAsksScreen() {
 
   if (loadState === 'error' || !data) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Ollie asks" onBack={() => router.dismissTo('/' as never)} />
         <ErrorState
           title="Couldn't load this question"
@@ -389,21 +388,13 @@ export default function OllieAsksScreen() {
         : phase === 'failed'
           ? 'Try again, or type instead.'
           : 'Tap the mic to answer.';
-  const tokenLabel = requesting
-    ? 'Opening microphone…'
-    : recording
-      ? canStop
-        ? 'Tap to stop'
-        : 'Keep going…'
-      : 'Start answer';
 
   return (
     <Screen
       keyboard
-      bottomPad={mode === 'typed' ? 28 : 42}
+      bottomPad={layout.pushedBottomPad}
       background={BUTTER_FIELD}
       decor={<FieldDecor tone="butter" />}
-      contentStyle={styles.screenContent}
       footer={
         mode === 'typed' ? (
           <Btn
@@ -418,7 +409,6 @@ export default function OllieAsksScreen() {
       <TopBar
         title="Ollie asks"
         onBack={() => router.dismissTo('/' as never)}
-        right={<Star4 size={20} color={colors.cream} />}
       />
 
       {/* Listener Ollie leaning in from his arch */}
@@ -521,15 +511,12 @@ export default function OllieAsksScreen() {
               </Pressable>
             </Card>
           ) : phase === 'take' && take ? (
-            <Card tone="cream" style={{ marginTop: 2, padding: 18 }}>
+            <Card tone="cream" style={{ marginTop: 2 }}>
               <Text style={styles.takeKicker}>Answer recorded</Text>
               <Text style={styles.takeClock}>
                 {formatClock(take.durationMs)}
                 <Text style={styles.takeClockTotal}> / {totalText}</Text>
               </Text>
-              <Txt variant="small" style={{ marginTop: 4 }}>
-                {ANSWER_MIN_SECONDS}–{ANSWER_MAX_SECONDS} seconds is the sweet spot. Listen once, then send it.
-              </Txt>
               <View style={{ marginTop: 12 }}>
                 <AnswerPlayback uri={take.uri} />
               </View>
@@ -652,8 +639,6 @@ export default function OllieAsksScreen() {
                   )}
                 </Pressable>
               </View>
-              <Text style={styles.tokenLabel}>{tokenLabel}</Text>
-              <Text style={styles.helper}>10–20 seconds. Answer in your own words.</Text>
             </>
           )}
         </View>
@@ -668,16 +653,12 @@ export default function OllieAsksScreen() {
       >
         <Text style={styles.skipLink}>Skip this question</Text>
       </Pressable>
-      <Text style={styles.skipNote}>
-        Your proof still scores without this answer.
-      </Text>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screenContent: { paddingHorizontal: 20 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
 
   heroWrap: { alignItems: 'center', marginTop: 0 },
@@ -754,15 +735,6 @@ const styles = StyleSheet.create({
     ...shadows.primary,
   },
   stopSquare: { width: 26, height: 26, borderRadius: 6, backgroundColor: colors.white },
-  tokenLabel: {
-    fontFamily: fonts.display,
-    fontWeight: '700',
-    fontSize: 18,
-    lineHeight: 23,
-    color: colors.ink,
-    marginTop: 8,
-  },
-  helper: { fontFamily: fonts.medium, fontSize: 12.5, lineHeight: 17, color: 'rgba(27,26,47,0.7)', marginTop: 2 },
 
   cardHeading: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 25, color: colors.ink },
   linkBtn: { alignSelf: 'center', marginTop: 12, paddingVertical: 6, paddingHorizontal: 10 },
@@ -790,20 +762,11 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
 
-  skipBtn: { alignSelf: 'center', marginTop: 20, paddingVertical: 6, paddingHorizontal: 10 },
+  skipBtn: { alignSelf: 'center', marginTop: 20, paddingVertical: 8, paddingHorizontal: 10 },
   skipLink: {
     fontFamily: fonts.semibold,
     fontSize: 14.5,
     color: 'rgba(27,26,47,0.78)',
     textDecorationLine: 'underline',
-  },
-  skipNote: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 17,
-    color: 'rgba(27,26,47,0.68)',
-    textAlign: 'center',
-    marginTop: 2,
-    paddingHorizontal: 10,
   },
 });

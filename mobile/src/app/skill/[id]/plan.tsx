@@ -5,7 +5,7 @@ import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
 import { errorMessage } from '@/api/client';
 import { updatePlan } from '@/api/endpoints';
-import { colors } from '@/theme/tokens';
+import { colors, layout } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -85,7 +85,7 @@ export default function SkillPlanScreen() {
 
   if (!overview && loadState !== 'error') {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Plan" onBack={goBack} />
         <View style={styles.centerBox}>
           <ActivityIndicator size="small" color={colors.indigo} />
@@ -96,7 +96,7 @@ export default function SkillPlanScreen() {
 
   if (loadState === 'error' || !overview) {
     return (
-      <Screen>
+      <Screen bottomPad={layout.pushedBottomPad}>
         <TopBar title="Plan" onBack={goBack} />
         <ErrorState
           title="We couldn't load this skill"
@@ -115,7 +115,7 @@ export default function SkillPlanScreen() {
   const plan = bootstrap?.skills?.find((s) => s.id === skill.id)?.plan ?? overview.plan;
 
   return (
-    <Screen bottomPad={48}>
+    <Screen bottomPad={layout.pushedBottomPad}>
       <TopBar title="Plan" onBack={goBack} />
 
       {planNotice ? <NoticeBanner tone="success" message={planNotice} /> : null}

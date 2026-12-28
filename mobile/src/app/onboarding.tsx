@@ -33,9 +33,9 @@ import {
 import { appLanguageOptionLabel } from '@/i18n/languages';
 import { useI18n } from '@/i18n/I18nProvider';
 import { skillVisualFor } from '@/theme/skillTheme';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, NoticeBanner, Screen, Sheet, Txt } from '@/components/ui';
-import { CheckIcon, VolumeIcon } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon, VolumeIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
@@ -486,8 +486,7 @@ export default function OnboardingScreen() {
         <Screen
           keyboard
           scrollRef={scrollRef}
-          bottomPad={28}
-          contentStyle={{ paddingHorizontal: 20 }}
+          bottomPad={layout.pushedBottomPad}
           footer={
             /* Pin the composer above the keyboard (like Talk to Ollie) so typing is never hidden. */
             <View testID="onboarding-composer">
@@ -547,7 +546,6 @@ export default function OnboardingScreen() {
                       <OllieStamp size={28} />
                     </View>
                     <View style={styles.aBubble}>
-                      <Text style={styles.aLabel}>OLLIE SAYS…</Text>
                       <KaraokeText
                         text={m.content}
                         active={Boolean(m.audioUrl && voice.currentUrl === m.audioUrl && voice.speaking)}
@@ -611,7 +609,7 @@ export default function OnboardingScreen() {
 
           {/* Ollie's plan for you */}
           {skills.length === 0 ? (
-            <Card tone="marigoldSoft" style={{ marginTop: 14 }}>
+            <Card tone="marigoldSoft" style={{ marginTop: layout.cardGap }}>
               <Txt variant="subhead">No skills yet</Txt>
               <Txt variant="small" style={{ marginTop: 4 }}>
                 Name one skill, like Guitar.
@@ -679,7 +677,7 @@ export default function OnboardingScreen() {
                     <Text style={styles.langLabel}>App language</Text>
                   </View>
                   <Text style={styles.langValue}>{ollieLanguage}</Text>
-                  <Text style={styles.langChevron}>›</Text>
+                  <ChevronRightIcon size={20} color={colors.ink} />
                 </Pressable>
 
                 {error ? (
@@ -853,9 +851,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.cream },
   scrollWrap: { flex: 1 },
   flex: { flex: 1 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 4 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 8 },
   signOut: { fontFamily: fonts.semibold, fontSize: 14, color: colors.inkSoft, textDecorationLine: 'underline' },
-  hero: { alignItems: 'center', marginTop: 10, marginBottom: 6 },
+  hero: { alignItems: 'center', marginTop: 8, marginBottom: 8 },
   kicker: {
     fontFamily: fonts.bold,
     fontSize: 11.5,
@@ -882,12 +880,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 6,
   },
-  chatCard: { marginTop: 14, paddingVertical: 14 },
+  chatCard: { marginTop: layout.cardGap, paddingVertical: 14 },
   aRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 10 },
   aAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.butter,
     borderWidth: 1.5,
     borderColor: colors.ink,
@@ -907,8 +905,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     ...shadows.cardSmall,
   },
-  aLabel: { fontFamily: fonts.bold, fontSize: 10, letterSpacing: 1.1, color: colors.vermilionDeep },
-  aText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 3 },
+  aText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
   hearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -934,7 +931,7 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   uText: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 21, color: colors.ink },
-  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 42, marginBottom: 10 },
+  thinkingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 44, marginBottom: 10 },
   thinkingText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.inkSoft },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2, marginBottom: 4 },
   suggestChip: {
@@ -946,7 +943,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   suggestText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
-  planCard: { marginTop: 14, paddingVertical: 16 },
+  planCard: { marginTop: layout.cardGap, paddingVertical: 16 },
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   planKicker: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.2, color: colors.vermilionDeep },
   planTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 19, lineHeight: 23, color: colors.ink, marginTop: 1 },
@@ -957,9 +954,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 16,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    marginBottom: 10,
+    marginBottom: layout.cardGap,
     ...shadows.cardSmall,
   },
   skillGlyph: {
@@ -994,10 +991,7 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   langLabel: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },
-  langSub: { fontFamily: fonts.medium, fontSize: 11.5, color: colors.inkSoft, marginTop: 1 },
   langValue: { fontFamily: fonts.semibold, fontSize: 14, color: colors.ink },
-  langChevron: { fontFamily: fonts.bold, fontSize: 20, color: colors.inkSoft, marginLeft: 2 },
-  planHint: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 16, color: colors.inkSoft, textAlign: 'center', marginTop: 10 },
   sheetSummary: { fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: colors.ink, marginBottom: 12 },
   sheetLabel: { fontFamily: fonts.bold, fontSize: 12, letterSpacing: 0.6, color: colors.inkSoft, marginBottom: 7, marginTop: 6 },
   levelRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
@@ -1031,7 +1025,7 @@ const styles = StyleSheet.create({
   stepBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   stepGlyph: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 22, color: colors.ink },
   stepValue: { fontFamily: fonts.semibold, fontSize: 14.5, color: colors.ink },
-  removeBtn: { alignSelf: 'center', marginTop: 18, paddingVertical: 6, paddingHorizontal: 10 },
+  removeBtn: { alignSelf: 'center', marginTop: 16, paddingVertical: 6, paddingHorizontal: 10 },
   removeText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.vermilionDeep, textDecorationLine: 'underline' },
   langOption: {
     flexDirection: 'row',

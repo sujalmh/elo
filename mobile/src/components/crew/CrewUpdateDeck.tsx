@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import type { FeedItem } from '@/api/contracts';
 import { Card, Txt } from '@/components/ui';
 import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
@@ -8,14 +8,13 @@ import { CrewUpdateCard, type CrewActionHandlers } from './CrewUpdateCard';
 /**
  * Stacked playing-card deck of Crew update cards (same swipe-to-reveal rhythm as Today's
  * skill deck): card width = window - 40 (centered with even gutters), swipe left to peel the
- * top card and reveal the next update, beads jump between cards.
+ * top card and reveal the next update.
  */
 export function CrewUpdateDeck({
   items,
   solo = false,
   testID,
   cardTestIDPrefix,
-  beadTestIDPrefix,
   onCardPress,
   actionsFor,
   emptyMessage,
@@ -25,8 +24,6 @@ export function CrewUpdateDeck({
   testID: string;
   /** Per-card prefix so each card is `${cardTestIDPrefix}-${proofId}`. */
   cardTestIDPrefix: string;
-  /** Per-bead prefix so each bead is `${beadTestIDPrefix}-${i}`. */
-  beadTestIDPrefix?: string;
   onCardPress?: (item: FeedItem) => void;
   actionsFor?: (item: FeedItem) => CrewActionHandlers | null;
   emptyMessage?: string;
@@ -56,8 +53,6 @@ export function CrewUpdateDeck({
       resetKey={firstProofId}
       testID={testID}
       cardTestIDPrefix={cardTestIDPrefix}
-      beadTestIDPrefix={beadTestIDPrefix}
-      style={styles.deck}
       renderCard={(item) => (
         <CrewUpdateCard
           item={item}
@@ -68,8 +63,3 @@ export function CrewUpdateDeck({
     />
   );
 }
-
-const styles = StyleSheet.create({
-  /* The playing-card deck bleeds to the 20pt page gutter and stacks behind cards downward. */
-  deck: { marginTop: 0 },
-});

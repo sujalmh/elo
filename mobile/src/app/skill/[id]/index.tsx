@@ -26,7 +26,7 @@ import {
   type SkillThemeKey,
 } from '@/api/contracts';
 import { skillTheme, skillVisualFor } from '@/theme/skillTheme';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { DUR, EASE_IN_OUT, EASE_OUT } from '@/theme/motion';
 import {
   Badge,
@@ -42,7 +42,6 @@ import {
 } from '@/components/ui';
 import { ChevronRightIcon, MicIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
-import { Star4 } from '@/components/painted/Motifs';
 import { SkeletonPulse, useReducedMotion } from '@/components/painted/Motion';
 import { eloRatingOrStart } from '@/lib/elo';
 import { formatMinutes, formatProofDate, formatScheduleSummary } from '@/lib/format';
@@ -387,7 +386,7 @@ export default function SkillOverviewScreen() {
     const shelfName = shelfSkill?.name ?? '';
     return (
       <View style={styles.morphRoot} {...edgeSwipeProps}>
-        <Screen bottomPad={48} entrance={false}>
+        <Screen bottomPad={layout.pushedBottomPad} entrance={false}>
           <SkillOverviewSkeleton
             name={shelfName || 'Your skill'}
             declaredLevel={shelfSkill?.declaredLevel}
@@ -407,7 +406,7 @@ export default function SkillOverviewScreen() {
   if (loadState === 'error' || !overview) {
     return (
       <View style={styles.morphRoot} {...edgeSwipeProps}>
-        <Screen>
+        <Screen bottomPad={layout.pushedBottomPad}>
           <View style={styles.topPad}>
             <Pressable onPress={handleBack} hitSlop={12} accessibilityRole="button" style={styles.backPill}>
               <Txt variant="label" color={colors.ink}>
@@ -486,7 +485,7 @@ export default function SkillOverviewScreen() {
 
   return (
     <View style={styles.morphRoot} {...edgeSwipeProps}>
-      <Screen bottomPad={48} entrance={false}>
+      <Screen bottomPad={layout.pushedBottomPad} entrance={false}>
         <Animated.View style={[contentMotion, useMorph ? { opacity: reverseFade } : null]}>
           {/* Hero */}
           <View style={styles.heroWrap}>
@@ -526,12 +525,9 @@ export default function SkillOverviewScreen() {
 
               <View style={styles.heroBody}>
                 <View style={styles.overviewHead}>
-                  <View style={styles.overviewEyebrowRow}>
-                    <Text style={styles.overviewStar}>✦</Text>
-                    <Txt variant="eyebrow" style={styles.overviewEyebrow}>
-                      TODAY&apos;S FOCUS
-                    </Txt>
-                  </View>
+                  <Txt variant="eyebrow" style={styles.overviewEyebrow}>
+                    TODAY&apos;S FOCUS
+                  </Txt>
                   <Badge label={statusLabel} tone={statusTone} />
                 </View>
                 <Text style={styles.focusStatement}>
@@ -563,12 +559,9 @@ export default function SkillOverviewScreen() {
             {showPracticePhoto && practicePhotoUrl && photoEntry ? (
               <View style={styles.photoPanel} testID="skill-overview-photo">
                 <View style={styles.photoPanelHead}>
-                  <View style={styles.photoPanelEyebrowRow}>
-                    <Star4 size={12} color={colors.marigoldLight} />
-                    <Txt variant="eyebrow" style={styles.photoPanelEyebrow}>
-                      PRACTICE PHOTO
-                    </Txt>
-                  </View>
+                  <Txt variant="eyebrow" style={styles.photoPanelEyebrow}>
+                    PRACTICE PHOTO
+                  </Txt>
                   <Text style={styles.photoPanelDate}>{formatProofDate(photoEntry.proofDate)}</Text>
                 </View>
                 <View style={styles.photoPanelFrame}>
@@ -601,7 +594,6 @@ export default function SkillOverviewScreen() {
               <StatPill label="Total time" value={formatMinutes(stats.totalMinutes)} />
               <StatPill label="Full proofs" value={`${stats.proofsFull}`} />
             </View>
-            {!hasQualityStats ? <Text style={styles.statsEmptyCaption}>After your first proof.</Text> : null}
 
             {/* Elo rating */}
             <SectionHeader title="Elo rating" />
@@ -770,8 +762,8 @@ function StatPill({ label, value }: { label: string; value: string }) {
 
 /**
  * Instant pushed-screen placeholder that mirrors the loaded Overview: real hero band (glyph,
- * level, name) + focus body bars, one row of 3 stat tiles + caption bar, Elo section + card
- * with rating and button bars, and the 3 nav rows in one card — so the swap doesn't jump.
+ * level, name) + focus body bars, one row of 3 stat tiles, Elo section + card with rating and
+ * button bars, and the 3 nav rows in one card so the swap doesn't jump.
  */
 function SkillOverviewSkeleton({
   name,
@@ -837,7 +829,7 @@ function SkillOverviewSkeleton({
         </Card>
       </View>
 
-      {/* Stats: one row of 3 tiles + caption bar */}
+      {/* Stats: one row of 3 tiles */}
       <View style={styles.statsGrid}>
         {[0, 1, 2].map((i) => (
           <View key={i} style={styles.skelStatPill}>
@@ -848,9 +840,6 @@ function SkillOverviewSkeleton({
           </View>
         ))}
       </View>
-      <SkeletonPulse delay={30}>
-        <View style={[styles.skelBar, { width: 122, height: 10, marginTop: 8 }]} />
-      </SkeletonPulse>
 
       {/* Elo rating section */}
       <View style={styles.skelSectionHead}>
@@ -947,7 +936,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
+    paddingHorizontal: layout.cardPad,
     paddingVertical: 12,
     borderBottomWidth: 2,
     borderBottomColor: colors.ink,
@@ -964,8 +953,6 @@ const styles = StyleSheet.create({
   },
   heroBody: { padding: 16 },
   overviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  overviewEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  overviewStar: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 14, color: colors.vermilionDeep },
   overviewEyebrow: { letterSpacing: 0.8 },
   focusStatement: {
     fontFamily: fonts.display,
@@ -995,7 +982,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 2,
   },
-  photoPanelEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   photoPanelEyebrow: { letterSpacing: 0.8 },
   photoPanelDate: {
     fontFamily: fonts.semibold,
@@ -1031,21 +1017,14 @@ const styles = StyleSheet.create({
     ...shadows.cardSmall,
   },
   statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
-  statsEmptyCaption: {
-    fontFamily: fonts.medium,
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.inkSoft,
-    marginTop: 8,
-  },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   eloRating: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.ink, marginTop: 1 },
-  navCardWrap: { marginTop: 16 },
+  navCardWrap: { marginTop: layout.cardGap },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
+    paddingHorizontal: layout.cardPad,
     minHeight: 56,
     paddingVertical: 12,
   },

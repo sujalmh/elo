@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   PanResponder,
-  Pressable,
   StyleSheet,
   View,
   type StyleProp,
@@ -12,35 +11,57 @@ import { useReducedMotion } from '@/components/painted/Motion';
 import { Star4 } from '@/components/painted/Motifs';
 import { colors } from '@/theme/tokens';
 import { EASE_OUT } from '@/theme/motion';
+import { deckLayerForIndex, type DeckLayer } from './deckLayers';
 
 /** Page gutter the deck bleeds over (Screen's 20pt horizontal padding). */
 const PAGE_GUTTER = 20;
-const FLING_DURATION = 220;
 const SETTLE_DURATION = 240;
+const FLING_DURATION = 190;
+const WRAP_DURATION = 250;
 const HEIGHT_DURATION = 200;
+const FLING_X_FACTOR = 1.25;
+const WRAP_START_X_FACTOR = 0.75;
+
+/** Rest poses for the two back layers. Phase 2 ends at exactly these values. */
+const LAYER_REST = {
+  layer1: { y: 16, scale: 0.96, rotate: 1.5 },
+  layer2: { y: 30, scale: 0.92, rotate: -1.5 },
+  hidden: { y: 38, scale: 0.88 },
+} as const;
+
+/** The just-swiped card starts off the right edge, behind the deck. */
+const WRAP_ENTER = { y: -6, scale: 0.94, rotate: 9, opacity: 0.9 } as const;
+
+type ResetKey = string | number | null | undefined;
 
 export interface PlayingCardDeckProps<T> {
   data: T[];
   keyExtractor: (item: T, index: number) => string;
   cardWidth: number;
   renderCard: (item: T, index: number) => React.ReactNode;
-  /** Fired whenever the front card index changes (after a swipe, bead jump or reset). */
+  /** Fired whenever the front card index changes (after a swipe or reset). */
   onIndexChange?: (index: number) => void;
   testID?: string;
   /** Every card wrapper gets `${cardTestIDPrefix}-${key}` (all cards, including behind). */
   cardTestIDPrefix: string;
-  /** Every bead Pressable gets `${beadTestIDPrefix}-${i}` when provided. */
-  beadTestIDPrefix?: string;
   /** Changing this resets the deck to card 0 without animation. */
-  resetKey?: string | number | null;
+  resetKey?: ResetKey;
   style?: StyleProp<ViewStyle>;
 }
 
 /**
- * Stacked playing-card deck with swipe-left-to-reveal. One Animated drag value drives the top
- * card follow + the next card scaling up to front; behind cards stay mounted (so heights are
- * measured) at low depth with pointerEvents off. Cyclic order, painted beads, reduced motion
- * swaps instantly without a fling.
+ * Stacked playing-card deck with swipe-left-to-reveal.
+ *
+ * Animation phases (all driven by persistent Animated.Values, no per-frame setState):
+ *   0. Drag: front follows the finger; next card scales up and its card-back fades.
+ *   1. Fling: front leaves left while the next card reaches front rest.
+ *   2. Wrap: the swiped card re-enters from the right behind the deck, settling on the
+ *      back layer at the exact pose its normal rest style uses (so clearing it never jumps).
+ *
+ * Card content is never remounted: every card keeps the same wrappers for its whole life;
+ * only clipping/cover styles and transforms change. Behind cards stay mounted (so heights are
+ * measured) at low depth with pointerEvents off. Cyclic order, no page dots, reduced motion
+ * swaps instantly without a fling or wrap-in.
  */
 export function PlayingCardDeck<T>({
   data,
@@ -50,24 +71,47 @@ export function PlayingCardDeck<T>({
   onIndexChange,
   testID,
   cardTestIDPrefix,
-  beadTestIDPrefix,
   resetKey,
   style,
 }: PlayingCardDeckProps<T>) {
   const reduced = useReducedMotion();
   const count = data.length;
+  const width = Math.max(1, cardWidth);
   const [dragX] = useState(() => new Animated.Value(0));
+  const [wrapProgress] = useState(() => new Animated.Value(1));
   const [stageHeight] = useState(() => new Animated.Value(0));
   const [heights, setHeights] = useState<Record<string, number>>({});
-  const [indexState, setIndexState] = useState<{
-    resetKey: string | number | null | undefined;
-    index: number;
-  }>(() => ({ resetKey, index: 0 }));
-  const [animating, setAnimating] = useState(false);
+  const [indexState, setIndexState] = useState<{ resetKey: ResetKey; index: number }>(() => ({
+    resetKey,
+    index: 0,
+  }));
+  /* Transient phase 2 target keyed to resetKey, so a reset ignores any in-flight wrap. */
+  const [wrapState, setWrapState] = useState<{ resetKey: ResetKey; key: string } | null>(null);
+  /* Gestures are ignored while settling, flinging or wrapping. Keyed so reset clears it. */
+  const [busyState, setBusyState] = useState<{ resetKey: ResetKey; busy: boolean }>(() => ({
+    resetKey,
+    busy: false,
+  }));
 
   const rawIndex = indexState.resetKey === resetKey ? indexState.index : 0;
   const activeIndex = count > 0 ? Math.min(rawIndex, count - 1) : 0;
   const activeKey = count > 0 ? keyExtractor(data[activeIndex], activeIndex) : '';
+  const wrappingKey = wrapState && wrapState.resetKey === resetKey ? wrapState.key : null;
+  const wrapping = wrappingKey !== null;
+  const animating = busyState.resetKey === resetKey ? busyState.busy : false;
+
+  const setBusy = useCallback(
+    (busy: boolean) => {
+      setBusyState((prev) =>
+        prev.resetKey === resetKey
+          ? prev.busy === busy
+            ? prev
+            : { resetKey, busy }
+          : prev,
+      );
+    },
+    [resetKey],
+  );
 
   const onIndexChangeRef = useRef(onIndexChange);
   useEffect(() => {
@@ -76,21 +120,6 @@ export function PlayingCardDeck<T>({
   useEffect(() => {
     onIndexChangeRef.current?.(activeIndex);
   }, [activeIndex]);
-
-  const setActive = (next: number) => {
-    if (count <= 0) {
-      setIndexState({ resetKey, index: 0 });
-      return;
-    }
-    const wrapped = ((next % count) + count) % count;
-    setIndexState({ resetKey, index: wrapped });
-  };
-
-  // Reset to card 0 (no fling) when the caller changes resetKey.
-  useEffect(() => {
-    dragX.stopAnimation();
-    dragX.setValue(0);
-  }, [resetKey, dragX]);
 
   const handleCardLayout = useCallback((key: string, height: number) => {
     if (!(height > 0)) return;
@@ -101,14 +130,18 @@ export function PlayingCardDeck<T>({
     });
   }, []);
 
-  // Container height follows the current front card (all cards stay measured behind it).
+  /* Container height follows the current front card (all cards stay measured behind it). */
   const frontHeight = heights[activeKey] ?? 0;
   const lastHeightRef = useRef(0);
+  const lastResetKeyRef = useRef(resetKey);
   useEffect(() => {
     if (frontHeight <= 0) return;
     const previous = lastHeightRef.current;
+    const resetChanged = lastResetKeyRef.current !== resetKey;
     lastHeightRef.current = frontHeight;
-    if (reduced || previous === 0) {
+    lastResetKeyRef.current = resetKey;
+    stageHeight.stopAnimation();
+    if (reduced || previous === 0 || resetChanged) {
       stageHeight.setValue(frontHeight);
       return;
     }
@@ -118,24 +151,84 @@ export function PlayingCardDeck<T>({
       easing: EASE_OUT,
       useNativeDriver: false,
     }).start();
-  }, [frontHeight, reduced, stageHeight]);
+  }, [frontHeight, reduced, resetKey, stageHeight]);
+
+  /* Reset to card 0 with no animation: stop every transient animation and clear offsets. */
+  useLayoutEffect(() => {
+    dragX.stopAnimation();
+    wrapProgress.stopAnimation();
+    dragX.setValue(0);
+    wrapProgress.setValue(0);
+  }, [resetKey, dragX, wrapProgress]);
+
+  /* A promoted card (or a clamped/reset index) always starts from rest. The layout effect
+     runs before paint, so the new front card is never drawn with the old drag offset. */
+  useLayoutEffect(() => {
+    dragX.stopAnimation();
+    dragX.setValue(0);
+  }, [activeIndex, resetKey, dragX]);
+
+  useEffect(
+    () => () => {
+      dragX.stopAnimation();
+      wrapProgress.stopAnimation();
+    },
+    [dragX, wrapProgress],
+  );
+
+  /* Phase 2: animate the just-swiped card from the right edge into its back-layer rest. */
+  useEffect(() => {
+    if (!wrappingKey) return undefined;
+    if (reduced) {
+      wrapProgress.setValue(1);
+      const frame = requestAnimationFrame(() => {
+        setWrapState((prev) =>
+          prev && prev.resetKey === resetKey && prev.key === wrappingKey ? null : prev,
+        );
+        setBusy(false);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    const anim = Animated.timing(wrapProgress, {
+      toValue: 1,
+      duration: WRAP_DURATION,
+      easing: EASE_OUT,
+      useNativeDriver: false,
+    });
+    anim.start(({ finished }) => {
+      if (!finished) return;
+      setWrapState((prev) =>
+        prev && prev.resetKey === resetKey && prev.key === wrappingKey ? null : prev,
+      );
+      setBusy(false);
+    });
+    return () => anim.stop();
+  }, [wrappingKey, resetKey, reduced, wrapProgress, setBusy]);
 
   const settleBack = () => {
     if (reduced) {
-      setAnimating(false);
       dragX.stopAnimation();
       dragX.setValue(0);
+      setBusy(false);
       return;
     }
-    setAnimating(true);
+    setBusy(true);
+    dragX.stopAnimation();
     Animated.timing(dragX, {
       toValue: 0,
       duration: SETTLE_DURATION,
       easing: EASE_OUT,
       useNativeDriver: false,
     }).start(() => {
-      setAnimating(false);
+      setBusy(false);
     });
+  };
+
+  const promote = (nextIndex: number, swipedKey: string) => {
+    wrapProgress.setValue(0);
+    setIndexState({ resetKey, index: nextIndex });
+    setWrapState({ resetKey, key: swipedKey });
+    setBusyState({ resetKey, busy: true });
   };
 
   const finishDrag = (dx: number, vx: number) => {
@@ -143,7 +236,6 @@ export function PlayingCardDeck<T>({
       settleBack();
       return;
     }
-    const width = cardWidth || 1;
     const leftDx = dx < 0 ? dx : 0;
     const progress = Math.min(1, Math.max(0, -leftDx / width));
     const advance = progress > 0.28 || vx < -0.45;
@@ -152,27 +244,25 @@ export function PlayingCardDeck<T>({
       return;
     }
     const nextIndex = (activeIndex + 1) % count;
+    const swipedKey = activeKey;
     if (reduced) {
-      setAnimating(false);
       dragX.stopAnimation();
-      dragX.setValue(0);
-      setActive(nextIndex);
+      setIndexState({ resetKey, index: nextIndex });
       return;
     }
-    setAnimating(true);
+    setBusy(true);
+    dragX.stopAnimation();
     Animated.timing(dragX, {
-      toValue: -width * 1.35,
+      toValue: -width * FLING_X_FACTOR,
       duration: FLING_DURATION,
       easing: EASE_OUT,
       useNativeDriver: false,
     }).start(({ finished }) => {
-      setAnimating(false);
       if (!finished) {
-        dragX.setValue(0);
+        setBusy(false);
         return;
       }
-      setActive(nextIndex);
-      dragX.setValue(0);
+      promote(nextIndex, swipedKey);
     });
   };
 
@@ -218,75 +308,156 @@ export function PlayingCardDeck<T>({
   );
   const panHandlers = panResponder.panHandlers;
 
-  const jumpTo = (index: number) => {
-    if (count <= 1) return;
-    setAnimating(false);
-    dragX.stopAnimation();
-    dragX.setValue(0);
-    setActive(index);
-  };
-
   if (count === 0) {
     return <View testID={testID} style={style} />;
   }
 
   const progress = dragX.interpolate({
-    inputRange: [-cardWidth, 0],
+    inputRange: [-width, 0],
     outputRange: [1, 0],
     extrapolate: 'clamp',
+  });
+  const frontDrop = Math.max(8, Math.round(cardWidth * 0.04));
+  const frontOpacity = dragX.interpolate({
+    inputRange: [-width * FLING_X_FACTOR, -width * 0.92, 0],
+    outputRange: [0.25, 0.85, 1],
+    extrapolate: 'clamp',
+  });
+  const frontRotate = dragX.interpolate({
+    inputRange: [-width * FLING_X_FACTOR, -width, 0, 90],
+    outputRange: ['-16deg', '-12deg', '0deg', '4deg'],
+    extrapolate: 'clamp',
+  });
+  const frontTranslateY = dragX.interpolate({
+    inputRange: [-width * FLING_X_FACTOR, 0],
+    outputRange: [frontDrop, 0],
+    extrapolate: 'clamp',
+  });
+  const wrapTranslateX = wrapProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [width * WRAP_START_X_FACTOR, 0],
   });
 
   const cards = data.map((item, index) => {
     const key = keyExtractor(item, index);
-    /* Cyclic offset 0 = front, 1 = next card, count - 1 = the most recently swiped card
-       (always the visible back layer). Offsets in between are hidden but remain mounted for
-       height measurement. */
-    const offset = (index - activeIndex + count) % count;
-    const layer =
-      offset === 0 ? 0 : offset === 1 ? 1 : count >= 3 && offset === count - 1 ? 2 : 3;
+    const layer: DeckLayer = deckLayerForIndex(index, activeIndex, count);
     const isFront = layer === 0;
+    const isWrapped = wrapping && key === wrappingKey;
+
     let transform: Animated.WithAnimatedValue<ViewStyle>['transform'];
     let opacity: Animated.WithAnimatedValue<number> | number;
+    let coverOpacity: Animated.WithAnimatedValue<number> | number = 1;
 
-    if (layer === 0) {
+    if (isFront) {
+      if (wrapping) {
+        /* New front card after promotion: same pose as phase-1 progress 1. */
+        transform = [{ translateX: 0 }, { translateY: 0 }, { rotate: '0deg' }];
+        opacity = 1;
+      } else {
+        transform = [
+          { translateX: dragX },
+          { translateY: frontTranslateY },
+          { rotate: frontRotate },
+        ];
+        opacity = frontOpacity;
+      }
+    } else if (isWrapped) {
+      const rest = layer === 1 ? LAYER_REST.layer1 : LAYER_REST.layer2;
       transform = [
-        { translateX: dragX },
+        { translateX: wrapTranslateX },
         {
-          translateY: dragX.interpolate({
-            inputRange: [-cardWidth, 0],
-            outputRange: [Math.max(8, Math.round(cardWidth * 0.04)), 0],
-            extrapolate: 'clamp',
+          translateY: wrapProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [WRAP_ENTER.y, rest.y],
           }),
         },
         {
-          rotate: dragX.interpolate({
-            inputRange: [-cardWidth * 0.8, 0, 90],
-            outputRange: ['-12deg', '0deg', '4deg'],
-            extrapolate: 'clamp',
+          scale: wrapProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [WRAP_ENTER.scale, rest.scale],
+          }),
+        },
+        {
+          rotate: wrapProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [`${WRAP_ENTER.rotate}deg`, `${rest.rotate}deg`],
           }),
         },
       ];
-      opacity = dragX.interpolate({
-        inputRange: [-cardWidth * 1.35, -cardWidth * 0.95, 0],
-        outputRange: [0.25, 0.8, 1],
-        extrapolate: 'clamp',
+      opacity = wrapProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [WRAP_ENTER.opacity, 1],
       });
+      coverOpacity = 1;
     } else if (layer === 1) {
-      transform = [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
-        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['1.5deg', '0deg'] }) },
-      ];
-      opacity = 1;
+      if (wrapping) {
+        transform = [
+          { translateY: LAYER_REST.layer1.y },
+          { scale: LAYER_REST.layer1.scale },
+          { rotate: `${LAYER_REST.layer1.rotate}deg` },
+        ];
+        opacity = 1;
+      } else {
+        transform = [
+          {
+            translateY: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [LAYER_REST.layer1.y, 0],
+            }),
+          },
+          {
+            scale: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [LAYER_REST.layer1.scale, 1],
+            }),
+          },
+          {
+            rotate: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [`${LAYER_REST.layer1.rotate}deg`, '0deg'],
+            }),
+          },
+        ];
+        opacity = 1;
+        coverOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+      }
     } else if (layer === 2) {
-      transform = [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 16] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 0.96] }) },
-        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['-1.5deg', '1.5deg'] }) },
-      ];
-      opacity = 1;
+      if (wrapping) {
+        transform = [
+          { translateY: LAYER_REST.layer2.y },
+          { scale: LAYER_REST.layer2.scale },
+          { rotate: `${LAYER_REST.layer2.rotate}deg` },
+        ];
+        opacity = 1;
+      } else {
+        transform = [
+          {
+            translateY: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [LAYER_REST.layer2.y, LAYER_REST.layer1.y],
+            }),
+          },
+          {
+            scale: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [LAYER_REST.layer2.scale, LAYER_REST.layer1.scale],
+            }),
+          },
+          {
+            rotate: progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [`${LAYER_REST.layer2.rotate}deg`, `${LAYER_REST.layer1.rotate}deg`],
+            }),
+          },
+        ];
+        opacity = 1;
+      }
     } else {
-      transform = [{ translateY: 38 }, { scale: 0.88 }, { rotate: '0deg' }];
+      transform = [
+        { translateY: LAYER_REST.hidden.y },
+        { scale: LAYER_REST.hidden.scale },
+        { rotate: '0deg' },
+      ];
       opacity = 0;
     }
 
@@ -303,90 +474,41 @@ export function PlayingCardDeck<T>({
           { transform },
         ]}
       >
-        {isFront ? (
-          /* Front card: natural height, unclipped painted face. */
+        {/* One persistent wrapper for the card's whole life: front and back roles only swap
+            clipping/cover styles, never the child tree, so card content never remounts. */}
+        <Animated.View
+          collapsable={false}
+          style={isFront ? styles.frontFace : [styles.backFace, { height: stageHeight }]}
+        >
           <View
             collapsable={false}
             onLayout={(event) => handleCardLayout(key, event.nativeEvent.layout.height)}
-            style={styles.cardContent}
+            style={isFront ? styles.cardContent : styles.cardContentBack}
           >
             {renderCard(item, index)}
           </View>
-        ) : (
-          /* Back layers: clipped to the current front height so taller hidden content can
-             never peek below the front card; inner content still lays out full for measuring. */
-          <Animated.View style={[styles.backFace, { height: stageHeight }]}>
-            <View
-              collapsable={false}
-              onLayout={(event) => handleCardLayout(key, event.nativeEvent.layout.height)}
-              style={styles.cardContentBack}
-            >
-              {renderCard(item, index)}
-            </View>
-            {/* Painted card back: hides back-layer content. Layer 1 (next) fades with drag
-                progress so its face is revealed as it scales to front; layer 2 (last swiped)
-                keeps an opaque card back; hidden layers need no cover. */}
-            {layer < 3 ? (
+          {!isFront ? (
+            <>
               <Animated.View
                 pointerEvents="none"
-                style={[
-                  styles.backCover,
-                  layer === 1
-                    ? { opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }
-                    : null,
-                ]}
+                style={[styles.backCover, { opacity: coverOpacity }]}
               >
                 <View style={styles.backCoverInner} />
                 <View style={styles.backMedallion}>
                   <Star4 size={15} color={colors.butter} stroke={colors.ink} strokeWidth={1.4} />
                 </View>
               </Animated.View>
-            ) : null}
-          </Animated.View>
-        )}
+              <View pointerEvents="none" style={styles.backBorder} />
+            </>
+          ) : null}
+        </Animated.View>
       </Animated.View>
     );
   });
 
   return (
     <View testID={testID} style={[styles.root, style]}>
-      <Animated.View style={[styles.stage, { height: stageHeight }]}>
-        {/* Extra pile edge behind the last layer (also visible on a single-card deck). */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.backingCard,
-            {
-              width: cardWidth,
-              height: stageHeight,
-              transform: [{ translateY: 46 }, { scale: 0.88 }, { rotate: '1.2deg' }],
-            },
-          ]}
-        />
-        {cards}
-      </Animated.View>
-      {count > 1 ? (
-        <View style={styles.beadsRow}>
-          {data.map((item, index) => {
-            const active = index === activeIndex;
-            const key = keyExtractor(item, index);
-            return (
-              <Pressable
-                key={key}
-                testID={beadTestIDPrefix ? `${beadTestIDPrefix}-${index}` : undefined}
-                accessibilityRole="button"
-                accessibilityLabel={`Card ${index + 1} of ${count}`}
-                accessibilityState={{ selected: active }}
-                onPress={() => jumpTo(index)}
-                hitSlop={6}
-                style={styles.beadHit}
-              >
-                <View style={[styles.bead, active && styles.beadActive]} />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      <Animated.View style={[styles.stage, { height: stageHeight }]}>{cards}</Animated.View>
     </View>
   );
 }
@@ -395,14 +517,13 @@ const styles = StyleSheet.create({
   root: { marginHorizontal: -PAGE_GUTTER, overflow: 'visible' },
   stage: { position: 'relative', width: '100%' },
   card: { position: 'absolute', left: PAGE_GUTTER, top: 0 },
+  frontFace: { alignSelf: 'stretch' },
   cardContent: { alignSelf: 'stretch' },
   cardContentBack: { position: 'absolute', top: 0, left: 0, right: 0 },
   backFace: {
     width: '100%',
     overflow: 'hidden',
     borderRadius: 24,
-    borderWidth: 2,
-    borderColor: colors.ink,
     backgroundColor: colors.cream,
   },
   backCover: {
@@ -435,41 +556,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backingCard: {
+  backBorder: {
     position: 'absolute',
-    left: PAGE_GUTTER,
     top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     borderRadius: 24,
     borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.paper,
-  },
-  beadsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 36,
-  },
-  beadHit: {
-    paddingHorizontal: 2,
-    paddingVertical: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bead: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.cream,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-  },
-  beadActive: {
-    width: 18,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.butter,
-    borderWidth: 1.5,
     borderColor: colors.ink,
   },
 });

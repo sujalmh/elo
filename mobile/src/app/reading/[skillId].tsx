@@ -17,7 +17,7 @@ import type {
   ReadingRecommendation,
   ReadingStatus,
 } from '@/api/contracts';
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, layout } from '@/theme/tokens';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import {
   Badge,
@@ -401,7 +401,7 @@ export default function ReadingScreen() {
   const shelfOthers = overview.shelf.filter((e) => e.id !== current?.id);
 
   return (
-    <Screen bottomPad={48}>
+    <Screen bottomPad={layout.pushedBottomPad}>
       <View style={styles.topRow}>
         <Pressable
           accessibilityRole="button"

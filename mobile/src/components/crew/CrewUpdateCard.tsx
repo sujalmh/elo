@@ -9,8 +9,8 @@ import {
 import { Text } from '@/i18n/AppText';
 import type { FeedItem } from '@/api/contracts';
 import { Avatar, Badge, Btn, Card, Txt } from '@/components/ui';
+import { CameraIcon } from '@/components/icons';
 import { colors, fonts, shadows } from '@/theme/tokens';
-import { Star4 } from '@/components/painted/Motifs';
 import { eventLabel } from '@/lib/format';
 import { finePrintFor } from './crewUtils';
 
@@ -112,7 +112,7 @@ export function CrewPhotoFrame({
     <View style={[styles.photoFrame, { height }]} testID={testID}>
       {failed ? (
         <View style={styles.photoFallback}>
-          <Star4 size={28} color={colors.ink} />
+          <CameraIcon size={30} color={colors.ink} />
         </View>
       ) : (
         <Image
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   wrap: { alignSelf: 'stretch' },
   card: {
-    padding: 14,
+    padding: 16,
     borderRadius: 20,
     borderWidth: 2,
     ...shadows.card,
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
   },
   scoreText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 21, color: colors.ink },
   photoFrame: {
-    marginTop: 10,
+    marginTop: 12,
     borderRadius: 14,
     borderWidth: 2,
     borderColor: colors.ink,
@@ -265,13 +265,13 @@ const styles = StyleSheet.create({
     borderLeftWidth: 5,
     borderLeftColor: colors.butter,
     borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 12,
   },
   quoteText: { fontFamily: fonts.displayItalic, fontSize: 15.5, lineHeight: 21, color: colors.ink },
   fine: { fontFamily: fonts.medium, fontSize: 12, lineHeight: 17, color: colors.inkSoft, marginTop: 8 },
-  foot: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 },
+  foot: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 10 },
   flagLink: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.vermilionDeep, textDecorationLine: 'underline' },
   cheerBtn: {
     borderWidth: 1.5,

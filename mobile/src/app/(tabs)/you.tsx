@@ -28,7 +28,7 @@ import {
 import { appLanguageOptionLabel } from '@/i18n/languages';
 import { useI18n } from '@/i18n/I18nProvider';
 import { isReadingSkillName } from '@/theme/skillTheme';
-import { colors, fonts } from '@/theme/tokens';
+import { colors, fonts, layout } from '@/theme/tokens';
 import {
   Avatar,
   Badge,
@@ -409,7 +409,7 @@ export default function YouScreen() {
   })();
 
   return (
-    <Screen keyboard bottomPad={48}>
+    <Screen keyboard bottomPad={layout.dockBottomPad}>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         {memberSince ? (
@@ -453,14 +453,12 @@ export default function YouScreen() {
           style={styles.rowBtn}
           hitSlop={4}
         >
-          <View style={styles.flex}>
-            <Txt variant="label">App language</Txt>
-            <Txt variant="small" style={{ marginTop: 2 }}>
-              Changes the language across the app. Ollie also replies in whichever language you
-              write in.
-            </Txt>
-          </View>
-          <Txt variant="bodyMedium">{appLanguageOptionLabel(ollieLang)}</Txt>
+          <Txt variant="bodyMedium" style={styles.flex}>
+            App language
+          </Txt>
+          <Txt variant="label" color={colors.inkSoft}>
+            {appLanguageOptionLabel(ollieLang)}
+          </Txt>
           <ChevronRightIcon size={18} />
         </Pressable>
         <Btn
@@ -470,7 +468,7 @@ export default function YouScreen() {
           onPress={() => void saveProfile()}
           loading={profileBusy}
           disabled={!profileChanged}
-          style={{ marginTop: 10 }}
+          style={{ marginTop: layout.cardGap }}
         />
       </Card>
 
@@ -502,7 +500,6 @@ export default function YouScreen() {
               textContentType="telephoneNumber"
               autoCorrect={false}
               editable={!contactSaving}
-              hint="Never shown to your Crew."
             />
             <ToggleRow
               title="I consent to reminder calls"
@@ -547,7 +544,7 @@ export default function YouScreen() {
               onPress={() => void saveContact()}
               loading={contactSaving}
               disabled={!contactChanged}
-              style={{ marginTop: 10 }}
+              style={{ marginTop: layout.cardGap }}
             />
           </>
         )}
@@ -624,7 +621,7 @@ export default function YouScreen() {
                 setLeaveError(null);
                 setLeaveOpen(true);
               }}
-              style={{ marginTop: 10 }}
+              style={{ marginTop: layout.cardGap }}
             />
           </Card>
         </>
@@ -722,7 +719,7 @@ export default function YouScreen() {
           size="md"
           onPress={() => setLeaveOpen(false)}
           disabled={leaveBusy}
-          style={{ marginTop: 14 }}
+          style={{ marginTop: layout.cardGap }}
         />
       </Sheet>
 
@@ -765,7 +762,7 @@ export default function YouScreen() {
           autoCapitalize="characters"
           autoCorrect={false}
           editable={!deleteBusy}
-          style={{ marginTop: 10 }}
+          style={{ marginTop: layout.cardGap }}
         />
       </Sheet>
     </Screen>
@@ -775,9 +772,9 @@ export default function YouScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
   memberSince: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, color: colors.inkSoft },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 12 },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   avatarWrap: { marginTop: 2 },
   heroTitle: {
     fontFamily: fonts.display,
@@ -809,7 +806,7 @@ const styles = StyleSheet.create({
   skelButton: { height: 46, borderRadius: 16, backgroundColor: 'rgba(27,26,47,0.12)', marginTop: 12 },
   inlineDivider: { height: 1.5, backgroundColor: 'rgba(27,26,47,0.10)', marginVertical: 2 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  footBrand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 28 },
+  footBrand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: layout.sectionGap },
   langOption: {
     flexDirection: 'row',
     alignItems: 'center',

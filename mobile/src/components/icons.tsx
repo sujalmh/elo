@@ -112,6 +112,22 @@ export function ChevronRightIcon({ size = 20, color = colors.ink, strokeWidth = 
   );
 }
 
+export function ClockIcon({ size = 20, color = colors.ink, strokeWidth = 2.2 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="12" cy="12" r="8.5" fill={colors.cream} stroke={color} strokeWidth={strokeWidth} />
+      <Path
+        d="M12 7.5V12l3.2 2"
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 export function CheckIcon({ size = 18, color = colors.ink, strokeWidth = 3 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">

@@ -1266,7 +1266,7 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: space.lg,
+    paddingHorizontal: 0,
     paddingTop: 4,
     paddingBottom: 8,
     minHeight: 52,
@@ -1289,11 +1289,11 @@ const styles = StyleSheet.create({
   topBarRight: { width: 40, alignItems: 'flex-end', justifyContent: 'center' },
   /* Painted cards: 1.5px ink outline + hard offset shadow; hero cards step up to 2px + larger shadow. */
   card: {
-    borderRadius: radii.lg,
+    borderRadius: layout.cardRadius,
     borderWidth: 1.5,
     borderColor: colors.ink,
   },
-  cardHero: { borderWidth: 2, borderRadius: radii.xl },
+  cardHero: { borderWidth: 2, borderRadius: layout.heroRadius },
   cardPadded: { padding: layout.cardPad },
   ribbonWrap: {
     alignSelf: 'flex-start',

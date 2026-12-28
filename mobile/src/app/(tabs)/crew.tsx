@@ -23,7 +23,7 @@ import {
   storeCrewOverview,
   useCrewInteractions,
 } from '@/state/crewOverview';
-import { colors, fonts, shadows } from '@/theme/tokens';
+import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import {
   Avatar,
   Badge,
@@ -39,7 +39,8 @@ import {
 } from '@/components/ui';
 import { ActivityCard } from '@/components/ActivityCard';
 import { CheckIcon } from '@/components/icons';
-import { Flame, Star4 } from '@/components/painted/Motifs';
+import { Flame } from '@/components/painted/Motifs';
+import { Trophy } from '@/components/painted/Glyphs';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { Reveal, SkeletonPulse } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
@@ -54,13 +55,10 @@ import {
   sortMembersYouFirst,
 } from '@/components/crew/crewUtils';
 
-/* Bottom scroll clearance for the dock (same role as Today's bottomPad). */
-const CREW_BOTTOM_PAD = 84;
-
 /**
  * First-open Crew tab placeholder: painted leaf field + real Crew name/member count/invite code
  * from the auth bootstrap, with a skeleton that mirrors the loaded Crew page: streak pill,
- * updates title + stories + one deck card + dots, Crewmates cards, Group activities row.
+ * updates title + stories + one deck card, Crewmates cards, Group activities row.
  */
 function CrewLoadingSkeleton({
   name,
@@ -82,13 +80,10 @@ function CrewLoadingSkeleton({
       ? `${memberCount} of ${maxMembers} members`
       : 'Loading Crew…';
   return (
-    <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.fieldMint} decor={<FieldDecor tone="leaf" />}>
+    <Screen bottomPad={layout.dockBottomPad} background={colors.fieldMint} decor={<FieldDecor tone="leaf" />}>
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
-        <View style={styles.topRight}>
-          <Star4 size={15} color={colors.marigold} />
-          <Text style={styles.roleText}>{role === 'admin' ? 'You’re the admin' : 'Member'}</Text>
-        </View>
+        <Text style={styles.roleText}>{role === 'admin' ? 'You’re the admin' : 'Member'}</Text>
       </View>
       <View style={styles.crewTitleRow}>
         <Text style={styles.crewName} numberOfLines={1}>
@@ -104,22 +99,21 @@ function CrewLoadingSkeleton({
           <Text style={styles.inviteCopyLink}>Copy invite link</Text>
         </View>
       ) : null}
-      <Text style={styles.crewLoadingNote}>Loading Crew…</Text>
 
       <View testID="crew-skeleton">
         {/* Streak strip */}
-        <SkeletonPulse delay={30} style={{ marginTop: 8 }}>
+        <SkeletonPulse delay={30} style={{ marginTop: 12 }}>
           <View style={styles.skelStrip}>
             <View style={styles.skelStripFlame} />
             <View style={styles.skelStripLine} />
           </View>
         </SkeletonPulse>
 
-        {/* Crew updates: title + stories + one deck card + dots */}
-        <SkeletonPulse delay={70} style={{ marginTop: 22 }}>
+        {/* Crew updates: title + stories + one deck card */}
+        <SkeletonPulse delay={70} style={{ marginTop: layout.sectionGap }}>
           <View style={[styles.skelCream, { width: 138, height: 22, borderRadius: 8 }]} />
         </SkeletonPulse>
-        <SkeletonPulse delay={90} style={{ marginTop: 12 }}>
+        <SkeletonPulse delay={90} style={{ marginTop: layout.cardGap }}>
           <View style={styles.skelStoriesRow}>
             {[0, 1, 2, 3, 4].map((i) => (
               <View key={i} style={styles.skelStory}>
@@ -131,7 +125,7 @@ function CrewLoadingSkeleton({
             ))}
           </View>
         </SkeletonPulse>
-        <SkeletonPulse delay={120} style={{ marginTop: 14 }}>
+        <SkeletonPulse delay={120} style={{ marginTop: layout.cardGap }}>
           <View style={[styles.skelUpdateCard, { width: cardWidth }]}>
             <View style={styles.skelRowHead}>
               <View style={styles.skelAvatar} />
@@ -150,19 +144,14 @@ function CrewLoadingSkeleton({
               <View style={[styles.skelCream, { width: 78, height: 30, borderRadius: 12 }]} />
             </View>
           </View>
-          <View style={styles.skelDotsRow}>
-            <View style={[styles.skelDot, styles.skelDotActive]} />
-            <View style={styles.skelDot} />
-            <View style={styles.skelDot} />
-          </View>
         </SkeletonPulse>
 
         {/* Crewmates: title + 2 person cards */}
-        <SkeletonPulse delay={150} style={{ marginTop: 24 }}>
+        <SkeletonPulse delay={150} style={{ marginTop: layout.sectionGap }}>
           <View style={[styles.skelCream, { width: 108, height: 22, borderRadius: 8 }]} />
         </SkeletonPulse>
         {[0, 1].map((i) => (
-          <SkeletonPulse key={i} delay={170 + i * 40}>
+          <SkeletonPulse key={i} delay={170 + i * 40} style={{ marginTop: i === 0 ? layout.cardGap : 10 }}>
             <View style={styles.skelPersonCard}>
               <View style={styles.skelAvatar} />
               <View style={styles.flex}>
@@ -175,7 +164,7 @@ function CrewLoadingSkeleton({
         ))}
 
         {/* Group activities: title + Plan pill */}
-        <SkeletonPulse delay={210} style={{ marginTop: 24 }}>
+        <SkeletonPulse delay={210} style={{ marginTop: layout.sectionGap }}>
           <View style={styles.skelTitleRow}>
             <View style={[styles.skelCream, { width: 164, height: 22, borderRadius: 8 }]} />
             <View style={styles.skelActionPill} />
@@ -381,16 +370,13 @@ export default function CrewScreen() {
         }`;
 
   return (
-    <Screen bottomPad={CREW_BOTTOM_PAD} background={colors.fieldMint} decor={<FieldDecor tone="leaf" />}>
+    <Screen bottomPad={layout.dockBottomPad} background={colors.fieldMint} decor={<FieldDecor tone="leaf" />}>
       {/* Compact header on mint */}
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.marigold} />
-        <View style={styles.topRight}>
-          <Star4 size={15} color={colors.marigold} />
-          <Text style={styles.roleText}>
-            {overview.myRole === 'admin' ? 'You’re the admin' : 'Member'}
-          </Text>
-        </View>
+        <Text style={styles.roleText}>
+          {overview.myRole === 'admin' ? 'You’re the admin' : 'Member'}
+        </Text>
       </View>
       <View style={styles.crewTitleRow}>
         <Text
@@ -436,23 +422,20 @@ export default function CrewScreen() {
       </View>
 
       {loadError ? (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: layout.cardGap }}>
           <ErrorBanner message={loadError} onRetry={() => void loadAll()} />
         </View>
       ) : null}
       {actionError ? (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: layout.cardGap }}>
           <ErrorBanner message={actionError} />
         </View>
       ) : null}
 
       {/* 1. Crew updates — first view (stories + swipeable deck) */}
       <Reveal delay={40} y={12}>
-        <View style={[styles.sectionHead, { marginTop: 20 }]}>
-          <View style={styles.sectionTitleRow}>
-            <Star4 size={14} color={colors.vermilionDeep} />
-            <Text style={styles.sectionTitle}>Crew updates</Text>
-          </View>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Crew updates</Text>
         </View>
         <CrewStories
           members={overview.members}
@@ -461,13 +444,12 @@ export default function CrewScreen() {
           testID="crew-stories"
           storyTestIDPrefix="crew-story"
         />
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: layout.cardGap }}>
           <CrewUpdateDeck
             items={selection.items}
             solo={solo}
             testID="crew-updates"
             cardTestIDPrefix="crew-update-card"
-            beadTestIDPrefix="crew-deck-bead"
             onCardPress={(item) => setStoryMemberId(item.userId)}
             actionsFor={() => crewHandlers}
           />
@@ -476,11 +458,8 @@ export default function CrewScreen() {
 
       {/* 2. Crewmates — one card per person */}
       <Reveal delay={80} y={12}>
-        <View style={[styles.sectionHead, { marginTop: 24 }]}>
-          <View style={styles.sectionTitleRow}>
-            <Star4 size={14} color={colors.vermilionDeep} />
-            <Text style={styles.sectionTitle}>Crewmates</Text>
-          </View>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Crewmates</Text>
         </View>
         {membersSorted.map((member) => {
           const status = memberDayStatus(member.userId, todayBoard);
@@ -520,11 +499,8 @@ export default function CrewScreen() {
 
       {/* 3. Group activities */}
       <Reveal delay={60} y={12}>
-        <View style={[styles.sectionHead, { marginTop: 24 }]}>
-          <View style={styles.sectionTitleRow}>
-            <Star4 size={14} color={colors.vermilion} />
-            <Text style={styles.sectionTitle}>Group activities</Text>
-          </View>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Group activities</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/activity-new?kind=group' as never)}
@@ -553,14 +529,11 @@ export default function CrewScreen() {
 
       {/* 4. Season league */}
       <Reveal delay={80} y={12}>
-        <View style={[styles.sectionHead, { marginTop: 24 }]}>
-          <View style={styles.sectionTitleRow}>
-            <Star4 size={14} color={colors.vermilionDeep} />
-            <Text style={styles.sectionTitle}>Season league</Text>
-          </View>
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Season league</Text>
         </View>
         {league.closed ? <Text style={styles.closedNote}>This season is closed.</Text> : null}
-        <View style={{ gap: 10 }}>
+        <View style={{ gap: layout.cardGap }}>
           {league.rows.map((row) => {
             const podiumStyle =
               row.rank === 1
@@ -585,7 +558,7 @@ export default function CrewScreen() {
               >
                 <View style={[styles.rankToken, medalStyle]}>
                   {row.rank === 1 ? (
-                    <Star4 size={15} color={colors.ink} />
+                    <Trophy size={16} />
                   ) : (
                     <Text style={[styles.rankNum, (row.rank === 2 || row.rank === 3) && { color: colors.ink }]}>
                       {row.rank ?? '-'}
@@ -603,7 +576,7 @@ export default function CrewScreen() {
                     </Text>
                     {row.mostImproved ? (
                       <View style={styles.improvedPill}>
-                        <Text style={styles.improved}>★ Most improved</Text>
+                        <Text style={styles.improved}>Most improved</Text>
                       </View>
                     ) : null}
                   </View>
@@ -632,7 +605,7 @@ export default function CrewScreen() {
       {/* 5. Manage Crew (admin) */}
       {overview.myRole === 'admin' ? (
         <Reveal delay={60} y={12}>
-          <View style={[styles.sectionHead, { marginTop: 24 }]}>
+          <View style={styles.sectionHead}>
             <Text style={styles.sectionTitle}>Manage Crew</Text>
           </View>
           {manageNotice ? <NoticeBanner tone="success" message={manageNotice} /> : null}
@@ -712,9 +685,6 @@ export default function CrewScreen() {
           autoCapitalize="words"
           editable={!renameBusy}
         />
-        <Txt variant="small">
-          Your Crewmates will see the new name on boards, the feed and invites.
-        </Txt>
       </Sheet>
 
       {/* Regenerate invite code sheet (admin) */}
@@ -742,16 +712,13 @@ export default function CrewScreen() {
           The current invite code{overview?.crew.invite ? ` (${overview.crew.invite.code})` : ''} stops
           working immediately. Anyone who already joined stays in the Crew.
         </Txt>
-        <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 10 }}>
-          Share the new code or invite link with friends you want to join.
-        </Txt>
         <Btn
           label="Cancel"
           variant="secondary"
           size="md"
           onPress={() => setRotateOpen(false)}
           disabled={rotateBusy}
-          style={{ marginTop: 14 }}
+          style={{ marginTop: layout.cardGap }}
         />
       </Sheet>
     </Screen>
@@ -762,8 +729,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
 
   /* Header on the mint field */
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2, marginBottom: 10 },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: 12 },
   roleText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.inkSoft },
   crewTitleRow: {
     flexDirection: 'row',
@@ -858,10 +824,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 10,
+    marginTop: layout.sectionGap,
+    marginBottom: layout.cardGap,
   },
   sectionTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 26, color: colors.ink },
-  sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   sectionLink: { fontFamily: fonts.bold, fontSize: 13, color: colors.indigoDeep, textDecorationLine: 'underline' },
   sectionActionPill: {
     borderWidth: 1.5,
@@ -872,7 +838,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     ...shadows.cardSmall,
   },
-  closedNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.vermilionDeep, marginBottom: 8 },
+  closedNote: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.vermilionDeep, marginBottom: layout.cardGap },
 
   rowName: { fontFamily: fonts.semibold, fontSize: 15.5, lineHeight: 20, color: colors.ink, flexShrink: 1 },
   rowMeta: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 1 },
@@ -884,12 +850,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.cream,
-    borderRadius: 16,
+    borderRadius: layout.cardRadius,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: layout.cardGap,
     ...shadows.cardSmall,
   },
   personAvatarRing: {
@@ -919,11 +885,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: colors.cream,
-    borderRadius: 16,
+    borderRadius: layout.cardRadius,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     ...shadows.cardSmall,
   },
   leagueBannerMe: { backgroundColor: colors.lavender },
@@ -987,13 +953,6 @@ const styles = StyleSheet.create({
   manageDivider: { height: 1, backgroundColor: 'rgba(39,40,56,0.18)', marginVertical: 2 },
 
   /* First-open Crew skeleton */
-  crewLoadingNote: {
-    fontFamily: fonts.semibold,
-    fontSize: 11.5,
-    lineHeight: 15,
-    color: colors.inkSoft,
-    marginTop: 4,
-  },
   skelStrip: {
     height: 40,
     borderRadius: 12,
@@ -1008,7 +967,7 @@ const styles = StyleSheet.create({
   },
   skelStripFlame: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(39,40,56,0.12)' },
   skelStripLine: { width: '68%', height: 10, borderRadius: 5, backgroundColor: 'rgba(39,40,56,0.12)' },
-  skelStoriesRow: { flexDirection: 'row', gap: 14 },
+  skelStoriesRow: { flexDirection: 'row', gap: 12 },
   skelStory: { alignItems: 'center', width: 54 },
   skelStoryRing: {
     width: 63,
@@ -1032,12 +991,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(39,40,56,0.08)',
   },
   skelUpdateCard: {
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.ink,
-    borderRadius: 16,
+    borderRadius: layout.cardRadius,
     backgroundColor: colors.cream,
-    padding: 13,
-    ...shadows.cardSmall,
+    padding: layout.cardPad,
+    ...shadows.card,
   },
   skelQuote: {
     backgroundColor: colors.paper,
@@ -1051,20 +1010,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   skelActionsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  skelDotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 },
-  skelDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(39,40,56,0.18)' },
-  skelDotActive: { width: 16, height: 6, borderRadius: 3, backgroundColor: 'rgba(39,40,56,0.26)' },
   skelPersonCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    borderRadius: 16,
+    borderRadius: layout.cardRadius,
     backgroundColor: colors.cream,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     ...shadows.cardSmall,
   },
   skelTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

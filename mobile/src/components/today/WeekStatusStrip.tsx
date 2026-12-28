@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import type { SkillSummary } from '@/api/contracts';
 import { Text } from '@/i18n/AppText';
 import { CheckIcon, CloseIcon } from '@/components/icons';
-import { Star4 } from '@/components/painted/Motifs';
 import { colors, fonts } from '@/theme/tokens';
 import { DAY_TOGGLES } from '@/lib/format';
 import { parseProofDateUtcMs, weekStatusCells, type WeekDayState } from '@/lib/weekStatus';
@@ -19,7 +18,7 @@ const STATE_A11Y: Record<WeekDayState, string> = {
 
 /**
  * Painted Monday→Sunday week strip for a skill card: leaf checks for practised days,
- * vermilion crosses for missed scheduled days, butter star + ink halo for today, faint dash
+ * vermilion crosses for missed scheduled days, butter dot + ink halo for today, faint dash
  * for rest days and outlined cream tokens for upcoming scheduled days.
  */
 export function WeekStatusStrip({
@@ -80,7 +79,7 @@ export function WeekStatusStrip({
                   </View>
                 ) : cell.state === 'today' ? (
                   <View style={[styles.token, styles.tokenToday, styles.tokenShadow]}>
-                    <Star4 size={12} color={colors.cream} stroke={colors.ink} strokeWidth={2} />
+                    <View style={styles.todayDot} />
                   </View>
                 ) : (
                   <View style={[styles.token, styles.tokenUpcoming]} />
@@ -142,6 +141,7 @@ const styles = StyleSheet.create({
   tokenDone: { backgroundColor: colors.leaf, borderWidth: 2 },
   tokenMissed: { backgroundColor: colors.vermilionSoft },
   tokenToday: { backgroundColor: colors.butter, borderWidth: 2 },
+  todayDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.ink },
   tokenUpcoming: { backgroundColor: colors.cream, borderColor: colors.inkSoft },
   tokenRest: {
     width: 24,

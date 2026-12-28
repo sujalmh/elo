@@ -686,7 +686,7 @@ export interface SkillSummary {
   lastProofScore: number | null;
   todayCheckinId: string | null;
   todayHasProof: boolean;
-  /** Signed URL of the latest practice photo attached to this skill (any day); null when none. */
+  /** Signed URL of today's practice photo on this skill's check-in; null when none. */
   photoUrl?: string | null;
   /** Elo-style rating + global rank; unrated skills expose the 400 starting rating. */
   elo?: SkillElo | null;

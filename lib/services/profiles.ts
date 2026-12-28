@@ -523,18 +523,21 @@ export async function getShelfSkillElos(
   return { catalogueIds, eloByCatalogue };
 }
 
-function latestPracticePhotoPath(checkins: readonly SkillSummaryCheckinRow[]): string | null {
+function latestPracticePhotoPath(
+  checkins: readonly SkillSummaryCheckinRow[],
+  proofDate: string,
+): string | null {
   let latest: SkillSummaryCheckinRow | null = null;
   for (const row of checkins) {
+    if (row.proof_date !== proofDate) continue;
     const path = typeof row.photo_path === 'string' ? row.photo_path.trim() : '';
     if (!path) continue;
     if (!latest) {
       latest = row;
       continue;
     }
-    const dateDiff = row.proof_date.localeCompare(latest.proof_date);
     const createdDiff = String(row.created_at ?? '').localeCompare(String(latest.created_at ?? ''));
-    if (dateDiff > 0 || (dateDiff === 0 && createdDiff > 0)) latest = row;
+    if (createdDiff > 0) latest = row;
   }
   return latest?.photo_path?.trim() || null;
 }
@@ -590,7 +593,7 @@ function assembleSkillSummaries(
     const latestScore =
       scoredProofs.length > 0 ? Number(scoredProofs[scoredProofs.length - 1].performance_score) : null;
     const scheduledInWeek = weekDates.filter((date) => isScheduledOn(date, plan.daysOfWeek)).length;
-    const latestPhotoPath = latestPracticePhotoPath(skillCheckins);
+    const latestPhotoPath = latestPracticePhotoPath(skillCheckins, proofDate);
     return {
       id: skill.id,
       name: skill.name,
@@ -670,8 +673,12 @@ export async function buildSkillSummaries(
     throw AppError.internal('Could not load your skills. Try again.');
   }
   const checkinRows = (checkinsResult.data ?? []) as SkillSummaryCheckinRow[];
+  const proofDate = proofDateFor(now);
   const latestPhotoPaths = shelf.map((entry) =>
-    latestPracticePhotoPath(checkinRows.filter((row) => row.skill_id === entry.skill.id)),
+    latestPracticePhotoPath(
+      checkinRows.filter((row) => row.skill_id === entry.skill.id),
+      proofDate,
+    ),
   );
   const photoUrlByPath = await signPracticePhotos(admin, latestPhotoPaths);
   return assembleSkillSummaries(

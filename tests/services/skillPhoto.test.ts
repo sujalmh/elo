@@ -1,4 +1,4 @@
-// Service-level tests for latest practice photo URLs on shelf SkillSummary rows.
+// Service-level tests for today's practice photo URL on shelf SkillSummary rows.
 
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -11,6 +11,7 @@ import {
 } from '@/lib/services/profiles';
 
 const USER = 'user-1';
+const TODAY = '2026-12-28';
 const NOW = new Date('2026-12-28T10:00:00+05:30');
 const PLAN = {
   id: 'plan-1',
@@ -111,9 +112,13 @@ function checkin(overrides: Partial<SkillSummaryCheckinRow> & Pick<SkillSummaryC
 }
 
 describe('buildSkillSummaries practice photos', () => {
-  it('uses the latest practice photo per skill and signs chosen paths in one batch call', async () => {
-    const shelf = [shelfEntry('skill-guitar', 'Guitar'), shelfEntry('skill-reading', 'Reading')];
-    const latestPath = 'user-1/2026-12-27/checkin-late.jpg';
+  it("uses today's latest same-day photo per skill and ignores older days", async () => {
+    const shelf = [
+      shelfEntry('skill-guitar', 'Guitar'),
+      shelfEntry('skill-reading', 'Reading'),
+      shelfEntry('skill-python', 'Python'),
+    ];
+    const todayLatePath = `user-1/${TODAY}/checkin-late.jpg`;
     const { admin, selected, signedCalls } = fakeAdmin({
       checkins: [
         checkin({ id: 'c1', skill_id: 'skill-guitar', proof_date: '2026-12-25', photo_path: 'user-1/2026-12-25/c1.jpg' }),
@@ -121,45 +126,70 @@ describe('buildSkillSummaries practice photos', () => {
           id: 'c2',
           skill_id: 'skill-guitar',
           proof_date: '2026-12-27',
-          photo_path: 'user-1/2026-12-27/checkin-early.jpg',
-          created_at: '2026-12-27T08:00:00.000Z',
+          photo_path: 'user-1/2026-12-27/yesterday.jpg',
+          created_at: '2026-12-27T12:00:00.000Z',
         }),
         checkin({
           id: 'c3',
           skill_id: 'skill-guitar',
-          proof_date: '2026-12-27',
-          photo_path: latestPath,
-          created_at: '2026-12-27T12:00:00.000Z',
+          proof_date: TODAY,
+          photo_path: `user-1/${TODAY}/checkin-early.jpg`,
+          created_at: `${TODAY}T08:00:00.000Z`,
         }),
-        checkin({ id: 'c4', skill_id: 'skill-reading', proof_date: '2026-12-27', photo_path: null }),
-        checkin({ id: 'c5', skill_id: 'skill-reading', proof_date: '2026-12-26', photo_path: '   ' }),
+        checkin({
+          id: 'c4',
+          skill_id: 'skill-guitar',
+          proof_date: TODAY,
+          photo_path: todayLatePath,
+          created_at: `${TODAY}T12:00:00.000Z`,
+        }),
+        // Reading has a photo only from an earlier day -> null today.
+        checkin({
+          id: 'c5',
+          skill_id: 'skill-reading',
+          proof_date: '2026-12-27',
+          photo_path: 'user-1/2026-12-27/reading.jpg',
+        }),
+        // Python has a check-in today but no photo -> null.
+        checkin({ id: 'c6', skill_id: 'skill-python', proof_date: TODAY, photo_path: null }),
+        checkin({ id: 'c7', skill_id: 'skill-python', proof_date: TODAY, photo_path: '   ' }),
       ],
     });
     const summaries = await buildSkillSummaries(USER, admin, NOW, preload(shelf));
     const guitar = summaries.find((summary) => summary.name === 'Guitar')!;
     const reading = summaries.find((summary) => summary.name === 'Reading')!;
-    expect(guitar.photoUrl).toBe(`https://signed.test/${latestPath}?token=test`);
+    const python = summaries.find((summary) => summary.name === 'Python')!;
+    expect(guitar.photoUrl).toBe(`https://signed.test/${todayLatePath}?token=test`);
     expect(reading.photoUrl).toBeNull();
-    expect(signedCalls).toEqual([{ bucket: 'practice-photos', paths: [latestPath], ttl: 3600 }]);
+    expect(python.photoUrl).toBeNull();
+    expect(signedCalls).toEqual([{ bucket: 'practice-photos', paths: [todayLatePath], ttl: 3600 }]);
     expect(selected.some((entry) => entry.startsWith('checkins:') && entry.includes('photo_path') && entry.includes('created_at'))).toBe(true);
   });
 
-  it('returns photoUrl null without failing when signing fails', async () => {
-    const shelf = [shelfEntry('skill-guitar', 'Guitar'), shelfEntry('skill-reading', 'Reading')];
+  it('returns photoUrl null without failing when signing fails or no photo exists today', async () => {
+    const shelf = [
+      shelfEntry('skill-guitar', 'Guitar'),
+      shelfEntry('skill-reading', 'Reading'),
+      shelfEntry('skill-python', 'Python'),
+    ];
+    const todayPath = `user-1/${TODAY}/checkin-guitar.jpg`;
     const { admin, signedCalls } = fakeAdmin({
       signingFails: true,
       checkins: [
+        checkin({ id: 'c1', skill_id: 'skill-guitar', proof_date: TODAY, photo_path: todayPath }),
         checkin({
-          id: 'c1',
-          skill_id: 'skill-guitar',
+          id: 'c2',
+          skill_id: 'skill-reading',
           proof_date: '2026-12-27',
-          photo_path: 'user-1/2026-12-27/c1.jpg',
+          photo_path: 'user-1/2026-12-27/reading.jpg',
         }),
+        checkin({ id: 'c3', skill_id: 'skill-python', proof_date: TODAY, photo_path: null }),
       ],
     });
     const summaries = await buildSkillSummaries(USER, admin, NOW, preload(shelf));
     expect(summaries.find((summary) => summary.name === 'Guitar')?.photoUrl).toBeNull();
     expect(summaries.find((summary) => summary.name === 'Reading')?.photoUrl).toBeNull();
-    expect(signedCalls).toHaveLength(1);
+    expect(summaries.find((summary) => summary.name === 'Python')?.photoUrl).toBeNull();
+    expect(signedCalls).toEqual([{ bucket: 'practice-photos', paths: [todayPath], ttl: 3600 }]);
   });
 });

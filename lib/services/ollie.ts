@@ -24,6 +24,8 @@ import { languageForText, replyLanguageFor } from '@/lib/domain/languages';
 import { AppError } from '@/lib/domain/errors';
 import {
   STARTER_SKILL_NAMES,
+  cleanSkillName,
+  skillNameMatchKey,
 } from '@/lib/domain/skills';
 import {
   COACH_SCHEMA,
@@ -56,6 +58,7 @@ import { isGuardAppError, callChatJson, chatModelSpecs, synthesizeAndStore, ttsS
 import { requireSarvamEnv } from '@/lib/env';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import {
+  DEFAULT_ADD_SKILL_PLAN,
   MAX_SKILLS_PER_USER,
   addSkill,
   getProfile,
@@ -63,6 +66,7 @@ import {
   ladderCanDos,
   selectSkill,
   updatePlan,
+  updateSkillDeclaredLevel,
   updateSkillFocus,
   type SkillWithPlan,
 } from '@/lib/services/profiles';
@@ -314,14 +318,46 @@ async function buildGroundState(params: {
 
 const SKILL_MISMATCH_DETAIL = "I couldn't match that skill on your shelf.";
 
-async function applyOllieAction(params: {
+const ADD_SKILL_LEVELS = ['new', 'some', 'comfortable'] as const;
+
+function validAddSkillLevel(raw: unknown): 'new' | 'some' | 'comfortable' | undefined {
+  return typeof raw === 'string' && (ADD_SKILL_LEVELS as readonly string[]).includes(raw)
+    ? (raw as 'new' | 'some' | 'comfortable')
+    : undefined;
+}
+
+function validAddSkillDays(raw: unknown): boolean[] | undefined {
+  if (!Array.isArray(raw) || raw.length !== 7 || !raw.every((value) => typeof value === 'boolean')) return undefined;
+  const days = raw.map((value) => value === true);
+  return days.filter(Boolean).length >= 2 ? days : undefined;
+}
+
+function validAddSkillMinutes(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 5 && raw <= 120 ? raw : undefined;
+}
+
+function validAddSkillTime(raw: unknown): string | undefined {
+  return typeof raw === 'string' && /^((0[6-9])|(1[0-9])|(2[0-1])):[0-5][0-9]$/.test(raw) ? raw : undefined;
+}
+
+export interface OllieActionDeps {
+  addSkill?: typeof addSkill;
+  updatePlan?: typeof updatePlan;
+  updateSkillDeclaredLevel?: typeof updateSkillDeclaredLevel;
+}
+
+export async function applyOllieAction(params: {
   userId: string;
   action: OllieAction;
   shelf: SkillWithPlan[];
   target: SkillWithPlan;
   admin: SupabaseClient;
+  deps?: OllieActionDeps;
 }): Promise<OllieActionSummary> {
-  const { userId, action, shelf, target, admin } = params;
+  const { userId, action, shelf, target, admin, deps } = params;
+  const addSkillImpl = deps?.addSkill ?? addSkill;
+  const updatePlanImpl = deps?.updatePlan ?? updatePlan;
+  const updateLevelImpl = deps?.updateSkillDeclaredLevel ?? updateSkillDeclaredLevel;
 
   const resolve = (skillName: string | null | undefined): SkillWithPlan | null => {
     if (skillName === null || skillName === undefined) return target;
@@ -331,11 +367,43 @@ async function applyOllieAction(params: {
   try {
     switch (action.type) {
       case 'add_skill': {
-        const result = await addSkill(
+        const cleanName = cleanSkillName(action.name);
+        if (!cleanName || cleanName.length < 2) return { type: 'error', detail: 'Add a skill name first.' };
+        const matchKey = skillNameMatchKey(cleanName);
+        const existing = shelf.find((entry) => skillNameMatchKey(entry.skill.name) === matchKey) ?? null;
+        const level = validAddSkillLevel(action.declaredLevel);
+        const days = validAddSkillDays(action.daysOfWeek);
+        const minutes = validAddSkillMinutes(action.minutesTarget);
+        const preferredTime = validAddSkillTime(action.preferredTime);
+        const hasPlanChange = days !== undefined || minutes !== undefined || preferredTime !== undefined;
+
+        if (existing) {
+          if (level) await updateLevelImpl(userId, existing.skill.id, level, admin);
+          if (hasPlanChange) {
+            const patch: UpdatePlanRequest = { skillId: existing.skill.id };
+            if (days !== undefined) patch.daysOfWeek = days;
+            if (minutes !== undefined) patch.minutesTarget = minutes;
+            if (preferredTime !== undefined) patch.preferredTime = preferredTime;
+            await updatePlanImpl(userId, patch, admin);
+          }
+          return { type: 'add_skill', detail: `Updated ${existing.skill.name}.` };
+        }
+
+        const plan = hasPlanChange
+          ? {
+              daysOfWeek: days ?? [...DEFAULT_ADD_SKILL_PLAN.daysOfWeek],
+              minutesTarget: minutes ?? DEFAULT_ADD_SKILL_PLAN.minutesTarget,
+              preferredTime: preferredTime ?? DEFAULT_ADD_SKILL_PLAN.preferredTime,
+              cueAfter: '',
+              cuePlace: '',
+            }
+          : undefined;
+        const result = await addSkillImpl(
           userId,
           {
-            name: action.name,
-            ...(action.declaredLevel ? { declaredLevel: action.declaredLevel } : {}),
+            name: cleanName,
+            ...(level ? { declaredLevel: level } : {}),
+            ...(plan ? { plan } : {}),
           },
           admin,
         );
@@ -365,7 +433,7 @@ async function applyOllieAction(params: {
           patch.cuePlace !== undefined ||
           patch.ifThenText !== undefined;
         if (!hasChange) return { type: 'error', detail: 'Tell me what you want to change in your plan.' };
-        await updatePlan(userId, patch, admin);
+        await updatePlanImpl(userId, patch, admin);
         return { type: 'update_plan', detail: `Updated ${matched.skill.name}'s plan.` };
       }
       case 'set_focus': {

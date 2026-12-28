@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OnboardingProposal } from '@/lib/contracts';
 import {
+  COACH_SYSTEM,
+  PROGRESS_SYSTEM,
   cleanSpeechText,
   defaultCoachSuggestions,
   defaultOnboardingSuggestions,
@@ -298,6 +300,26 @@ describe('fallbackOnboardingReply', () => {
     expect(done.ready).toBe(true);
     expect(done.reply.toLowerCase()).toContain('perfect');
   });
+
+  it('cleans "daily workout" to Workout and infers daily plan details in fallback', () => {
+    const result = fallbackOnboardingReply({
+      messages: [{ role: 'user', content: "Add daily workout for 30 min at 7 am, I'm a beginner." }],
+    });
+    expect(result.ready).toBe(true);
+    expect(result.proposal.skills).toEqual([
+      { name: 'Workout', declaredLevel: 'new', focus: null },
+    ]);
+    expect(result.proposal.plan.daysOfWeek).toEqual([true, true, true, true, true, true, true]);
+    expect(result.proposal.plan.minutesTarget).toBe(30);
+    expect(result.proposal.plan.preferredTime).toBe('07:00');
+  });
+
+  it('cleans "everyday guitar" to Guitar in fallback', () => {
+    const result = fallbackOnboardingReply({
+      messages: [{ role: 'user', content: 'Add everyday guitar on weekdays.' }],
+    });
+    expect(result.proposal.skills[0]?.name).toBe('Guitar');
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -442,6 +464,33 @@ describe('normalizeOllieAction + matchShelfSkill', () => {
     });
     expect(normalizeOllieAction({ type: 'add_skill', name: 'x' })).toBeNull();
     expect(
+      normalizeOllieAction({
+        type: 'add_skill',
+        name: 'daily workout',
+        declaredLevel: 'new',
+        daysOfWeek: [true, true, true, true, true, true, true],
+        minutesTarget: 30,
+        preferredTime: '7 am',
+        skillName: 'ignored',
+      }),
+    ).toEqual({
+      type: 'add_skill',
+      name: 'Workout',
+      declaredLevel: 'new',
+      daysOfWeek: [true, true, true, true, true, true, true],
+      minutesTarget: 30,
+      preferredTime: '07:00',
+    });
+    expect(
+      normalizeOllieAction({
+        type: 'add_skill',
+        name: 'Workout',
+        daysOfWeek: [true, false, false, false, false, false, false],
+        minutesTarget: 999,
+        preferredTime: '25:00',
+      }),
+    ).toEqual({ type: 'add_skill', name: 'Workout' });
+    expect(
       normalizeOllieAction({ type: 'set_focus', skillName: 'Guitar', focusMilestone: 'I can switch from C to G slowly.' }),
     ).toEqual({ type: 'set_focus', skillName: 'Guitar', focusMilestone: 'I can switch from C to G slowly.' });
     expect(normalizeOllieAction({ type: 'set_focus', focusMilestone: '' })).toBeNull();
@@ -469,6 +518,22 @@ describe('normalizeOllieAction + matchShelfSkill', () => {
       type: 'update_plan',
       minutesTarget: 120,
     });
+  });
+
+  it('tells coach and progress to ask before add_skill and carry plan/name rules', () => {
+    for (const prompt of [COACH_SYSTEM, PROGRESS_SYSTEM]) {
+      expect(prompt).toContain('Do not create it immediately when key details are missing');
+      expect(prompt).toContain('Ask 1-2 short questions first');
+      expect(prompt).toContain('Only emit add_skill when the learner has answered');
+      expect(prompt).toContain('daysOfWeek all true');
+      expect(prompt).toContain('"daily workout" -> "Workout"');
+      expect(prompt).toContain('"leetcode" -> "LeetCode"');
+      expect(prompt).toContain('already on the shelf');
+      expect(prompt).toContain('Updated Workout.');
+    }
+    expect(COACH_SYSTEM).toContain('"daysOfWeek":<7 booleans or null>');
+    expect(COACH_SYSTEM).toContain('"minutesTarget":<int 5-120 or null>');
+    expect(COACH_SYSTEM).toContain('"preferredTime":"HH:MM" or null');
   });
 
   it('matches shelf skills case-insensitively and loosely', () => {

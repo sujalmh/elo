@@ -11,7 +11,13 @@ import type {
   OnboardingProposal,
 } from '@/lib/contracts';
 import { OLLIE_LANGS, OLLIE_LANG_LABELS } from '@/lib/contracts';
-import { DEFAULT_DAYS_OF_WEEK, STARTER_SKILL_NAMES } from '@/lib/domain/skills';
+import {
+  DEFAULT_DAYS_OF_WEEK,
+  STARTER_SKILL_NAMES,
+  cleanSkillName,
+  skillNameMatchKey,
+  stripSkillFrequencyWords,
+} from '@/lib/domain/skills';
 import type { ChatValidation } from '@/lib/sarvam/client';
 
 export const OLLIE_MAX_ONBOARDING_SKILLS = 5;
@@ -60,7 +66,14 @@ export const ollieSpeakRequestSchema = z.object({
 /* ------------------------------------------------------------------ */
 
 export type OllieAction =
-  | { type: 'add_skill'; name: string; declaredLevel?: DeclaredLevel }
+  | {
+      type: 'add_skill';
+      name: string;
+      declaredLevel?: DeclaredLevel;
+      daysOfWeek?: boolean[];
+      minutesTarget?: number;
+      preferredTime?: string;
+    }
   | {
       type: 'update_plan';
       skillName?: string | null;
@@ -188,17 +201,26 @@ Rules:
 - suggestions: 2-4 short tappable replies (each at most 40 characters) in the same reply language. Use starter skill names when no skill yet; otherwise short confirmations like "Looks good", "Add another skill", "Change my time".
 - Never output an action in onboarding.`;
 
+const ADD_SKILL_RULES = `- When the learner wants to add a new skill:
+  * Do not create it immediately when key details are missing. Ask 1-2 short questions first: experience level (new / know a little / comfortable), and days, minutes and time. One short sentence is enough, for example "How much experience do you have with Workout, and which days and time work?"
+  * Only emit add_skill when the learner has answered, or explicitly says to pick defaults (then use every day, 20 min, 19:30). If the learner gave details in the same message (for example "add daily workout for 30 min at 7 am, I'm a beginner"), emit it right away.
+  * Infer from wording: "daily" / "every day" -> daysOfWeek all true; "weekdays" -> Mon-Fri; "weekends" -> Sat+Sun; "3 days a week" -> 3 sensible days (Mon/Wed/Fri); "30 min" -> minutesTarget 30; "7 am" -> "07:00"; "7:30 pm" -> "19:30". If the learner set a preference on another skill or says "same as my other skill", ask first. Never blindly copy another skill's plan.
+  * Name: short clean skill title WITHOUT frequency or time words. "daily workout" -> "Workout"; "everyday guitar" -> "Guitar". Keep proper nouns as written ("leetcode" -> "LeetCode", "python" -> "Python"). Name 2-40 characters.
+  * Existing skill: if the learner asks to add a skill already on the shelf (match ignoring frequency words and case, for example "daily workout" when "Workout" exists), still emit add_skill with the fields they want updated. The app updates the existing skill.
+  * When add_skill applies, confirm briefly without listing defaults they did not ask for: "Added Workout." or "Updated Workout."`;
+
 export const COACH_SYSTEM = `${OLLIE_PREAMBLE}
 
 Task (coach): answer the learner's message from state. Use their real skills and today's status. Quote only numbers that appear in state.
 Rules:
 - suggestions: 2-4 short tappable replies (each at most 40 characters) that fit this learner's shelf and plan, in the same reply language as above.
 - action: propose AT MOST ONE concrete change, and ONLY when the learner clearly asks you to change something. Otherwise set action to null. Never invent skills that are not on the shelf for select_skill or update_plan.
-  * {"type":"add_skill","name":"<2-60 chars>","declaredLevel":"new"|"some"|"comfortable"|null} when they ask to add/track a new skill; skillName null; all other fields null.
+  * {"type":"add_skill","name":"<2-40 char clean skill title>","declaredLevel":"new"|"some"|"comfortable"|null,"daysOfWeek":<7 booleans or null>,"minutesTarget":<int 5-120 or null>,"preferredTime":"HH:MM" or null,"skillName":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null} when adding a skill or updating an existing one; fill only fields the learner gave or confirmed.
   * {"type":"update_plan","skillName":"<shelf skill or null for today's skill>","minutesTarget":<int 5-120 or null>,"daysOfWeek":<7 booleans or null>,"preferredTime":"HH:MM" (06:00-21:59) or null,"cueAfter":<short string or null>,"cuePlace":<short string or null>,"ifThenText":null,"name":null,"declaredLevel":null,"focusMilestone":null} when they ask to change minutes, days, time, cues or their plan. Fill only the fields they asked to change; leave the rest null.
   * {"type":"select_skill","skillName":"<exact name from state.shelf>"} when they ask to switch Today to another skill; all other fields null.
   * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<1-300 char focus statement in the learner's own words; fall back to a canDo option if they didn't give one>"} when they ask to change their focus; all other fields null.
 - If no action is clearly requested, set action to null. Never apply more than one change.
+${ADD_SKILL_RULES}
 - When the learner asks for focus ideas or suggestions: ignore the 1-2 sentence rule for this request. Reply with exactly 3 short imperative ideas, 4-9 words each, one per line. Make each idea a concrete action and make all three distinct. Do not restate, quote or paraphrase the learner's current focus or any statement in state.ladder_can_do (the target skill's ladder can-dos). No numbering, no explanation, no "Here are three ideas", no trailing filler. Set action to null.`;
 
 export const PROGRESS_SYSTEM = `${OLLIE_PREAMBLE}
@@ -208,7 +230,8 @@ Rules:
 - reply: at most 2 short sentences. Name the skill and quote only numbers that appear in state. Give ONE practical next step for today or the next session. Never invent or average numbers yourself.
 - If there is little or no data yet, suggest one concrete first step instead of analysing.
 - suggestions: 2-4 short tappable replies (each at most 40 characters) that fit this skill and these numbers, in the same reply language as above.
-- action: apply the same action rules as the coach. Propose AT MOST ONE concrete change only when the learner clearly asks for it. Otherwise action is null. add_skill uses name + declaredLevel; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone (1-300 chars, the learner's own words or a canDo option).`;
+- action: apply the same action rules as the coach. Propose AT MOST ONE concrete change only when the learner clearly asks for it. Otherwise action is null. add_skill uses name + optional declaredLevel, daysOfWeek, minutesTarget and preferredTime; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone (1-300 chars, the learner's own words or a canDo option).
+${ADD_SKILL_RULES}`;
 
 /* ------------------------------------------------------------------ */
 /* Strict JSON schemas                                                  */
@@ -561,10 +584,25 @@ export function normalizeOllieAction(raw: unknown): OllieAction | null {
   if (!isRecord(raw)) return null;
   const type = typeof raw.type === 'string' ? raw.type : '';
   if (type === 'add_skill') {
-    const name = nonEmptyString(raw.name, 60);
+    const rawName = nonEmptyString(raw.name, 60);
+    const name = rawName ? cleanSkillName(rawName) : '';
     if (!name || name.length < 2) return null;
+    const action: Extract<OllieAction, { type: 'add_skill' }> = { type: 'add_skill', name };
     const level = normalizeDeclaredLevel(raw.declaredLevel);
-    return level ? { type: 'add_skill', name, declaredLevel: level } : { type: 'add_skill', name };
+    if (level) action.declaredLevel = level;
+    const days = normalizeDaysOfWeek(raw.daysOfWeek);
+    if (days) action.daysOfWeek = days;
+    if (
+      typeof raw.minutesTarget === 'number' &&
+      Number.isInteger(raw.minutesTarget) &&
+      raw.minutesTarget >= OLLIE_MINUTES_MIN &&
+      raw.minutesTarget <= OLLIE_MINUTES_MAX
+    ) {
+      action.minutesTarget = raw.minutesTarget;
+    }
+    const time = normalizePreferredTime(raw.preferredTime);
+    if (time) action.preferredTime = time;
+    return action;
   }
   if (type === 'select_skill') {
     const skillName = nonEmptyString(raw.skillName, 60);
@@ -689,7 +727,10 @@ const LEVEL_COMFORTABLE_PATTERN = /\b(comfortable|confident|experienced|advanced
 const DONE_PATTERN = /\b(that'?s (?:it|all)|that is (?:it|all)|let'?s go|lets go|i'?m done|all set|go ahead|ready to start|start now|start it|nothing else|no more|finish(?:ed)?)\b|\bstart\b/i;
 
 const SKILL_VERB_PATTERN = /(?:learning|practi[cs]ing|studying|study|learn|tracking|track)\s+([A-Za-z][\w +#.-]{1,30})/i;
-const ADD_SKILL_PATTERN = /\badd\s+(?:another\s+)?skill\s+([\w +#.-]{2,30})/i;
+const ADD_SKILL_PATTERNS = [
+  /\badd\s+(?:another\s+)?skill\s+([A-Za-z][\w +#.-]{1,40})/i,
+  /\badd\s+(?!another\b|skill\b)([A-Za-z][\w +#.-]{1,40})/i,
+];
 
 const DAY_NAME_INDEX: ReadonlyArray<[RegExp, number]> = [
   [/\bmonday\b/i, 1],
@@ -805,14 +846,14 @@ function extractPlanFromText(text: string): FallbackPlanPatch {
 function extractSkillsFromText(text: string, level: DeclaredLevel | null, prior: OnboardingProposal): FallbackExtraction['skills'] {
   const found: Array<{ name: string; declaredLevel?: DeclaredLevel }> = [];
   const seen = new Set<string>();
-  const add = (name: string | null): void => {
-    if (!name) return;
-    const clean = name.replace(/\s+/g, ' ').trim();
+  const add = (rawName: string | null): void => {
+    if (!rawName) return;
+    const clean = cleanSkillName(rawName);
     if (clean.length < 2) return;
-    const key = clean.toLowerCase();
-    if (seen.has(key)) return;
+    const key = skillNameMatchKey(clean);
+    if (!key || seen.has(key)) return;
     seen.add(key);
-    const priorMatch = prior.skills.find((skill) => skill.name.toLowerCase() === key);
+    const priorMatch = prior.skills.find((skill) => skillNameMatchKey(skill.name) === key);
     const levelForSkill = level ?? priorMatch?.declaredLevel;
     found.push(levelForSkill ? { name: clean, declaredLevel: levelForSkill } : { name: clean });
   };
@@ -823,8 +864,12 @@ function extractSkillsFromText(text: string, level: DeclaredLevel | null, prior:
   }
   const verb = SKILL_VERB_PATTERN.exec(text);
   if (verb) add(extractSkillFromPhrase(verb[1] ?? ''));
-  const addSkill = ADD_SKILL_PATTERN.exec(text);
-  if (addSkill) add(extractSkillFromPhrase(addSkill[1] ?? ''));
+  for (const pattern of ADD_SKILL_PATTERNS) {
+    const addSkill = pattern.exec(text);
+    if (!addSkill) continue;
+    add(extractSkillFromPhrase(stripSkillFrequencyWords(addSkill[1] ?? '')));
+    break;
+  }
 
   return found;
 }

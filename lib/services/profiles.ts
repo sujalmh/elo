@@ -37,7 +37,7 @@ import type {
 import { PAGES } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { adaptIfThenText } from '@/lib/domain/planIfThen';
-import { composeIfThen, skillVisualFor } from '@/lib/domain/skills';
+import { composeIfThen, skillNameMatchKey, skillVisualFor } from '@/lib/domain/skills';
 import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -108,9 +108,8 @@ export function ladderCanDos(ladder: Ladder): string[] {
   return ladder.levels.flatMap((level) => [...level.canDo]);
 }
 
-export function defaultFocusFor(ladder: Ladder, level: DeclaredLevel): string {
-  const index = level === 'new' ? 0 : level === 'some' ? 1 : 2;
-  return ladder.levels[index]?.canDo[0] ?? ladder.levels[0]?.canDo[0] ?? '';
+export function defaultFocusFor(ladder: Ladder, _level: DeclaredLevel): string {
+  return ladder.levels[0]?.canDo[0] ?? '';
 }
 
 const onboardingSkillSchema = z
@@ -750,6 +749,24 @@ export async function updateSkillFocus(
   return mapSkill(row as SkillRow);
 }
 
+/** Update the declared level of one shelf skill (Ollie add_skill update path). */
+export async function updateSkillDeclaredLevel(
+  userId: string,
+  skillId: string,
+  declaredLevel: DeclaredLevel,
+  admin: SupabaseClient = createAdminClient(),
+): Promise<void> {
+  const { data, error } = await admin
+    .from('skills')
+    .update({ declared_level: declaredLevel })
+    .eq('id', skillId)
+    .eq('user_id', userId)
+    .select('id')
+    .maybeSingle();
+  if (error) dbFail('skill level update', error);
+  if (!data) throw AppError.notFound('Skill not found.');
+}
+
 interface PlanInputFields {
   daysOfWeek: boolean[];
   minutesTarget: number;
@@ -983,7 +1000,8 @@ export async function addSkill(
       `Your shelf fits up to ${MAX_SKILLS_PER_USER} skills. Remove one before adding another.`,
     );
   }
-  if (shelf.some((entry) => entry.skill.name.trim().toLowerCase() === name.toLowerCase())) {
+  const nameKey = skillNameMatchKey(name);
+  if (shelf.some((entry) => skillNameMatchKey(entry.skill.name) === nameKey)) {
     throw new AppError('conflict', 'You already track that skill.');
   }
 

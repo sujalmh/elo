@@ -51,16 +51,81 @@ function hashName(name: string): number {
   return hash;
 }
 
+function keywordMatches(keyword: string, normalized: string, tokens: readonly string[]): boolean {
+  if (keyword.includes(' ')) return normalized.includes(keyword);
+  if (keyword.length >= 4) {
+    return tokens.some((token) => token === keyword || token.startsWith(keyword) || token.endsWith(keyword));
+  }
+  return tokens.some((token) => token === keyword);
+}
+
 /** Deterministic painted theme + icon for any skill name (presets first, then a stable hash). */
 export function skillVisualFor(name: string): SkillVisual {
   const normalized = name.trim().toLowerCase();
+  const tokens = normalized.split(/[^a-z0-9+#.]+/).filter(Boolean);
   for (const preset of PRESETS) {
-    if (preset.keywords.some((keyword) => normalized === keyword || normalized.includes(keyword))) {
+    if (preset.keywords.some((keyword) => keywordMatches(keyword, normalized, tokens))) {
       return { ...VISUALS[preset.themeKey], icon: preset.icon };
     }
   }
   const themeKey = THEME_ORDER[hashName(normalized || 'skill') % THEME_ORDER.length];
   return { ...VISUALS[themeKey], icon: 'custom' };
+}
+
+const FREQUENCY_WORD_PATTERN = '(?:daily|everyday|every\\s+day|each\\s+day|weekly)';
+const LEADING_FREQUENCY_RE = new RegExp(`^(?:${FREQUENCY_WORD_PATTERN}\\b[\\s,:-]*)+`, 'i');
+const TRAILING_FREQUENCY_RE = new RegExp(`(?:[\\s,:-]*\\b${FREQUENCY_WORD_PATTERN})+\\s*$`, 'i');
+
+const PROPER_SKILL_NAMES: Readonly<Record<string, string>> = {
+  leetcode: 'LeetCode',
+  python: 'Python',
+  javascript: 'JavaScript',
+  typescript: 'TypeScript',
+  github: 'GitHub',
+  youtube: 'YouTube',
+  excel: 'Excel',
+  figma: 'Figma',
+  chatgpt: 'ChatGPT',
+  upsc: 'UPSC',
+  sql: 'SQL',
+  html: 'HTML',
+  css: 'CSS',
+  ai: 'AI',
+  ml: 'ML',
+  dsa: 'DSA',
+  'machine learning': 'Machine Learning',
+};
+
+/**
+ * Clean a learner-spoken skill title for add-skill: collapse whitespace, strip leading/trailing
+ * frequency words ("daily workout" -> "Workout") and keep proper nouns/casing.
+ */
+export function stripSkillFrequencyWords(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const original = raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (!original) return '';
+  let clean = original.replace(LEADING_FREQUENCY_RE, '').trim();
+  clean = clean.replace(TRAILING_FREQUENCY_RE, '').trim();
+  return clean.replace(/^[\s,:-]+|[\s,:-]+$/g, '').trim();
+}
+
+export function cleanSkillName(raw: unknown): string {
+  let clean = stripSkillFrequencyWords(raw);
+  if (!clean) return '';
+  clean = clean.slice(0, 60);
+  const proper = PROPER_SKILL_NAMES[clean.toLowerCase()];
+  if (proper) return proper;
+  if (/[A-Z]/.test(clean.slice(1))) return clean;
+  return clean.replace(/^[a-z]/, (letter) => letter.toUpperCase());
+}
+
+/** Case/punctuation/frequency-insensitive key for duplicate skill matching. */
+export function skillNameMatchKey(raw: unknown): string {
+  const clean = cleanSkillName(raw)
+    .toLowerCase()
+    .replace(/\b(?:daily|everyday|every\s+day|each\s+day|weekly)\b/gi, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  return clean;
 }
 
 export function skillTheme(themeKey: SkillThemeKey): Omit<SkillVisual, 'icon'> {

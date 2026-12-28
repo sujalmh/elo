@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { Ladder } from '@/lib/contracts';
 import {
   DEFAULT_ADD_SKILL_PLAN,
   addSkillSchema,
+  defaultFocusFor,
   onboardingCompleteSchema,
   updateSkillFocusSchema,
 } from '@/lib/services/profiles';
@@ -19,6 +21,26 @@ const BASE_SKILL = {
   name: 'Guitar',
   declaredLevel: 'some' as const,
 };
+
+describe('default focus for a new skill', () => {
+  it('always starts from Level 1 first can-do regardless of declared level', () => {
+    const ladder: Ladder = {
+      source: 'template',
+      starterTask: 'Try one chord.',
+      firstWeekPlan: 'Practise daily.',
+      cheatSheet: ['One', 'Two', 'Three'],
+      levels: ([1, 2, 3, 4, 5] as const).map((n) => ({
+        n,
+        title: `Level ${n}`,
+        canDo: [`Level ${n} idea one.`, `Level ${n} idea two.`, `Level ${n} idea three.`] as [string, string, string],
+        exampleProof: `Show level ${n}.`,
+      })),
+    };
+    expect(defaultFocusFor(ladder, 'new')).toBe('Level 1 idea one.');
+    expect(defaultFocusFor(ladder, 'some')).toBe('Level 1 idea one.');
+    expect(defaultFocusFor(ladder, 'comfortable')).toBe('Level 1 idea one.');
+  });
+});
 
 describe('focus freedom schema', () => {
   it('accepts a custom focus statement of 1–300 characters', () => {

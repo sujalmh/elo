@@ -221,6 +221,7 @@ export default function SkillsScreen() {
 
       <Sheet
         visible={addOpen}
+        fit
         onClose={() => {
           if (!addBusy) setAddOpen(false);
         }}

@@ -90,6 +90,34 @@ export function FieldDecor({
 }
 
 /**
+ * Painted foot for sparse colour fields: a cropped marigold, a kite and a leaf sprig along
+ * the bottom edge so a short screen still feels like a finished gouache page.
+ */
+export function FieldFoot({ tone = 'indigo' }: { tone?: 'indigo' | 'leaf' }) {
+  const starColor = tone === 'indigo' ? colors.butter : colors.white;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={styles.ffMarigold}>
+        <Marigold size={118} />
+      </View>
+      <View style={styles.ffLeaf}>
+        <LeafSprig size={64} />
+      </View>
+      <View style={styles.ffKite}>
+        <Kite size={38} />
+      </View>
+      <View style={styles.ffSpark1}>
+        <Sparkle size={14} color={starColor} opacity={0.85} />
+      </View>
+      <View style={styles.ffSpark2}>
+        <Sparkle size={10} color={starColor} opacity={0.6} />
+      </View>
+      <View style={styles.ffDot} />
+    </View>
+  );
+}
+
+/**
  * Season Trail — five tokens on a dotted path: done leaf checks, today's marigold flame,
  * upcoming dashed circles, missed vermilion crosses. Draws itself in with a short reveal.
  */
@@ -445,4 +473,19 @@ const styles = StyleSheet.create({
   fdStar: { position: 'absolute', top: 20, right: 18 },
   fdDotA: { position: 'absolute', top: 58, left: '38%', width: 6, height: 6, borderRadius: 3 },
   fdDotB: { position: 'absolute', top: 200, left: '12%', width: 5, height: 5, borderRadius: 2.5 },
+  /* FieldFoot: painted motifs anchored along the bottom of a colour field. */
+  ffMarigold: { position: 'absolute', bottom: -34, left: -30, opacity: 0.95 },
+  ffLeaf: { position: 'absolute', bottom: 16, right: -10, opacity: 0.9, transform: [{ rotate: '-14deg' }] },
+  ffKite: { position: 'absolute', bottom: 96, right: 34, opacity: 0.95, transform: [{ rotate: '10deg' }] },
+  ffSpark1: { position: 'absolute', bottom: 208, right: 84 },
+  ffSpark2: { position: 'absolute', bottom: 138, left: 118 },
+  ffDot: {
+    position: 'absolute',
+    bottom: 84,
+    left: '44%',
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: 'rgba(255,253,249,0.6)',
+  },
 });

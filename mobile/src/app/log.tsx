@@ -465,7 +465,7 @@ export default function LogPracticeScreen() {
             </Txt>
           ) : (
             <Txt variant="tiny" style={{ marginTop: 6 }}>
-              JPEG, PNG or WebP, up to 4 MB. Saved to today&apos;s practice log and proof card.
+              JPEG, PNG or WebP, up to 4 MB.
             </Txt>
           )}
 
@@ -488,9 +488,6 @@ export default function LogPracticeScreen() {
             loading={busy}
             style={{ marginTop: 22 }}
           />
-          <Txt variant="tiny" style={{ textAlign: 'center', marginTop: 10 }}>
-            Next you&apos;ll record a short spoken proof (or type it) for Ollie.
-          </Txt>
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

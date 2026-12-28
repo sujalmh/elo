@@ -1221,7 +1221,7 @@ export default function SkillDetailScreen() {
               {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
             </Text>
             <Text style={styles.ideasBtnSub} numberOfLines={1}>
-              Tap one to use it
+              {focusIdeasBusy ? 'Drafting three ideas…' : 'Tap one to use it'}
             </Text>
           </View>
           {focusIdeasBusy ? (
@@ -1235,8 +1235,7 @@ export default function SkillDetailScreen() {
             <View style={styles.ideasLoadingHead}>
               <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
               <View style={styles.flex}>
-                <Text style={styles.ideasLoadingTitle}>Ollie is drafting three fresh ideas…</Text>
-                <Text style={styles.ideasLoadingSub}>Fresh picks</Text>
+                <Text style={styles.ideasLoadingTitle}>Drafting three ideas…</Text>
               </View>
               <FluidBars
                 active

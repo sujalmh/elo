@@ -470,9 +470,11 @@ export default function CrewScreen() {
                 ))}
               </View>
             ) : null}
-            <Text style={styles.memberStackText} numberOfLines={1}>
-              {overview.members.length <= 1 ? 'No Crewmates yet' : `${overview.members.length} members`}
-            </Text>
+            {overview.members.length <= 1 ? (
+              <Text style={styles.memberStackText} numberOfLines={1}>
+                No Crewmates yet
+              </Text>
+            ) : null}
           </View>
           {crew.invite ? (
             <Pressable
@@ -647,14 +649,6 @@ export default function CrewScreen() {
         {activities.length === 0 ? (
           <View style={styles.groupEmpty}>
             <Txt variant="bodyMedium">No group activities yet.</Txt>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push('/activity-new?kind=group' as never)}
-              hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
-              style={styles.groupEmptyLink}
-            >
-              <Text style={styles.sectionLink}>Plan a Crew activity</Text>
-            </Pressable>
           </View>
         ) : (
           activities.map((activity) => (

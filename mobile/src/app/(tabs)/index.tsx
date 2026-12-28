@@ -12,7 +12,7 @@ import { LaunchScreen } from '@/components/LaunchScreen';
 import { Flame, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { CountUp, PressBounce, Reveal } from '@/components/painted/Motion';
-import { FieldDecor } from '@/components/painted/Scenes';
+import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -266,7 +266,16 @@ export default function TodayScreen() {
   const statusTone = TONE_BY_CTA[today.cta] ?? 'neutral';
 
   return (
-    <Screen bottomPad={96} background={colors.fieldLavender} decor={<FieldDecor tone="indigo" />}>
+    <Screen
+      bottomPad={96}
+      background={colors.fieldLavender}
+      decor={
+        <>
+          <FieldDecor tone="indigo" />
+          <FieldFoot tone="indigo" />
+        </>
+      }
+    >
       <View style={styles.page}>
         <View style={styles.topRow}>
           <Wordmark size={30} color={colors.ink} dot={colors.marigold} />

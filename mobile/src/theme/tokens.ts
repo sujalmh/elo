@@ -54,7 +54,8 @@ export const colors = {
   /* Ink + neutrals */
   ink: '#272838',
   inkSoft: '#5C5E72',
-  inkMuted: '#8C8DA1',
+  /* Muted captions still clear WCAG AA (>= 4.4:1) on cream, paper and every pastel field. */
+  inkMuted: '#5E6073',
   hairline: 'rgba(39,40,56,0.10)',
   line: 'rgba(39,40,56,0.08)',
   scrim: 'rgba(39,40,56,0.38)',

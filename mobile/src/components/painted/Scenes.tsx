@@ -15,19 +15,19 @@ import { useReducedMotion } from './Motion';
 /** A few quiet painted stars/marigolds/kites for full-bleed colour fields. */
 export function FieldDecor({
   tone = 'indigo',
-  sparkles = true,
+  withStars = true,
   style,
 }: {
   tone?: 'indigo' | 'vermilion' | 'butter' | 'leaf' | 'cream';
-  sparkles?: boolean;
+  withStars?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  /* Painted accents on pastel fields: butter/white sparkles and soft dots, never loud. */
+  /* Painted accents on pastel fields: butter/white star marks and soft dots, never loud. */
   const starColor = tone === 'cream' ? colors.marigold : tone === 'indigo' ? colors.butter : colors.white;
   const softColor = tone === 'cream' ? 'rgba(39,40,56,0.08)' : 'rgba(255,253,249,0.55)';
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-      {sparkles ? (
+      {withStars ? (
         <>
           <View style={styles.fd1}>
             <Sparkle size={16} color={starColor} opacity={0.9} />

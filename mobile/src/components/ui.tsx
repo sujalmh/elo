@@ -475,6 +475,9 @@ export function Btn({
   const h = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
   const fs = size === 'lg' ? 17.5 : size === 'md' ? 15.5 : 14;
   const isDisabled = disabled || loading;
+  /* Disabled (unchanged/empty) buttons switch to a legible muted paper look instead of faded
+     opacity; a loading button keeps its active colours and shows a spinner. */
+  const isMuted = disabled && !loading;
   const isSecondary = variant === 'secondary';
   const isGhost = variant === 'ghost';
   const borderWidth = isGhost ? 0 : isSecondary ? 1.5 : 2;
@@ -488,6 +491,7 @@ export function Btn({
       accessibilityLabel={label}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
+      hitSlop={size === 'sm' ? 6 : undefined}
       onPress={onPress}
       onPressIn={() => pressTo(1)}
       onPressOut={() => pressTo(0)}
@@ -495,8 +499,8 @@ export function Btn({
         styles.btn,
         {
           height: h,
-          backgroundColor: v.bg,
-          borderColor: colors.ink,
+          backgroundColor: isMuted ? colors.paper : v.bg,
+          borderColor: isMuted ? colors.inkSoft : colors.ink,
           borderWidth,
           paddingHorizontal: size === 'sm' ? 14 : 20,
           alignSelf: full ? 'stretch' : 'flex-start',
@@ -506,7 +510,7 @@ export function Btn({
           ],
         },
         shadowStyle,
-        isDisabled && { opacity: 0.48 },
+        loading && { opacity: 0.85 },
         style,
       ]}
     >
@@ -515,7 +519,7 @@ export function Btn({
       ) : icon ? (
         icon
       ) : null}
-      <Text style={[styles.btnText, { color: v.fg, fontSize: fs }]} numberOfLines={1}>
+      <Text style={[styles.btnText, { color: isMuted ? colors.inkSoft : v.fg, fontSize: fs }]} numberOfLines={1}>
         {label}
       </Text>
     </AnimatedPressable>
@@ -554,17 +558,23 @@ export function Chip({
         styles.chip,
         small && styles.chipSmall,
         {
-          backgroundColor: selected ? selectedBg : colors.cream,
-          borderColor: colors.ink,
+          backgroundColor: disabled ? colors.paper : selected ? selectedBg : colors.cream,
+          borderColor: disabled ? colors.inkSoft : colors.ink,
           borderWidth: 1.5,
-          opacity: disabled ? 0.45 : 1,
         },
         pressed && styles.btnPressed,
         style,
       ]}
     >
       {leading}
-      <Text style={[styles.chipText, small && { fontSize: 13 }, { color: selected ? selectedFg : colors.ink }]} numberOfLines={1}>
+      <Text
+        style={[
+          styles.chipText,
+          small && { fontSize: 13 },
+          { color: disabled ? colors.inkSoft : selected ? selectedFg : colors.ink },
+        ]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
     </Pressable>

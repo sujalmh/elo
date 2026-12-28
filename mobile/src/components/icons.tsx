@@ -1,7 +1,6 @@
 import React from 'react';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 import { colors } from '@/theme/tokens';
-import type { SkillIconKey } from '@/api/contracts';
 
 interface IconProps {
   size?: number;
@@ -176,23 +175,6 @@ export function LeafCheck({ size = 20 }: { size?: number }) {
       <Path d="M6 10.2 L8.8 12.8 L13.4 6.8" fill="none" stroke={colors.cream} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
-}
-
-const SKILL_EMOJI: Record<SkillIconKey, string> = {
-  guitar: '🎸',
-  python: '🐍',
-  upsc: '📜',
-  cooking: '🍳',
-  fitness: '🏋️',
-  tamil: '🗣️',
-  music: '🎵',
-  art: '🎨',
-  book: '📚',
-  custom: '✨',
-};
-
-export function skillEmoji(icon: SkillIconKey | null | undefined): string {
-  return SKILL_EMOJI[icon ?? 'custom'] ?? '✨';
 }
 
 export { Ellipse };

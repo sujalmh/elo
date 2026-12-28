@@ -516,7 +516,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  skillEmoji: { fontSize: 21, lineHeight: 25 },
   skillChips: { gap: 8, paddingTop: 12, paddingBottom: 2 },
   skillChip: {
     flexDirection: 'row',

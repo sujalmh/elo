@@ -52,8 +52,9 @@ function RootNavigator() {
         <Stack.Screen name="recorder" options={{ animation: 'fade' }} />
         <Stack.Screen name="ollie/[proofId]" options={{ animation: 'fade' }} />
         <Stack.Screen name="receipt/[proofId]" options={{ animation: 'fade' }} />
-        {/* Shared-element hero morph in-screen; native swipe disabled so edge swipe reverses too. */}
-        <Stack.Screen name="skill/[id]" options={{ animation: 'fade', animationDuration: 140, gestureEnabled: false }} />
+        {/* Shared-element hero morph runs in-screen; the native edge-swipe back gesture stays
+            alive (iOS muscle memory) alongside the custom Back button + Android hardware back. */}
+        <Stack.Screen name="skill/[id]" options={{ animation: 'fade', animationDuration: 140 }} />
         <Stack.Screen name="activity-new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="reading/[skillId]" options={{ animation: 'fade' }} />
       </Stack>

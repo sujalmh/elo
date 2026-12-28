@@ -18,6 +18,7 @@ import type {
   ReadingStatus,
 } from '@/api/contracts';
 import { colors, fonts } from '@/theme/tokens';
+import { SkillGlyph } from '@/components/painted/Glyphs';
 import {
   Badge,
   Btn,
@@ -56,7 +57,7 @@ function BookCover({ entry, size = 'md' }: { entry: ReadingEntry; size?: 'sm' | 
   }
   return (
     <View style={[styles.cover, styles.coverFallback, small && styles.coverSm]}>
-      <Txt style={{ fontSize: small ? 18 : 26 }}>📖</Txt>
+      <SkillGlyph icon="book" size={small ? 22 : 32} />
     </View>
   );
 }
@@ -584,7 +585,7 @@ export default function ReadingScreen() {
                       <Image source={{ uri: rec.coverUrl }} style={styles.recCover} resizeMode="cover" />
                     ) : (
                       <View style={[styles.recCover, styles.coverFallback]}>
-                        <Txt style={{ fontSize: 18 }}>📖</Txt>
+                        <SkillGlyph icon="book" size={24} />
                       </View>
                     )}
                     <View style={styles.flex}>
@@ -705,7 +706,7 @@ export default function ReadingScreen() {
                   <Image source={{ uri: book.coverUrl }} style={styles.resultCover} />
                 ) : (
                   <View style={[styles.resultCover, styles.coverFallback]}>
-                    <Txt style={{ fontSize: 16 }}>📖</Txt>
+                    <SkillGlyph icon="book" size={20} />
                   </View>
                 )}
                 <View style={styles.flex}>

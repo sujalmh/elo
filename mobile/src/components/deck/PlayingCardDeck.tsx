@@ -11,7 +11,12 @@ import { useReducedMotion } from '@/components/painted/Motion';
 import { Star4 } from '@/components/painted/Motifs';
 import { colors } from '@/theme/tokens';
 import { EASE_OUT } from '@/theme/motion';
-import { deckLayerForIndex, type DeckLayer } from './deckLayers';
+import {
+  deckDragEndpoints,
+  deckRestPoseForLayer,
+  deckRoleForIndex,
+  deckWrapEnterPose,
+} from './deckLayers';
 
 /** Page gutter the deck bleeds over (Screen's 20pt horizontal padding). */
 const PAGE_GUTTER = 20;
@@ -20,17 +25,6 @@ const FLING_DURATION = 190;
 const WRAP_DURATION = 250;
 const HEIGHT_DURATION = 200;
 const FLING_X_FACTOR = 1.25;
-const WRAP_START_X_FACTOR = 0.75;
-
-/** Rest poses for the two back layers. Phase 2 ends at exactly these values. */
-const LAYER_REST = {
-  layer1: { y: 16, scale: 0.96, rotate: 1.5 },
-  layer2: { y: 30, scale: 0.92, rotate: -1.5 },
-  hidden: { y: 38, scale: 0.88 },
-} as const;
-
-/** The just-swiped card starts off the right edge, behind the deck. */
-const WRAP_ENTER = { y: -6, scale: 0.94, rotate: 9, opacity: 0.9 } as const;
 
 type ResetKey = string | number | null | undefined;
 
@@ -333,16 +327,19 @@ export function PlayingCardDeck<T>({
     outputRange: [frontDrop, 0],
     extrapolate: 'clamp',
   });
+  const wrapEnter = deckWrapEnterPose(width);
   const wrapTranslateX = wrapProgress.interpolate({
     inputRange: [0, 1],
-    outputRange: [width * WRAP_START_X_FACTOR, 0],
+    outputRange: [wrapEnter.translateX, 0],
   });
 
   const cards = data.map((item, index) => {
     const key = keyExtractor(item, index);
-    const layer: DeckLayer = deckLayerForIndex(index, activeIndex, count);
-    const isFront = layer === 0;
-    const isWrapped = wrapping && key === wrappingKey;
+    const { role, layer, zIndex } = deckRoleForIndex(index, activeIndex, count, {
+      phase: wrapping ? 'wrap' : 'drag',
+      wrapped: wrapping && key === wrappingKey,
+    });
+    const isFront = role === 'front';
 
     let transform: Animated.WithAnimatedValue<ViewStyle>['transform'];
     let opacity: Animated.WithAnimatedValue<number> | number;
@@ -361,104 +358,77 @@ export function PlayingCardDeck<T>({
         ];
         opacity = frontOpacity;
       }
-    } else if (isWrapped) {
-      const rest = layer === 1 ? LAYER_REST.layer1 : LAYER_REST.layer2;
+    } else if (role === 'wrapped') {
+      const rest = deckRestPoseForLayer(layer);
       transform = [
         { translateX: wrapTranslateX },
         {
           translateY: wrapProgress.interpolate({
             inputRange: [0, 1],
-            outputRange: [WRAP_ENTER.y, rest.y],
+            outputRange: [wrapEnter.translateY, rest.translateY],
           }),
         },
         {
           scale: wrapProgress.interpolate({
             inputRange: [0, 1],
-            outputRange: [WRAP_ENTER.scale, rest.scale],
+            outputRange: [wrapEnter.scale, rest.scale],
           }),
         },
         {
           rotate: wrapProgress.interpolate({
             inputRange: [0, 1],
-            outputRange: [`${WRAP_ENTER.rotate}deg`, `${rest.rotate}deg`],
+            outputRange: [`${wrapEnter.rotate}deg`, `${rest.rotate}deg`],
           }),
         },
       ];
       opacity = wrapProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [WRAP_ENTER.opacity, 1],
+        outputRange: [wrapEnter.opacity, rest.opacity],
       });
       coverOpacity = 1;
-    } else if (layer === 1) {
-      if (wrapping) {
-        transform = [
-          { translateY: LAYER_REST.layer1.y },
-          { scale: LAYER_REST.layer1.scale },
-          { rotate: `${LAYER_REST.layer1.rotate}deg` },
-        ];
-        opacity = 1;
-      } else {
-        transform = [
-          {
-            translateY: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [LAYER_REST.layer1.y, 0],
-            }),
-          },
-          {
-            scale: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [LAYER_REST.layer1.scale, 1],
-            }),
-          },
-          {
-            rotate: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [`${LAYER_REST.layer1.rotate}deg`, '0deg'],
-            }),
-          },
-        ];
-        opacity = 1;
-        coverOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-      }
-    } else if (layer === 2) {
-      if (wrapping) {
-        transform = [
-          { translateY: LAYER_REST.layer2.y },
-          { scale: LAYER_REST.layer2.scale },
-          { rotate: `${LAYER_REST.layer2.rotate}deg` },
-        ];
-        opacity = 1;
-      } else {
-        transform = [
-          {
-            translateY: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [LAYER_REST.layer2.y, LAYER_REST.layer1.y],
-            }),
-          },
-          {
-            scale: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [LAYER_REST.layer2.scale, LAYER_REST.layer1.scale],
-            }),
-          },
-          {
-            rotate: progress.interpolate({
-              inputRange: [0, 1],
-              outputRange: [`${LAYER_REST.layer2.rotate}deg`, `${LAYER_REST.layer1.rotate}deg`],
-            }),
-          },
-        ];
-        opacity = 1;
-      }
-    } else {
+    } else if (wrapping) {
+      /* Non-wrapped cards sit at their new-order rest poses while the swiped card wraps in.
+         These match every card's phase-1 progress-1 pose exactly (continuity at promote). */
+      const rest = deckRestPoseForLayer(layer);
       transform = [
-        { translateY: LAYER_REST.hidden.y },
-        { scale: LAYER_REST.hidden.scale },
-        { rotate: '0deg' },
+        { translateY: rest.translateY },
+        { scale: rest.scale },
+        { rotate: `${rest.rotate}deg` },
       ];
-      opacity = 0;
+      opacity = rest.opacity;
+      coverOpacity = rest.coverOpacity;
+    } else {
+      /* Drag/fling interpolation: next -> front, preLayer1 -> layer1, back -> layer1
+         (3-card decks) or fadingBack -> hidden (4+ card decks). */
+      const { from, to } = deckDragEndpoints(role);
+      transform = [
+        {
+          translateY: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [from.translateY, to.translateY],
+          }),
+        },
+        {
+          scale: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [from.scale, to.scale],
+          }),
+        },
+        {
+          rotate: progress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [`${from.rotate}deg`, `${to.rotate}deg`],
+          }),
+        },
+      ];
+      opacity = progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [from.opacity, to.opacity],
+      });
+      coverOpacity = progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [from.coverOpacity, to.coverOpacity],
+      });
     }
 
     return (
@@ -470,7 +440,7 @@ export function PlayingCardDeck<T>({
         pointerEvents={isFront ? 'auto' : 'none'}
         style={[
           styles.card,
-          { width: cardWidth, zIndex: count - layer, opacity },
+          { width: cardWidth, zIndex, opacity },
           { transform },
         ]}
       >

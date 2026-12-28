@@ -2,6 +2,7 @@ import React, { useEffect, useId, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { colors, fonts, shadows } from '@/theme/tokens';
+import { DUR, EASE_OUT } from '@/theme/motion';
 import { MicIcon } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { PulseRings, useReducedMotion } from '@/components/painted/Motion';
@@ -58,7 +59,12 @@ export function OllieAssistantPill({
 
   const pressTo = (value: number) => {
     if (reduced) return;
-    Animated.spring(scale, { toValue: value, useNativeDriver: true, speed: 42, bounciness: 7 }).start();
+    Animated.timing(scale, {
+      toValue: value,
+      duration: value < 1 ? DUR.press : 140,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    }).start();
   };
 
   const glowOpacity = breath.interpolate({

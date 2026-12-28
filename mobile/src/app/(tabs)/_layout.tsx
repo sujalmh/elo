@@ -1,5 +1,4 @@
 import React from 'react';
-import { Easing } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Tabs, type BottomTabNavigationOptions } from 'expo-router/js-tabs';
 import { Dock } from '@/components/Dock';
@@ -7,6 +6,7 @@ import { LaunchScreen } from '@/components/LaunchScreen';
 import { useReducedMotion } from '@/components/painted/Motion';
 import { ErrorState, Screen } from '@/components/ui';
 import { colors } from '@/theme/tokens';
+import { EASE_OUT } from '@/theme/motion';
 import { useAuth } from '@/state/auth';
 
 /**
@@ -17,7 +17,7 @@ import { useAuth } from '@/state/auth';
  */
 const TAB_FADE_SPEC: NonNullable<BottomTabNavigationOptions['transitionSpec']> = {
   animation: 'timing',
-  config: { duration: 300, easing: Easing.out(Easing.cubic) },
+  config: { duration: 280, easing: EASE_OUT },
 };
 
 const tabFadeThroughInterpolator: NonNullable<BottomTabNavigationOptions['sceneStyleInterpolator']> = ({

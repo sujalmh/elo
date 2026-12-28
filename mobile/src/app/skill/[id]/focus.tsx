@@ -1,5 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
@@ -11,17 +18,16 @@ import {
   Card,
   ErrorBanner,
   ErrorState,
-  Field,
+  NoticeBanner,
   Screen,
   Seal,
   SectionHeader,
-  Sheet,
   TopBar,
   Txt,
 } from '@/components/ui';
 import { CheckIcon, LeafCheck } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
-import { FluidBars, Reveal, SkeletonPulse, ThinkingOrbit } from '@/components/painted/Motion';
+import { FluidBars, SkeletonPulse, ThinkingOrbit } from '@/components/painted/Motion';
 import { extractFocusIdeas, focusIdeasPrompt } from '@/lib/ollie';
 import { rebaseTwoMinPlan } from '@/lib/twoMinPlan';
 
@@ -34,13 +40,31 @@ export default function SkillFocusScreen() {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [focusBusy, setFocusBusy] = useState(false);
-  const [focusOpen, setFocusOpen] = useState(false);
-  const [draftFocus, setDraftFocus] = useState('');
   const [focusSaving, setFocusSaving] = useState(false);
   const [focusError, setFocusError] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [inputFocused, setInputFocused] = useState(false);
   const [focusIdeas, setFocusIdeas] = useState<string[]>([]);
   const [focusIdeasBusy, setFocusIdeasBusy] = useState(false);
   const [focusIdeasError, setFocusIdeasError] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  /* Draft stays in sync with the saved focus keyed by skill id + saved text: background refetches
+     with the same saved focus never overwrite what the learner is typing. */
+  const savedFocus = overview?.skill.focusMilestone ?? '';
+  const skillKey = overview?.skill.id ?? skillId;
+  const syncKey = `${skillKey}::${savedFocus}`;
+  const [draftState, setDraftState] = useState<{ key: string; text: string }>(() => ({
+    key: syncKey,
+    text: savedFocus,
+  }));
+  const draftFocus = draftState.key === syncKey ? draftState.text : savedFocus;
 
   const isSelected = useMemo(() => {
     if (!skillId) return false;
@@ -52,6 +76,18 @@ export default function SkillFocusScreen() {
     if (router.canGoBack()) router.back();
     else router.replace(`/skill/${encodeURIComponent(skillId)}` as never);
   }, [skillId]);
+
+  const updateDraft = (text: string) => {
+    setDraftState({ key: syncKey, text });
+    if (focusError) setFocusError(null);
+    if (saveNotice) setSaveNotice(null);
+  };
+
+  const selectFocusText = (text: string) => {
+    setDraftState({ key: syncKey, text });
+    if (focusError) setFocusError(null);
+    if (saveNotice) setSaveNotice(null);
+  };
 
   const makeFocus = async () => {
     if (!skillId || focusBusy || isSelected) return;
@@ -68,16 +104,6 @@ export default function SkillFocusScreen() {
     }
   };
 
-  const openFocus = () => {
-    if (!overview) return;
-    setDraftFocus(overview.skill.focusMilestone);
-    setFocusError(null);
-    setFocusIdeas([]);
-    setFocusIdeasError(null);
-    setFocusIdeasBusy(false);
-    setFocusOpen(true);
-  };
-
   const saveFocus = async () => {
     if (!overview || focusSaving) return;
     const nextFocus = draftFocus.trim().replace(/\s+/g, ' ');
@@ -89,25 +115,29 @@ export default function SkillFocusScreen() {
       setFocusError('Keep your focus to 300 characters or fewer.');
       return;
     }
+    const savedCurrent = overview.skill.focusMilestone;
+    if (nextFocus === savedCurrent.trim()) return;
     setFocusSaving(true);
     setFocusError(null);
-    const previousFocus = overview.skill.focusMilestone;
+    setSaveNotice(null);
     try {
       const updated = await updateSkillFocus({ skillId: overview.skill.id, focusMilestone: nextFocus });
-      const savedFocus = updated?.skill?.focusMilestone?.trim() || nextFocus;
+      const savedNext = updated?.skill?.focusMilestone?.trim() || nextFocus;
       updateOverview((prev) => {
         if (!prev || prev.skill.id !== overview.skill.id) return prev;
         /* Optimistically refresh the focus and the 2-minute card together so neither shows the
            old focus while the follow-up load() is in flight. */
         return {
           ...prev,
-          skill: { ...prev.skill, focusMilestone: savedFocus },
-          twoMinPlan: rebaseTwoMinPlan(prev.twoMinPlan, previousFocus, savedFocus),
+          skill: { ...prev.skill, focusMilestone: savedNext },
+          twoMinPlan: rebaseTwoMinPlan(prev.twoMinPlan, savedCurrent, savedNext),
         };
       });
-      setDraftFocus(savedFocus);
-      setFocusOpen(false);
+      setDraftState({ key: `${overview.skill.id}::${savedNext}`, text: savedNext });
       setFocusSaving(false);
+      setSaveNotice('Focus saved.');
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+      noticeTimer.current = setTimeout(() => setSaveNotice(null), 2600);
       await load();
       await refreshBootstrap();
     } catch (err) {
@@ -136,11 +166,11 @@ export default function SkillFocusScreen() {
         setFocusIdeasError("Couldn't load ideas. Try again.");
       }
     } catch (err) {
-      // Keep the sheet useful offline: varied ladder picks (never the current focus) instead of a dead end.
+      // Keep the ideas useful offline: varied ladder picks (never the current focus).
       const fallback = extractFocusIdeas('', [], canDos, skillForIdeas.focusMilestone);
       setFocusIdeas(fallback);
       setFocusIdeasError(
-        fallback.length > 0 ? `Offline. Showing ladder picks. (${errorMessage(err)})` : errorMessage(err),
+        fallback.length > 0 ? 'Offline. Showing ladder picks.' : errorMessage(err),
       );
     } finally {
       setFocusIdeasBusy(false);
@@ -176,7 +206,6 @@ export default function SkillFocusScreen() {
   }
 
   const skill = overview.skill;
-  const canDos = skill.ladder.levels.flatMap((level) => level.canDo);
   const trimmedDraftFocus = draftFocus.trim().replace(/\s+/g, ' ');
   const focusUnchanged = trimmedDraftFocus === skill.focusMilestone.trim();
 
@@ -184,8 +213,7 @@ export default function SkillFocusScreen() {
     <Screen bottomPad={48}>
       <TopBar title="Focus & ladder" onBack={goBack} />
 
-      {/* Current focus */}
-      <View testID="skill-focus-panel">
+      {/* Directly editable focus */}
       <Card tone="cream" style={styles.focusCard}>
         <View style={styles.rowBetween}>
           <View style={styles.focusEyebrowRow}>
@@ -194,47 +222,142 @@ export default function SkillFocusScreen() {
               YOUR FOCUS
             </Txt>
           </View>
-          <Pressable
-            onPress={openFocus}
-            hitSlop={14}
-            accessibilityRole="button"
-            testID="skill-focus-change"
-            style={styles.changeBtn}
-          >
-            <Txt variant="label" color={colors.indigoDeep} style={{ textDecorationLine: 'underline' }}>
-              Change focus
-            </Txt>
-          </Pressable>
-        </View>
-        <Reveal key={skill.focusMilestone || 'empty-focus'} y={6} duration={300}>
-          <Text style={styles.focusStatement}>
-            {skill.focusMilestone || 'No focus set yet.'}
-          </Text>
-        </Reveal>
-        <View style={styles.focusRow}>
           {isSelected ? (
             <View style={styles.selectedRow}>
               <CheckIcon size={15} color={colors.leafDeep} />
               <Text style={styles.selectedText}>Today&apos;s focus</Text>
             </View>
-          ) : (
-            <Btn
-              label={focusBusy ? 'Focusing…' : "Make this Today's focus"}
-              variant="indigo"
-              size="md"
-              loading={focusBusy}
-              onPress={() => void makeFocus()}
-              style={{ flexGrow: 1 }}
-            />
-          )}
+          ) : null}
         </View>
+        <TextInput
+          testID="skill-focus-input"
+          accessibilityLabel="Your focus"
+          value={draftFocus}
+          onChangeText={updateDraft}
+          placeholder="Type your focus…"
+          placeholderTextColor={colors.inkMuted}
+          multiline
+          maxLength={300}
+          editable={!focusSaving}
+          textAlignVertical="top"
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => setInputFocused(false)}
+          style={[styles.focusInput, inputFocused && styles.focusInputFocused]}
+        />
+        <Text style={styles.counter}>{draftFocus.length}/300</Text>
+        {focusError ? (
+          <View style={{ marginTop: 8 }}>
+            <ErrorBanner message={focusError} />
+          </View>
+        ) : null}
+        <Btn
+          testID="skill-focus-save"
+          label={focusSaving ? 'Saving focus…' : 'Save focus'}
+          variant="indigo"
+          size="md"
+          onPress={() => void saveFocus()}
+          loading={focusSaving}
+          disabled={!trimmedDraftFocus || trimmedDraftFocus.length > 300 || focusUnchanged}
+          style={{ marginTop: 10 }}
+        />
+        {saveNotice ? (
+          <View style={{ marginTop: 10 }}>
+            <NoticeBanner tone="success" message={saveNotice} />
+          </View>
+        ) : null}
+        {!isSelected ? (
+          <Btn
+            label={focusBusy ? 'Focusing…' : "Make this Today's focus"}
+            variant="secondary"
+            size="md"
+            loading={focusBusy}
+            onPress={() => void makeFocus()}
+            style={{ marginTop: 10 }}
+          />
+        ) : null}
         {actionError ? (
           <View style={{ marginTop: 10 }}>
             <ErrorBanner message={actionError} />
           </View>
         ) : null}
       </Card>
-      </View>
+
+      {/* Ask Ollie for ideas (fills the draft; Save is always manual) */}
+      <Pressable
+        testID="skill-focus-ideas"
+        accessibilityRole="button"
+        accessibilityLabel="Ask Ollie for focus ideas"
+        onPress={() => void askOllieForFocusIdeas()}
+        disabled={focusIdeasBusy}
+        style={({ pressed }) => [styles.ideasBtn, pressed && { opacity: 0.88 }]}
+      >
+        <View style={styles.ideasOrb}>
+          <OllieStamp size={27} />
+        </View>
+        <Text style={styles.ideasBtnTitle}>
+          {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
+        </Text>
+        {focusIdeasBusy ? (
+          <ThinkingOrbit size={24} color={colors.vermilion} accent={colors.marigold} />
+        ) : (
+          <Text style={styles.ideasSpark}>✦</Text>
+        )}
+      </Pressable>
+      {focusIdeasBusy ? (
+        <View style={styles.ideasLoading} testID="skill-focus-ideas-loading">
+          <View style={styles.ideasLoadingHead}>
+            <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
+            <View style={styles.flex}>
+              <Text style={styles.ideasLoadingTitle}>Drafting three ideas…</Text>
+            </View>
+            <FluidBars
+              active
+              bars={8}
+              height={18}
+              barWidth={2.5}
+              gap={2}
+              color={colors.inkMuted}
+              activeColor={colors.vermilion}
+              seed={11}
+            />
+          </View>
+          <SkeletonPulse style={styles.ideasSkeletonWrap}>
+            <View style={[styles.ideaSkeleton, { width: '94%' }]} />
+            <View style={[styles.ideaSkeleton, { width: '86%' }]} />
+            <View style={[styles.ideaSkeleton, { width: '90%' }]} />
+          </SkeletonPulse>
+        </View>
+      ) : null}
+      {focusIdeasError ? (
+        <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
+          {focusIdeasError}
+        </Txt>
+      ) : null}
+      {focusIdeas.length > 0 ? (
+        <View style={styles.ideasList} testID="skill-focus-ideas-list">
+          {focusIdeas.map((idea, index) => {
+            const selected = trimmedDraftFocus === idea;
+            return (
+              <Pressable
+                key={`${idea}-${index}`}
+                testID={`skill-focus-idea-${index}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => selectFocusText(idea)}
+                style={[styles.ideaCard, selected && styles.ideaCardOn]}
+              >
+                <View style={styles.ideaNum}>
+                  <Text style={styles.ideaNumText}>{index + 1}</Text>
+                </View>
+                <Txt variant={selected ? 'bodyMedium' : 'small'} style={styles.flex}>
+                  {idea}
+                </Txt>
+                {selected ? <CheckIcon size={16} /> : <Text style={styles.ideaPlus}>+</Text>}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
 
       {/* Two-minute plan */}
       <Card tone="mintSoft" style={{ marginTop: 16 }}>
@@ -261,7 +384,7 @@ export default function SkillFocusScreen() {
         </Pressable>
       </Card>
 
-      {/* Ladder */}
+      {/* Ladder — tap a line to fill the draft (no auto-save) */}
       <SectionHeader title="Your ladder" />
       {skill.ladder.levels.map((level) => (
         <Card key={level.n} tone="cream" style={styles.ladderCard}>
@@ -271,17 +394,25 @@ export default function SkillFocusScreen() {
               {level.title}
             </Txt>
           </View>
-          <View style={{ marginTop: 8, gap: 6 }}>
+          <View style={{ marginTop: 8, gap: 4 }}>
             {level.canDo.map((statement) => {
-              const current = statement === skill.focusMilestone;
+              const saved = statement === skill.focusMilestone;
+              const selected = trimmedDraftFocus === statement;
               return (
-                <View key={statement} style={[styles.canDoRow, current && styles.canDoRowCurrent]}>
-                  <View style={[styles.bullet, current && { backgroundColor: colors.ink }]} />
-                  <Txt variant={current ? 'bodyMedium' : 'small'} style={styles.flex}>
+                <Pressable
+                  key={statement}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => selectFocusText(statement)}
+                  style={[styles.canDoRow, selected && styles.canDoRowCurrent]}
+                >
+                  <View style={[styles.bullet, selected && { backgroundColor: colors.ink }]} />
+                  <Txt variant={selected ? 'bodyMedium' : 'small'} style={styles.flex}>
                     {statement}
                   </Txt>
-                  {current ? <Text style={styles.focusTagText}>FOCUS</Text> : null}
-                </View>
+                  {saved ? <Text style={styles.focusTagText}>FOCUS</Text> : null}
+                  {selected ? <CheckIcon size={16} /> : <Text style={styles.canDoPlus}>+</Text>}
+                </Pressable>
               );
             })}
           </View>
@@ -314,172 +445,6 @@ export default function SkillFocusScreen() {
           ) : null}
         </Card>
       ) : null}
-
-      {/* Focus sheet — free-text focus + Ollie ideas + ladder quick picks */}
-      <Sheet
-        visible={focusOpen}
-        onClose={() => {
-          if (!focusSaving) setFocusOpen(false);
-        }}
-        title="Choose a focus"
-        footer={
-          <>
-            {focusError ? <ErrorBanner message={focusError} /> : null}
-            <Btn
-              testID="skill-focus-save"
-              label={focusSaving ? 'Saving focus…' : 'Save focus'}
-              onPress={() => void saveFocus()}
-              loading={focusSaving}
-              disabled={!trimmedDraftFocus || trimmedDraftFocus.length > 300 || focusUnchanged}
-            />
-          </>
-        }
-      >
-        <Txt variant="small" style={{ marginBottom: 10 }}>
-          Write your own focus, or pick one below.
-        </Txt>
-        <Field
-          testID="skill-focus-input"
-          label="Write my own focus"
-          value={draftFocus}
-          onChangeText={(text) => {
-            setDraftFocus(text);
-            if (focusError) setFocusError(null);
-          }}
-          placeholder="e.g. Play one full song without stopping"
-          multiline
-          maxLength={300}
-          hint={`${draftFocus.trim().length}/300 characters`}
-          editable={!focusSaving}
-          inputStyle={styles.focusInput}
-        />
-
-        <Pressable
-          testID="skill-focus-ideas"
-          accessibilityRole="button"
-          accessibilityLabel="Ask Ollie for focus ideas"
-          onPress={() => void askOllieForFocusIdeas()}
-          disabled={focusIdeasBusy}
-          style={({ pressed }) => [styles.ideasBtn, pressed && { opacity: 0.88 }]}
-        >
-          <View style={styles.ideasOrb}>
-            <OllieStamp size={27} />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.ideasBtnTitle}>
-              {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
-            </Text>
-            <Text style={styles.ideasBtnSub} numberOfLines={1}>
-              {focusIdeasBusy ? 'Drafting three ideas…' : 'Tap one to use it'}
-            </Text>
-          </View>
-          {focusIdeasBusy ? (
-            <ThinkingOrbit size={24} color={colors.vermilion} accent={colors.marigold} />
-          ) : (
-            <Text style={styles.ideasSpark}>✦</Text>
-          )}
-        </Pressable>
-        {focusIdeasBusy ? (
-          <View style={styles.ideasLoading} testID="skill-focus-ideas-loading">
-            <View style={styles.ideasLoadingHead}>
-              <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
-              <View style={styles.flex}>
-                <Text style={styles.ideasLoadingTitle}>Drafting three ideas…</Text>
-              </View>
-              <FluidBars
-                active
-                bars={8}
-                height={18}
-                barWidth={2.5}
-                gap={2}
-                color={colors.inkMuted}
-                activeColor={colors.vermilion}
-                seed={11}
-              />
-            </View>
-            <SkeletonPulse style={styles.ideasSkeletonWrap}>
-              <View style={[styles.ideaSkeleton, { width: '94%' }]} />
-              <View style={[styles.ideaSkeleton, { width: '86%' }]} />
-              <View style={[styles.ideaSkeleton, { width: '90%' }]} />
-            </SkeletonPulse>
-          </View>
-        ) : null}
-        {focusIdeasError ? (
-          <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
-            {focusIdeasError}
-          </Txt>
-        ) : null}
-        {focusIdeas.length > 0 ? (
-          <View style={styles.ideasList} testID="skill-focus-ideas-list">
-            <Txt variant="eyebrow" style={{ marginBottom: 6 }}>
-              Ollie&apos;s ideas · tap to use
-            </Txt>
-            {focusIdeas.map((idea, index) => {
-              const selected = trimmedDraftFocus === idea;
-              return (
-                <Reveal key={`${idea}-${index}`} delay={index * 70} y={8}>
-                  <Pressable
-                    testID={`skill-focus-idea-${index}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      setDraftFocus(idea);
-                      if (focusError) setFocusError(null);
-                    }}
-                    style={[styles.ideaCard, selected && styles.ideaCardOn]}
-                  >
-                    <View style={styles.ideaNum}>
-                      <Text style={styles.ideaNumText}>{index + 1}</Text>
-                    </View>
-                    <Txt variant={selected ? 'bodyMedium' : 'small'} style={styles.flex}>
-                      {idea}
-                    </Txt>
-                    {selected ? <CheckIcon size={16} /> : <Text style={styles.ideaPlus}>+</Text>}
-                  </Pressable>
-                </Reveal>
-              );
-            })}
-          </View>
-        ) : null}
-
-        <View style={styles.ladderDivider}>
-          <View style={styles.ladderLine} />
-          <Txt variant="eyebrow">From your ladder · quick picks</Txt>
-          <View style={styles.ladderLine} />
-        </View>
-        {skill.ladder.levels.map((level) => (
-          <View key={level.n} style={{ marginBottom: 12 }}>
-            <Txt variant="eyebrow" style={{ marginBottom: 6 }}>
-              Level {level.n} · {level.title}
-            </Txt>
-            {level.canDo.map((statement) => {
-              const selected = draftFocus === statement;
-              return (
-                <Pressable
-                  key={statement}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    setDraftFocus(statement);
-                    setFocusError(null);
-                  }}
-                  style={[styles.focusOption, selected && styles.focusOptionOn]}
-                >
-                  <Txt variant={selected ? 'bodyMedium' : 'small'} style={styles.flex}>
-                    {statement}
-                  </Txt>
-                  {selected ? <CheckIcon size={17} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-        {canDos.length === 0 ? (
-          <Txt variant="body">No ladder statements available yet for this skill.</Txt>
-        ) : null}
-        {/* Keep the last ladder quick pick clear of the pinned Save footer. */}
-        <View style={{ height: 28 }} />
-      </Sheet>
     </Screen>
   );
 }
@@ -487,48 +452,62 @@ export default function SkillFocusScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   focusCard: { marginTop: 8 },
   focusEyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   focusStar: { fontFamily: fonts.bold, fontSize: 12, lineHeight: 14, color: colors.vermilionDeep },
   focusEyebrow: { letterSpacing: 0.8 },
-  changeBtn: { paddingVertical: 4, paddingLeft: 8 },
-  focusStatement: {
-    fontFamily: fonts.display,
-    fontWeight: '700',
-    fontSize: 22,
-    lineHeight: 28,
-    color: colors.ink,
-    marginTop: 6,
-  },
-  focusRow: { flexDirection: 'row', marginTop: 12, alignItems: 'center' },
   selectedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  selectedText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.leafDeep },
+  selectedText: { fontFamily: fonts.semibold, fontSize: 12.5, color: colors.leafDeep },
+  focusInput: {
+    marginTop: 12,
+    minHeight: 78,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: 14,
+    backgroundColor: colors.cream,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    lineHeight: 23,
+    color: colors.ink,
+  },
+  focusInputFocused: { borderColor: colors.indigoDeep, backgroundColor: colors.white },
+  counter: {
+    marginTop: 4,
+    textAlign: 'right',
+    fontFamily: fonts.medium,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.inkMuted,
+  },
   ladderCard: { marginBottom: 12, padding: 14 },
   ladderHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   canDoRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 8,
   },
   canDoRowCurrent: {
     backgroundColor: colors.butterSoft,
-    borderRadius: 8,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    paddingHorizontal: 8,
   },
-  focusTagText: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 0.6, color: colors.vermilionDeep },
+  focusTagText: { fontFamily: fonts.bold, fontSize: 9.5, letterSpacing: 0.6, color: colors.vermilionDeep, marginTop: 3 },
   bullet: {
     width: 7,
     height: 7,
     borderRadius: 4,
     backgroundColor: colors.inkMuted,
-    marginTop: 6,
+    marginTop: 7,
   },
-  focusInput: { minHeight: 78, backgroundColor: colors.cream },
+  canDoPlus: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 19, color: colors.indigoDeep, marginTop: 1 },
   ideasBtn: {
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -551,8 +530,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  ideasBtnTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
-  ideasBtnSub: { fontFamily: fonts.medium, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft, marginTop: 1 },
+  ideasBtnTitle: { flex: 1, fontFamily: fonts.display, fontWeight: '700', fontSize: 15.5, lineHeight: 20, color: colors.ink },
   ideasSpark: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 24, color: colors.vermilionDeep },
   ideasList: { marginTop: 10, marginBottom: 2, marginLeft: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: colors.butter },
   ideaCard: {
@@ -580,21 +558,6 @@ const styles = StyleSheet.create({
   },
   ideaNumText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.white },
   ideaPlus: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 20, color: colors.indigoDeep },
-  ladderDivider: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, marginBottom: 10 },
-  ladderLine: { flex: 1, height: 1, backgroundColor: colors.hairline },
-  focusOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    borderRadius: 12,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 6,
-  },
-  focusOptionOn: { backgroundColor: colors.butterSoft },
   ideasLoading: {
     marginTop: 8,
     borderWidth: 1.5,

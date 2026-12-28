@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import type { SeasonDayState } from '@/api/contracts';
 import { colors, fonts } from '@/theme/tokens';
+import { EASE_OUT } from '@/theme/motion';
 import { CheckIcon, CloseIcon } from '@/components/icons';
 import { Flame, Kite, LeafSprig, Marigold, Sparkle, Star4 } from './Motifs';
 import { useReducedMotion } from './Motion';
@@ -150,7 +151,7 @@ export function SeasonTrail({
       toValue: 1,
       duration: 650,
       delay: 320,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
       useNativeDriver: false,
     });
     run.start();

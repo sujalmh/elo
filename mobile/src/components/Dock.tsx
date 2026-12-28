@@ -3,6 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, shadows } from '@/theme/tokens';
+import { DUR, EASE_OUT } from '@/theme/motion';
 import { CrewIcon, HomeIcon, SkillsIcon, YouIcon } from './icons';
 import { OllieStamp } from './painted/Ollie';
 import { useReducedMotion } from './painted/Motion';
@@ -64,7 +65,8 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
     }).start();
     Animated.timing(indicatorOpacity, {
       toValue: 1,
-      duration: 180,
+      duration: DUR.state,
+      easing: EASE_OUT,
       useNativeDriver: true,
     }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -72,8 +74,12 @@ export function Dock({ state, navigateToTab }: BottomTabBarProps) {
 
   const pressMic = (to: number) => {
     if (reduced) return;
-    // Single spring config family (speed/bounciness) — never mix with friction/tension.
-    Animated.spring(micScale, { toValue: to, useNativeDriver: true, speed: 40, bounciness: 6 }).start();
+    Animated.timing(micScale, {
+      toValue: to,
+      duration: to < 1 ? DUR.press : 140,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    }).start();
   };
   const go = (name: string) => {
     if (activeName === name) return;

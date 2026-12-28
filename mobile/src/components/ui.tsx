@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
-  Easing,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -28,6 +27,7 @@ import Svg, { Path } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
 import { colors, fonts, layout, radii, shadows, space, type as typeStyles } from '@/theme/tokens';
+import { DUR, EASE_OUT } from '@/theme/motion';
 import { BackIcon, CloseIcon } from './icons';
 import { useReducedMotion } from './painted/Motion';
 import type { AvatarColor, CheckKey, ProofGrid } from '@/api/contracts';
@@ -104,9 +104,9 @@ export function Screen({
     }
     const anim = Animated.timing(enter, {
       toValue: 1,
-      duration: 340,
+      duration: DUR.enter,
       delay: 10,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
       useNativeDriver: true,
     });
     anim.start();
@@ -126,8 +126,8 @@ export function Screen({
     const animatePad = (toValue: number) => {
       Animated.timing(keyboardPad, {
         toValue: Math.max(0, toValue),
-        duration: 180,
-        easing: Easing.out(Easing.cubic),
+        duration: DUR.state,
+        easing: EASE_OUT,
         useNativeDriver: false,
       }).start();
     };
@@ -460,7 +460,12 @@ export function Btn({
   const [press] = useState(() => new Animated.Value(0));
   const pressTo = (value: number) => {
     if (reduced) return;
-    Animated.spring(press, { toValue: value, useNativeDriver: true, speed: 40, bounciness: 5 }).start();
+    Animated.timing(press, {
+      toValue: value,
+      duration: value === 1 ? DUR.press : 140,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    }).start();
   };
   const variantMap: Record<BtnVariant, { bg: string; fg: string }> = {
     /* Painted pastel fills with ink text; all buttons keep an ink outline + offset shadow. */
@@ -519,7 +524,12 @@ export function Btn({
       ) : icon ? (
         icon
       ) : null}
-      <Text style={[styles.btnText, { color: isMuted ? colors.inkSoft : v.fg, fontSize: fs }]} numberOfLines={1}>
+      <Text
+        style={[styles.btnText, { color: isMuted ? colors.inkSoft : v.fg, fontSize: fs }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.82}
+      >
         {label}
       </Text>
     </AnimatedPressable>
@@ -1031,8 +1041,8 @@ export function Sheet({
     closingRef.current = true;
     Animated.timing(enter, {
       toValue: 0,
-      duration: 200,
-      easing: Easing.in(Easing.cubic),
+      duration: DUR.sheetExit,
+      easing: EASE_OUT,
       useNativeDriver: true,
     }).start(({ finished }) => {
       closingRef.current = false;

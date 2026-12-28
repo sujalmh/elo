@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { colors, fonts, shadows } from '@/theme/tokens';
+import { DUR, EASE_OUT } from '@/theme/motion';
 import { CheckIcon, CloseIcon } from '@/components/icons';
 import { ThinkingOrbit, useReducedMotion } from '@/components/painted/Motion';
 import type { OllieChatActionState } from '@/state/ollieChat';
@@ -23,11 +24,11 @@ export function OllieActionChip({ action }: { action: OllieChatActionState }) {
       enter.setValue(1);
       return undefined;
     }
-    const anim = Animated.spring(enter, {
+    const anim = Animated.timing(enter, {
       toValue: 1,
       useNativeDriver: true,
-      friction: 7.5,
-      tension: 90,
+      duration: DUR.enter,
+      easing: EASE_OUT,
     });
     anim.start();
     return () => anim.stop();
@@ -39,11 +40,11 @@ export function OllieActionChip({ action }: { action: OllieChatActionState }) {
       check.setValue(1);
       return undefined;
     }
-    const anim = Animated.spring(check, {
+    const anim = Animated.timing(check, {
       toValue: 1,
       useNativeDriver: true,
-      friction: 4.5,
-      tension: 130,
+      duration: 220,
+      easing: EASE_OUT,
     });
     anim.start();
     return () => anim.stop();

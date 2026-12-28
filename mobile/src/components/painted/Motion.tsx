@@ -15,6 +15,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { DUR, EASE_OUT } from '@/theme/motion';
 
 /**
  * Painted League motion kit — built on React Native's Animated API (no extra dependencies).
@@ -46,8 +47,8 @@ export function useReducedMotion(): boolean {
 export function Reveal({
   children,
   delay = 0,
-  y = 16,
-  duration = 420,
+  y = 12,
+  duration = 300,
   style,
   onLayout,
 }: {
@@ -70,7 +71,7 @@ export function Reveal({
       toValue: 1,
       duration,
       delay,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
       useNativeDriver: true,
     });
     anim.start();
@@ -95,7 +96,7 @@ export function Reveal({
 export function PopIn({
   children,
   delay = 0,
-  from = 0.72,
+  from = 0.94,
   style,
 }: {
   children: React.ReactNode;
@@ -113,14 +114,8 @@ export function PopIn({
       return;
     }
     const anim = Animated.parallel([
-      Animated.timing(opacity, { toValue: 1, duration: 180, delay, useNativeDriver: true }),
-      Animated.spring(scale, {
-        toValue: 1,
-        delay,
-        friction: 5.5,
-        tension: 90,
-        useNativeDriver: true,
-      }),
+      Animated.timing(opacity, { toValue: 1, duration: DUR.state, delay, easing: EASE_OUT, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 220, delay, easing: EASE_OUT, useNativeDriver: true }),
     ]);
     anim.start();
     return () => anim.stop();
@@ -179,7 +174,7 @@ export function TabFocusFade({
   children,
   style,
   distance = 10,
-  duration = 340,
+  duration = DUR.enter,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -198,7 +193,7 @@ export function TabFocusFade({
       const anim = Animated.timing(progress, {
         toValue: 1,
         duration,
-        easing: Easing.out(Easing.cubic),
+        easing: EASE_OUT,
         useNativeDriver: true,
       });
       anim.start();
@@ -254,7 +249,7 @@ export function StampIn({
       Animated.timing(progress, {
         toValue: 0.72,
         duration: 150,
-        easing: Easing.in(Easing.quad),
+        easing: EASE_OUT,
         useNativeDriver: true,
       }),
       Animated.spring(progress, {
@@ -306,6 +301,8 @@ export function CountUp({
   const [anim] = useState(() => new Animated.Value(0));
   const current = useRef(0);
   const [display, setDisplay] = useState(0);
+  /* Only re-render when the rounded readout actually changes (skips per-frame setState churn). */
+  const lastShownRef = useRef((0).toFixed(decimals));
   useEffect(() => {
     if (reduced) {
       current.current = value;
@@ -316,18 +313,24 @@ export function CountUp({
     const id = anim.addListener(({ value: t }) => {
       const next = start + (value - start) * t;
       current.current = next;
-      setDisplay(next);
+      const text = next.toFixed(decimals);
+      if (text !== lastShownRef.current) {
+        lastShownRef.current = text;
+        setDisplay(next);
+      }
     });
     const run = Animated.timing(anim, {
       toValue: 1,
       duration,
       delay,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
       useNativeDriver: false,
     });
     run.start(({ finished }) => {
       if (finished) {
         current.current = value;
+        const text = value.toFixed(decimals);
+        if (text !== lastShownRef.current) lastShownRef.current = text;
         setDisplay(value);
       }
     });
@@ -335,7 +338,7 @@ export function CountUp({
       anim.removeListener(id);
       run.stop();
     };
-  }, [value, duration, delay, reduced, anim]);
+  }, [value, duration, delay, reduced, anim, decimals]);
   const shown = reduced ? value : display;
   return (
     <Text style={style} allowFontScaling={false}>
@@ -356,7 +359,7 @@ export function PressBounce({
   onPress,
   onLongPress,
   disabled = false,
-  scaleTo = 0.96,
+  scaleTo = 0.97,
   accessibilityRole = 'button',
   accessibilityLabel,
   accessibilityState,
@@ -377,15 +380,13 @@ export function PressBounce({
 }) {
   const reduced = useReducedMotion();
   const [scale] = useState(() => new Animated.Value(1));
-  const to = (value: number) => {
-    if (reduced) return;
-    Animated.spring(scale, {
-      toValue: value,
-      useNativeDriver: true,
-      speed: 38,
-      bounciness: 5,
-    }).start();
-  };
+  const animate = useCallback(
+    (toValue: number, duration: number) => {
+      if (reduced) return;
+      Animated.timing(scale, { toValue, duration, easing: EASE_OUT, useNativeDriver: true }).start();
+    },
+    [reduced, scale],
+  );
   return (
     <Pressable
       testID={testID}
@@ -395,8 +396,8 @@ export function PressBounce({
       disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
-      onPressIn={() => to(scaleTo)}
-      onPressOut={() => to(1)}
+      onPressIn={() => animate(scaleTo, DUR.press)}
+      onPressOut={() => animate(1, 140)}
       hitSlop={hitSlop}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
@@ -600,7 +601,7 @@ export function FluidBars({
         return Animated.timing(value, {
           toValue: target,
           duration: 120 + (i % 4) * 30,
-          easing: Easing.out(Easing.quad),
+          easing: EASE_OUT,
           useNativeDriver: true,
         });
       })
@@ -850,7 +851,7 @@ export function ConfettiBurst({
     const run = Animated.timing(anim, {
       toValue: 1,
       duration: 950,
-      easing: Easing.out(Easing.cubic),
+      easing: EASE_OUT,
       useNativeDriver: true,
     });
     run.start();

@@ -160,8 +160,9 @@ export default function SkillsScreen() {
           <Btn label="Add a skill" onPress={openAdd} style={{ marginTop: 14 }} />
         </Card>
       ) : (
-        skills.map((skill, index) => {
-          const v = skillTheme(skill.themeKey);
+        <Reveal y={12}>
+          {skills.map((skill) => {
+            const v = skillTheme(skill.themeKey);
           const isFocus = todaySkillId ? skill.id === todaySkillId : skill.isSelected;
           const weeklyTarget = Math.max(1, skill.weeklyTargetMinutes);
           const weekProgress = Math.max(0, Math.min(1, skill.minutesThisWeek / weeklyTarget));
@@ -173,9 +174,9 @@ export default function SkillsScreen() {
                 ? 'Today'
                 : 'Rest day';
           const stateColor = skill.todayHasProof ? colors.leaf : skill.todayCheckinId ? colors.indigo : colors.inkSoft;
-          return (
-            <Reveal key={skill.id} delay={index * 60} y={14}>
+            return (
               <View
+                key={skill.id}
                 ref={(node) => {
                   cardRefs.current[skill.id] = node;
                 }}
@@ -256,9 +257,9 @@ export default function SkillsScreen() {
                 </View>
               </PressBounce>
               </View>
-            </Reveal>
-          );
-        })
+            );
+          })}
+        </Reveal>
       )}
 
       <Sheet

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,8 +13,13 @@ import {
 import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { retryProof, selectSkill } from '@/api/endpoints';
-import type { SkillSummary } from '@/api/contracts';
+import { getCrewOverview, retryProof, selectSkill } from '@/api/endpoints';
+import type { CrewOverviewResponse, SkillSummary } from '@/api/contracts';
+import {
+  getCachedCrewOverview,
+  storeCrewOverview,
+  useCrewInteractions,
+} from '@/state/crewOverview';
 import { skillTheme } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Avatar, Badge, Btn, EmptyState, ErrorBanner, Screen } from '@/components/ui';
@@ -24,8 +30,18 @@ import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { CrewStories } from '@/components/crew/CrewStories';
+import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
+import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
+import {
+  findMemberStoryItem,
+  isSoloCrew,
+  memberDayStatus,
+  selectCrewUpdates,
+} from '@/components/crew/crewUtils';
 import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore';
 import { eloRatingOrStart } from '@/lib/elo';
+import { DAY_TOGGLES, formatTimeLabel } from '@/lib/format';
 import { rememberSkillOrigin } from '@/state/skillMorph';
 
 const CARD_GAP = 12;
@@ -60,6 +76,45 @@ const TONE_BY_CTA: Record<string, BadgeTone> = {
   retry_rejected: 'vermilion',
 };
 
+function parsePreferredMinutes(preferredTime: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((preferredTime ?? '').trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+function formatSlotShort(preferredTime: string): string {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(preferredTime.trim());
+  if (!match) return preferredTime;
+  const hour = Number(match[1]);
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:${match[2]}`;
+}
+
+function countdownLabel(diffMinutes: number): string {
+  const hours = Math.floor(diffMinutes / 60);
+  const mins = diffMinutes % 60;
+  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  return `${Math.max(1, mins)}m`;
+}
+
+/** Time-aware label for the active card's start CTA from the skill's preferred practice slot. */
+function startCtaLabel(preferredTime: string | null | undefined, now: Date): string {
+  const preferred = preferredTime?.trim();
+  if (!preferred) return 'Log practice';
+  const slotMin = parsePreferredMinutes(preferred);
+  if (slotMin == null) return 'Log practice';
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const diff = slotMin - nowMin;
+  const slotTime = formatTimeLabel(preferred);
+  if (diff > 120) return `Log practice · ${slotTime}`;
+  if (diff > 20) return `Starts in ${countdownLabel(diff)} · Log now`;
+  if (diff > -15) return `It's ${formatSlotShort(preferred)} · Log now`;
+  return `${slotTime} slot passed · Log now`;
+}
+
 export default function TodayScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
   const { width: windowWidth } = useWindowDimensions();
@@ -69,8 +124,28 @@ export default function TodayScreen() {
   const [selectError, setSelectError] = useState<string | null>(null);
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
   const [deckIndex, setDeckIndex] = useState(0);
+  const [now, setNow] = useState(() => new Date());
+  const [crewOverview, setCrewOverview] = useState<CrewOverviewResponse | null>(() =>
+    getCachedCrewOverview(bootstrap?.crew?.id),
+  );
+  const [storyMemberId, setStoryMemberId] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
   const deckRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const bootstrapCrewId = bootstrap?.crew?.id;
+
+  const loadCrew = useCallback(async () => {
+    const cached = getCachedCrewOverview(bootstrapCrewId);
+    if (cached) setCrewOverview(cached);
+    try {
+      const ov = await getCrewOverview();
+      storeCrewOverview(ov);
+      setCrewOverview(ov);
+    } catch {
+      // Keep the last Crew data on Today if the refresh fails.
+    }
+  }, [bootstrapCrewId]);
+
+  const crewActions = useCrewInteractions(setCrewOverview, loadCrew);
 
   const today = bootstrap?.today ?? null;
   const profile = bootstrap?.profile ?? null;
@@ -86,6 +161,19 @@ export default function TodayScreen() {
   }, [skills, selectedSkill]);
 
   const cardWidth = Math.max(260, windowWidth - 40 - 28);
+
+  // 30s clock tick + refresh on app foreground so the time-aware CTA stays current.
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const timer = setInterval(tick, 30000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') tick();
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!proofDate) return undefined;
@@ -110,7 +198,8 @@ export default function TodayScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshBootstrap();
-    }, [refreshBootstrap]),
+      void loadCrew();
+    }, [refreshBootstrap, loadCrew]),
   );
 
   const handleRetry = async (proofId: string) => {
@@ -196,7 +285,10 @@ export default function TodayScreen() {
   let activeNote: string | null = null;
   switch (today.cta) {
     case 'start':
-      activePrimary = { label: 'Log practice', onPress: () => openLog() };
+      activePrimary = {
+        label: startCtaLabel(selectedSkill?.plan.preferredTime, now),
+        onPress: () => openLog(),
+      };
       break;
     case 'rest':
       activePrimary = { label: 'Log bonus practice', onPress: () => openLog('bonus=1'), variant: 'secondary' };
@@ -263,20 +355,26 @@ export default function TodayScreen() {
     void markReminderDismissed(day);
   };
 
-  const seasonDays = streak.seasonDays ?? [];
-  const repairedDay = seasonDays.find((d) => d.status === 'uturn')?.day ?? null;
-  const streakBadges: { key: string; label: string }[] = [];
-  if (streak.comebackEarned) streakBadges.push({ key: 'comeback', label: 'Comeback earned' });
-  if (streak.uTurnAvailable) {
-    streakBadges.push({ key: 'uturn-ready', label: 'U-turn ready' });
-  } else if (repairedDay != null) {
-    streakBadges.push({ key: 'uturn-repaired', label: `Day ${repairedDay} repaired` });
-  } else if (streak.uTurnUsed) {
-    streakBadges.push({ key: 'uturn-used', label: 'U-turn used' });
-  }
-
   const activeStatusLabel = STATUS_BY_CTA[today.cta] ?? 'Today';
   const activeStatusTone = TONE_BY_CTA[today.cta] ?? 'neutral';
+
+  const crew = crewOverview;
+  const crewSelection = crew ? selectCrewUpdates(crew) : null;
+  const crewSolo = crew ? isSoloCrew(crew.members) : false;
+  const crewHandlers = {
+    witnessBusyId: crewActions.witnessBusyId,
+    cheeringId: crewActions.cheeringId,
+    onVouch: crewActions.vouch,
+    onFlag: crewActions.flag,
+    onCheer: crewActions.cheer,
+  };
+  const storyMember =
+    crew && storyMemberId ? crew.members.find((member) => member.userId === storyMemberId) ?? null : null;
+  const storyStatus = crew && storyMember ? memberDayStatus(storyMember.userId, crew.todayBoard) : null;
+  const storyItem =
+    crew && storyMember && crewSelection
+      ? findMemberStoryItem(storyMember.userId, crew, crewSelection.usingToday)
+      : null;
 
   return (
     <Screen
@@ -325,7 +423,7 @@ export default function TodayScreen() {
           </View>
         ) : null}
 
-        <Reveal delay={40} y={10}>
+        <Reveal delay={40} y={12}>
           <View testID="today-stats">
             <ScrollView
               ref={deckRef}
@@ -407,6 +505,22 @@ export default function TodayScreen() {
                           <Text style={[styles.skillName, { color: visual.ink }]} numberOfLines={1}>
                             {skill.name}
                           </Text>
+                          <View style={styles.daysRow} testID={`today-skill-days-${skill.id}`}>
+                            {DAY_TOGGLES.map((day) => {
+                              const scheduled = skill.plan.daysOfWeek?.[day.index] === true;
+                              return (
+                                <Text
+                                  key={day.index}
+                                  style={[
+                                    styles.dayLabel,
+                                    { color: visual.ink, opacity: scheduled ? 1 : 0.38 },
+                                  ]}
+                                >
+                                  {day.short}
+                                </Text>
+                              );
+                            })}
+                          </View>
                           <View style={styles.statusRow}>
                             <Badge label={statusLabel} tone={statusTone} />
                           </View>
@@ -443,16 +557,6 @@ export default function TodayScreen() {
                             </View>
                           </View>
                         </View>
-
-                        {isActive && streakBadges.length > 0 ? (
-                          <View style={styles.cheatRow} testID="today-streak-states">
-                            {streakBadges.map((badge) => (
-                              <View key={badge.key} style={styles.cheatChip}>
-                                <Text style={styles.cheatText}>{badge.label}</Text>
-                              </View>
-                            ))}
-                          </View>
-                        ) : null}
 
                         {isActive && activeNote ? (
                           <View style={styles.noteRow}>
@@ -507,7 +611,56 @@ export default function TodayScreen() {
             ) : null}
           </View>
         </Reveal>
+
+        {crew && crewSelection && (crew.feed?.length || crew.members?.length) ? (
+          <Reveal delay={80} y={12}>
+            <View testID="today-crew" style={styles.crewBlock}>
+              <View style={styles.crewHead}>
+                <Text style={styles.crewTitle}>Crew</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Crew"
+                  onPress={() => router.navigate('/crew')}
+                  hitSlop={10}
+                  style={styles.crewLinkBtn}
+                >
+                  <Text style={styles.crewLink}>Open Crew</Text>
+                </Pressable>
+              </View>
+              <CrewStories
+                members={crew.members}
+                todayBoard={crew.todayBoard}
+                onSelectMember={setStoryMemberId}
+                testID="today-crew-stories"
+                storyTestIDPrefix="today-crew-story"
+              />
+              {crewActions.actionError ? (
+                <View style={{ marginTop: 8 }}>
+                  <ErrorBanner message={crewActions.actionError} />
+                </View>
+              ) : null}
+              <View style={{ marginTop: 10 }}>
+                <CrewUpdateDeck
+                  items={crewSelection.items}
+                  solo={crewSolo}
+                  testID="today-crew-updates"
+                  cardTestIDPrefix="today-crew-update"
+                  onCardPress={(item) => setStoryMemberId(item.userId)}
+                  actionsFor={() => crewHandlers}
+                />
+              </View>
+            </View>
+          </Reveal>
+        ) : null}
       </View>
+
+      <CrewPersonSheet
+        member={storyMember}
+        status={storyStatus}
+        item={storyItem}
+        handlers={crewHandlers}
+        onClose={() => setStoryMemberId(null)}
+      />
     </Screen>
   );
 }
@@ -559,8 +712,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     paddingHorizontal: 14,
-    paddingVertical: 13,
-    minHeight: 92,
+    paddingVertical: 12,
+    minHeight: 104,
     borderBottomWidth: 2,
     borderBottomColor: colors.ink,
   },
@@ -581,6 +734,8 @@ const styles = StyleSheet.create({
     lineHeight: 29,
     letterSpacing: -0.3,
   },
+  daysRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
+  dayLabel: { fontFamily: fonts.semibold, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.2 },
   statusRow: { flexDirection: 'row', marginTop: 5 },
   skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14 },
   miniRow: { flexDirection: 'row', gap: 10 },
@@ -607,16 +762,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   miniUnit: { fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
-  cheatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 },
-  cheatChip: {
-    borderWidth: 1.25,
-    borderColor: colors.ink,
-    borderRadius: 999,
-    backgroundColor: colors.cream,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  cheatText: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, color: colors.ink },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   noteText: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 18, color: colors.ink },
   linkBtn: { alignSelf: 'center', marginTop: 10, paddingVertical: 6, paddingHorizontal: 8 },
@@ -636,5 +781,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.butter,
     borderWidth: 1.5,
     borderColor: colors.ink,
+  },
+
+  /* Today's Crew block under the skill deck */
+  crewBlock: { marginTop: 18 },
+  crewHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  crewTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 26, color: colors.ink },
+  crewLinkBtn: { paddingVertical: 2, paddingHorizontal: 2 },
+  crewLink: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.indigoDeep,
+    textDecorationLine: 'underline',
   },
 });

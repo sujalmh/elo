@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   BackHandler,
-  Easing,
   Pressable,
   StyleSheet,
   Text,
@@ -27,6 +26,7 @@ import {
 } from '@/api/contracts';
 import { skillTheme, skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
+import { DUR, EASE_IN_OUT, EASE_OUT } from '@/theme/motion';
 import {
   Badge,
   Btn,
@@ -129,21 +129,20 @@ export default function SkillOverviewScreen() {
     };
     const safety = setTimeout(finish, 760);
     Animated.parallel([
-      /* JS driver: this Animated.Value shares the ghost hero view with the JS-driven
-         borderRadius (morphRadius). Mixing native + JS driven props on one Animated.View makes
-         RN move the view's nodes to the native driver and then throw when morphRadius animates. */
-      Animated.spring(morph, { toValue: 1, useNativeDriver: false, friction: 18, tension: 180 }),
+      /* Driver split: the ghost's outer view animates transform natively from `morph`; the inner
+         view animates borderRadius (JS-only prop) from `morphRadius`. No view mixes drivers. */
+      Animated.spring(morph, { toValue: 1, useNativeDriver: true, friction: 18, tension: 180 }),
       Animated.timing(morphRadius, {
         toValue: 1,
         duration: 420,
-        easing: Easing.out(Easing.cubic),
+        easing: EASE_OUT,
         useNativeDriver: false,
       }),
       Animated.timing(settle, {
         toValue: 1,
         duration: 340,
         delay: 170,
-        easing: Easing.out(Easing.cubic),
+        easing: EASE_OUT,
         useNativeDriver: true,
       }),
     ]).start(({ finished: done }) => {
@@ -195,23 +194,23 @@ export default function SkillOverviewScreen() {
     };
     const safety = setTimeout(finish, 560);
     Animated.parallel([
-      /* JS driver to match morphRadius on the same ghost hero view (see forward morph note). */
+      /* Same driver split as the forward morph: outer transform native, inner radius JS. */
       Animated.timing(morph, {
         toValue: 0,
-        duration: 300,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: false,
+        duration: 280,
+        easing: EASE_IN_OUT,
+        useNativeDriver: true,
       }),
       Animated.timing(morphRadius, {
         toValue: 0,
-        duration: 300,
-        easing: Easing.in(Easing.cubic),
+        duration: 280,
+        easing: EASE_IN_OUT,
         useNativeDriver: false,
       }),
       Animated.timing(reverseFade, {
         toValue: 0,
-        duration: 260,
-        easing: Easing.in(Easing.cubic),
+        duration: DUR.exit,
+        easing: EASE_OUT,
         useNativeDriver: true,
       }),
     ]).start(() => {
@@ -281,8 +280,8 @@ export default function SkillOverviewScreen() {
     }
     const anim = Animated.timing(contentOpacity, {
       toValue: 1,
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
+      duration: DUR.enter,
+      easing: EASE_OUT,
       useNativeDriver: true,
     });
     anim.start();
@@ -326,11 +325,6 @@ export default function SkillOverviewScreen() {
             top: ghostTarget.y,
             width: ghostTarget.width,
             height: ghostTarget.height,
-            backgroundColor: heroVisual.bg,
-            borderRadius: morphRadius.interpolate({
-              inputRange: [0, 1],
-              outputRange: [origin.radius ?? 18, 24],
-            }),
             transform: [
               { translateX: morph.interpolate({ inputRange: [0, 1], outputRange: [tx0, 0] }) },
               { translateY: morph.interpolate({ inputRange: [0, 1], outputRange: [ty0, 0] }) },
@@ -340,30 +334,45 @@ export default function SkillOverviewScreen() {
           },
         ]}
       >
-        {/* Text fades in as the panel grows (and out early on Back) so the non-uniform
-            scaleX/scaleY stretch isn't readable. JS driver only — same node graph as the ghost. */}
+        {/* Inner view owns the JS-driven borderRadius + background fill so the outer transform
+            stays on the native driver (never mix driver families on one Animated.View). */}
         <Animated.View
           style={[
-            styles.morphGhostInner,
+            styles.morphGhostFill,
             {
-              opacity: morph.interpolate({
-                inputRange: [0, 0.35, 1],
-                outputRange: [0, 1, 1],
+              backgroundColor: heroVisual.bg,
+              borderRadius: morphRadius.interpolate({
+                inputRange: [0, 1],
+                outputRange: [origin.radius ?? 18, 24],
               }),
             },
           ]}
         >
-          <View style={styles.morphGhostTile}>
-            <SkillGlyph icon={heroIcon} size={30} />
-          </View>
-          <View style={styles.flex}>
-            <Txt variant="eyebrow" color={heroVisual.ink} style={{ opacity: 0.8 }}>
-              {heroLevel ? LEVEL_LABELS[heroLevel] : 'YOUR SKILL'}
-            </Txt>
-            <Txt variant="title" color={heroVisual.ink} numberOfLines={1} style={{ marginTop: 1 }}>
-              {heroName}
-            </Txt>
-          </View>
+          {/* Text fades in as the panel grows (and out early on Back) so the non-uniform
+              scaleX/scaleY stretch isn't readable. Native driver from `morph` (opacity only). */}
+          <Animated.View
+            style={[
+              styles.morphGhostInner,
+              {
+                opacity: morph.interpolate({
+                  inputRange: [0, 0.35, 1],
+                  outputRange: [0, 1, 1],
+                }),
+              },
+            ]}
+          >
+            <View style={styles.morphGhostTile}>
+              <SkillGlyph icon={heroIcon} size={30} />
+            </View>
+            <View style={styles.flex}>
+              <Txt variant="eyebrow" color={heroVisual.ink} style={{ opacity: 0.8 }}>
+                {heroLevel ? LEVEL_LABELS[heroLevel] : 'YOUR SKILL'}
+              </Txt>
+              <Txt variant="title" color={heroVisual.ink} numberOfLines={1} style={{ marginTop: 1 }}>
+                {heroName}
+              </Txt>
+            </View>
+          </Animated.View>
         </Animated.View>
       </Animated.View>
     );
@@ -381,7 +390,6 @@ export default function SkillOverviewScreen() {
             declaredLevel={shelfSkill?.declaredLevel}
             themeKey={shelfSkill?.themeKey}
             icon={shelfSkill?.icon ?? (shelfName ? skillVisualFor(shelfName).icon : 'custom')}
-            focus={shelfSkill?.focusMilestone ?? ''}
             onBack={handleBack}
             heroBandRef={heroBandRef}
             onHeroBandLayout={handleHeroBandLayout}
@@ -732,16 +740,15 @@ function StatPill({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Instant pushed-screen placeholder: shows the real hero (name, level, glyph, theme, current
- * focus) straight from the bootstrap shelf, with painted skeleton cards for the data still
- * loading — no blank cream screen.
+ * Instant pushed-screen placeholder that mirrors the loaded Overview: real hero band (glyph,
+ * level, name) + focus body bars, one row of 3 stat tiles + caption bar, Elo section + card
+ * with rating and button bars, and the 3 nav rows in one card — so the swap doesn't jump.
  */
 function SkillOverviewSkeleton({
   name,
   declaredLevel,
   themeKey,
   icon,
-  focus,
   onBack,
   heroBandRef,
   onHeroBandLayout,
@@ -751,7 +758,6 @@ function SkillOverviewSkeleton({
   declaredLevel?: DeclaredLevel;
   themeKey?: SkillThemeKey;
   icon: SkillIconKey;
-  focus: string;
   onBack: () => void;
   heroBandRef: React.RefObject<React.ComponentRef<typeof View> | null>;
   onHeroBandLayout: (event: LayoutChangeEvent) => void;
@@ -788,43 +794,73 @@ function SkillOverviewSkeleton({
             </View>
           </View>
           <View style={styles.heroBody}>
-            {focus.trim() ? (
-              <>
-                <Text style={styles.overviewStar}>✦</Text>
-                <Text style={styles.focusStatement} numberOfLines={2}>
-                  {focus}
-                </Text>
-              </>
-            ) : (
-              <SkeletonPulse style={{ gap: 6 }}>
-                <View style={[styles.skelBar, { width: '86%' }]} />
-                <View style={[styles.skelBar, { width: '58%' }]} />
-              </SkeletonPulse>
-            )}
+            <SkeletonPulse style={{ gap: 8 }}>
+              <View style={styles.skelRowBetween}>
+                <View style={[styles.skelBar, { width: 96, height: 11 }]} />
+                <View style={styles.skelBadge} />
+              </View>
+              <View style={[styles.skelBar, { width: '88%', height: 16, marginTop: 2 }]} />
+              <View style={[styles.skelBar, { width: '62%', height: 16 }]} />
+              <View style={styles.skelRule} />
+              <View style={[styles.skelBar, { width: 148, height: 12, marginTop: 4 }]} />
+            </SkeletonPulse>
           </View>
         </Card>
       </View>
 
-      <SkeletonPulse style={{ marginTop: 16 }}>
-        {[0, 1].map((row) => (
-          <View key={row} style={styles.skelStatRow}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.skelStat}>
-                <View style={[styles.skelBar, { width: 34, height: 18 }]} />
-                <View style={[styles.skelBar, { width: 46, height: 8, marginTop: 7 }]} />
-              </View>
-            ))}
+      {/* Stats: one row of 3 tiles + caption bar */}
+      <View style={styles.statsGrid}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={styles.skelStatPill}>
+            <SkeletonPulse delay={30}>
+              <View style={[styles.skelBar, { width: 34, height: 22 }]} />
+              <View style={[styles.skelBar, { width: 46, height: 10, marginTop: 6 }]} />
+            </SkeletonPulse>
           </View>
         ))}
-        <View style={styles.skelCard}>
-          <View style={[styles.skelBar, { width: '36%', height: 16 }]} />
-          <View style={[styles.skelBar, { width: '62%', marginTop: 10 }]} />
-          <View style={[styles.skelBar, { width: '84%', marginTop: 6 }]} />
-        </View>
+      </View>
+      <SkeletonPulse delay={30}>
+        <View style={[styles.skelBar, { width: 122, height: 10, marginTop: 8 }]} />
       </SkeletonPulse>
-      <Txt variant="tiny" color={colors.inkSoft} style={{ marginTop: 14, textAlign: 'center' }}>
-        Opening {name}…
-      </Txt>
+
+      {/* Elo rating section */}
+      <View style={styles.skelSectionHead}>
+        <View style={[styles.skelBar, { width: 104, height: 20 }]} />
+      </View>
+      <Card tone="cream">
+        <View style={styles.eloRow}>
+          <View style={styles.flex}>
+            <SkeletonPulse delay={50} style={{ gap: 6 }}>
+              <View style={[styles.skelBar, { width: 48, height: 10 }]} />
+              <View style={[styles.skelBar, { width: 86, height: 36, marginTop: 4 }]} />
+              <View style={[styles.skelBar, { width: 78, height: 10, marginTop: 4 }]} />
+            </SkeletonPulse>
+          </View>
+          <View style={styles.skelSeal} />
+        </View>
+        <SkeletonPulse delay={70} style={{ marginTop: 12 }}>
+          <View style={styles.skelWideBtn} />
+        </SkeletonPulse>
+      </Card>
+
+      {/* Nav rows in one card */}
+      <View style={styles.navCardWrap}>
+        <Card padded={false}>
+          <SkeletonPulse delay={90}>
+            {[0, 1, 2].map((i) => (
+              <View key={i}>
+                {i > 0 ? <View style={styles.navDivider} /> : null}
+                <View style={styles.navRow}>
+                  <View style={[styles.skelBar, { width: i === 0 ? 112 : i === 1 ? 96 : 52, height: 14 }]} />
+                  <View style={styles.flex} />
+                  <View style={[styles.skelBar, { width: 58, height: 10 }]} />
+                  <View style={styles.skelChevron} />
+                </View>
+              </View>
+            ))}
+          </SkeletonPulse>
+        </Card>
+      </View>
     </View>
   );
 }
@@ -834,10 +870,13 @@ const styles = StyleSheet.create({
   morphRoot: { flex: 1, backgroundColor: colors.cream },
   morphGhost: {
     position: 'absolute',
+    zIndex: 40,
+  },
+  morphGhostFill: {
+    flex: 1,
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: colors.ink,
-    zIndex: 40,
     elevation: 12,
     ...shadows.hero,
   },
@@ -970,23 +1009,57 @@ const styles = StyleSheet.create({
   },
   lbRank: { fontFamily: fonts.display, fontSize: 20, width: 32, color: colors.ink },
   skelBar: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
-  skelCard: {
+  skelRowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  skelBadge: {
+    width: 54,
+    height: 20,
+    borderRadius: 7,
     borderWidth: 1.5,
     borderColor: colors.ink,
-    borderRadius: 16,
-    backgroundColor: colors.cream,
-    padding: 14,
-    marginBottom: 12,
-    ...shadows.cardSmall,
+    backgroundColor: colors.paper,
   },
-  skelStatRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  skelStat: {
-    flex: 1,
-    alignItems: 'center',
+  skelRule: { height: 1.5, backgroundColor: 'rgba(39,40,56,0.14)', marginTop: 4, marginBottom: 2 },
+  skelStatPill: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 0,
     borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 14,
     backgroundColor: colors.white,
-    paddingVertical: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    ...shadows.cardSmall,
+  },
+  skelSectionHead: {
+    marginTop: 24,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
+  skelSeal: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.lavender,
+    ...shadows.cardSmall,
+  },
+  skelWideBtn: {
+    height: 46,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    ...shadows.cardSmall,
+  },
+  skelChevron: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
   },
 });

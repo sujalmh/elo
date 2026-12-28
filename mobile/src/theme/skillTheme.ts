@@ -22,22 +22,39 @@ export function skillTheme(themeKey: SkillThemeKey | null | undefined): SkillVis
   return VISUALS[themeKey ?? 'marigold'] ?? VISUALS.marigold;
 }
 
+const VISUAL_PRESETS: { keywords: string[]; icon: SkillIconKey; themeKey: SkillThemeKey }[] = [
+  { keywords: ['guitar', 'ukulele', 'bass'], icon: 'guitar', themeKey: 'marigold' },
+  { keywords: ['music', 'sing', 'singing', 'vocal', 'piano', 'keyboard', 'drum', 'violin', 'flute', 'sitar', 'harmonica'], icon: 'music', themeKey: 'marigold' },
+  { keywords: ['python', 'code', 'coding', 'programming', 'javascript', 'typescript', 'react', 'rust', 'java', 'web', 'dsa', 'algorithm', 'machine learning', 'ml', 'ai'], icon: 'python', themeKey: 'indigo' },
+  { keywords: ['upsc', 'exam', 'study', 'studies', 'history', 'polity', 'geography', 'economics', 'maths', 'math', 'physics', 'chemistry', 'biology', 'gate', 'cat', 'neet', 'jee', 'revision'], icon: 'upsc', themeKey: 'vermilion' },
+  { keywords: ['cook', 'cooking', 'baking', 'bake', 'chef', 'recipe', 'kitchen'], icon: 'cooking', themeKey: 'leaf' },
+  { keywords: ['fitness', 'gym', 'run', 'running', 'yoga', 'workout', 'cycle', 'cycling', 'swim', 'swimming', 'squat', 'stretch'], icon: 'fitness', themeKey: 'sky' },
+  { keywords: ['tamil', 'hindi', 'english', 'spanish', 'french', 'german', 'japanese', 'korean', 'language', 'speaking', 'communication', 'vocab', 'grammar'], icon: 'tamil', themeKey: 'rose' },
+  { keywords: ['draw', 'drawing', 'sketch', 'sketching', 'art', 'painting', 'paint', 'design', 'calligraphy', 'illustration', 'photography', 'photo'], icon: 'art', themeKey: 'rose' },
+  { keywords: ['read', 'reading', 'book', 'books', 'writing', 'write', 'journal', 'essay', 'blog'], icon: 'book', themeKey: 'leaf' },
+];
+
+/**
+ * Token-based keyword match (mirrors the server skillVisualFor):
+ * - multi-word keywords match as a phrase (substring of the normalized name)
+ * - single-word keywords of 4+ letters match a token by equality, prefix or suffix
+ *   (so "leetcode" → code, "daily workout" → workout, "start a garden" does not match "art")
+ * - short keywords (< 4 letters) need an exact token match.
+ */
+function keywordMatches(normalized: string, tokens: string[], keyword: string): boolean {
+  if (keyword.includes(' ')) return normalized === keyword || normalized.includes(keyword);
+  if (keyword.length >= 4) {
+    return tokens.some((token) => token === keyword || token.startsWith(keyword) || token.endsWith(keyword));
+  }
+  return tokens.includes(keyword);
+}
+
 /** Deterministic theme + icon for a skill name (mirrors lib/domain/skills.ts). */
 export function skillVisualFor(name: string): SkillVisual & { themeKey: SkillThemeKey; icon: SkillIconKey } {
-  const normalized = name.trim().toLowerCase();
-  const presets: { keywords: string[]; icon: SkillIconKey; themeKey: SkillThemeKey }[] = [
-    { keywords: ['guitar', 'ukulele', 'bass'], icon: 'guitar', themeKey: 'marigold' },
-    { keywords: ['music', 'sing', 'singing', 'vocal', 'piano', 'keyboard', 'drum', 'violin', 'flute', 'sitar', 'harmonica'], icon: 'music', themeKey: 'marigold' },
-    { keywords: ['python', 'code', 'coding', 'programming', 'javascript', 'typescript', 'react', 'rust', 'java', 'web', 'dsa', 'algorithm', 'machine learning', 'ml', 'ai'], icon: 'python', themeKey: 'indigo' },
-    { keywords: ['upsc', 'exam', 'study', 'studies', 'history', 'polity', 'geography', 'economics', 'maths', 'math', 'physics', 'chemistry', 'biology', 'gate', 'cat', 'neet', 'jee', 'revision'], icon: 'upsc', themeKey: 'vermilion' },
-    { keywords: ['cook', 'cooking', 'baking', 'bake', 'chef', 'recipe', 'kitchen'], icon: 'cooking', themeKey: 'leaf' },
-    { keywords: ['fitness', 'gym', 'run', 'running', 'yoga', 'workout', 'cycle', 'cycling', 'swim', 'swimming', 'squat', 'stretch'], icon: 'fitness', themeKey: 'sky' },
-    { keywords: ['tamil', 'hindi', 'english', 'spanish', 'french', 'german', 'japanese', 'korean', 'language', 'speaking', 'communication', 'vocab', 'grammar'], icon: 'tamil', themeKey: 'rose' },
-    { keywords: ['draw', 'drawing', 'sketch', 'sketching', 'art', 'painting', 'paint', 'design', 'calligraphy', 'illustration', 'photography', 'photo'], icon: 'art', themeKey: 'rose' },
-    { keywords: ['read', 'reading', 'book', 'books', 'writing', 'write', 'journal', 'essay', 'blog'], icon: 'book', themeKey: 'leaf' },
-  ];
-  for (const preset of presets) {
-    if (preset.keywords.some((keyword) => normalized === keyword || normalized.includes(keyword))) {
+  const normalized = name.trim().toLowerCase().replace(/\s+/g, ' ');
+  const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  for (const preset of VISUAL_PRESETS) {
+    if (preset.keywords.some((keyword) => keywordMatches(normalized, tokens, keyword))) {
       return { ...VISUALS[preset.themeKey], themeKey: preset.themeKey, icon: preset.icon };
     }
   }

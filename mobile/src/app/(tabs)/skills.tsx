@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
 import { addSkill } from '@/api/endpoints';
-import { LEVEL_LABELS } from '@/api/contracts';
+import { LEVEL_LABELS, type DeclaredLevel } from '@/api/contracts';
 import { QUICK_SKILLS, skillTheme } from '@/theme/skillTheme';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { Btn, Card, Chip, ErrorBanner, Field, Screen, Sheet, Txt } from '@/components/ui';
@@ -16,12 +16,37 @@ import { formatMinutes, formatScheduleSummary } from '@/lib/format';
 import { eloRatingOrStart } from '@/lib/elo';
 import { rememberSkillOrigin } from '@/state/skillMorph';
 
+type DaysPresetKey = 'every' | 'weekdays' | 'weekends';
+
+const LEVEL_CHOICES: { key: DeclaredLevel; label: string }[] = [
+  { key: 'new', label: 'New' },
+  { key: 'some', label: 'Know a little' },
+  { key: 'comfortable', label: 'Confident' },
+];
+
+const DAYS_CHOICES: { key: DaysPresetKey; label: string }[] = [
+  { key: 'every', label: 'Every day' },
+  { key: 'weekdays', label: 'Weekdays' },
+  { key: 'weekends', label: 'Weekends' },
+];
+
+const DAYS_PRESETS: Record<DaysPresetKey, boolean[]> = {
+  every: [true, true, true, true, true, true, true],
+  weekdays: [false, true, true, true, true, true, false],
+  weekends: [true, false, false, false, false, false, true],
+};
+
+const MINUTES_CHOICES = [10, 20, 30, 45, 60];
+
 export default function SkillsScreen() {
   const { bootstrap, refreshBootstrap } = useAuth();
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
 
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newLevel, setNewLevel] = useState<DeclaredLevel>('some');
+  const [newDays, setNewDays] = useState<DaysPresetKey>('every');
+  const [newMinutes, setNewMinutes] = useState(20);
   const [addError, setAddError] = useState<string | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -59,8 +84,15 @@ export default function SkillsScreen() {
     }, [refreshBootstrap]),
   );
 
-  const openAdd = () => {
+  const resetAddForm = () => {
     setNewName('');
+    setNewLevel('some');
+    setNewDays('every');
+    setNewMinutes(20);
+  };
+
+  const openAdd = () => {
+    resetAddForm();
     setAddError(null);
     setAddOpen(true);
   };
@@ -79,11 +111,21 @@ export default function SkillsScreen() {
     setAddError(null);
     setAddBusy(true);
     try {
-      await addSkill({ name });
+      await addSkill({
+        name,
+        declaredLevel: newLevel,
+        plan: {
+          daysOfWeek: DAYS_PRESETS[newDays],
+          minutesTarget: newMinutes,
+          preferredTime: '19:30',
+          cueAfter: '',
+          cuePlace: '',
+        },
+      });
       await refreshBootstrap();
       setAddBusy(false);
       setAddOpen(false);
-      setNewName('');
+      resetAddForm();
     } catch (err) {
       setAddError(errorMessage(err));
       setAddBusy(false);
@@ -223,7 +265,10 @@ export default function SkillsScreen() {
         visible={addOpen}
         fit
         onClose={() => {
-          if (!addBusy) setAddOpen(false);
+          if (!addBusy) {
+            setAddOpen(false);
+            resetAddForm();
+          }
         }}
         title="Add a skill"
         footer={
@@ -276,8 +321,53 @@ export default function SkillsScreen() {
             </View>
           </>
         ) : null}
+        <Txt variant="label" style={{ marginTop: 14, marginBottom: 8 }}>
+          Level
+        </Txt>
+        <View style={styles.suggestWrap}>
+          {LEVEL_CHOICES.map((choice) => (
+            <Chip
+              key={choice.key}
+              label={choice.label}
+              selected={newLevel === choice.key}
+              onPress={() => setNewLevel(choice.key)}
+              tone="marigold"
+              small
+            />
+          ))}
+        </View>
+        <Txt variant="label" style={{ marginTop: 14, marginBottom: 8 }}>
+          Days
+        </Txt>
+        <View style={styles.suggestWrap}>
+          {DAYS_CHOICES.map((choice) => (
+            <Chip
+              key={choice.key}
+              label={choice.label}
+              selected={newDays === choice.key}
+              onPress={() => setNewDays(choice.key)}
+              tone="leaf"
+              small
+            />
+          ))}
+        </View>
+        <Txt variant="label" style={{ marginTop: 14, marginBottom: 8 }}>
+          Minutes
+        </Txt>
+        <View style={styles.suggestWrap}>
+          {MINUTES_CHOICES.map((minutes) => (
+            <Chip
+              key={minutes}
+              label={String(minutes)}
+              selected={newMinutes === minutes}
+              onPress={() => setNewMinutes(minutes)}
+              tone="indigo"
+              small
+            />
+          ))}
+        </View>
         <Txt variant="tiny" style={{ marginTop: 14 }}>
-          New skills start on Mon–Fri, 20 min.
+          7:30 pm · editable in Plan
         </Txt>
       </Sheet>
     </Screen>

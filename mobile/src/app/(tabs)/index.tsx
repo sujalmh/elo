@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
+  Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
@@ -25,11 +23,12 @@ import { colors, fonts, shadows } from '@/theme/tokens';
 import { Avatar, Badge, Btn, EmptyState, ErrorBanner, Screen } from '@/components/ui';
 import { ChevronRightIcon, CloseIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
-import { Flame, Star4 } from '@/components/painted/Motifs';
+import { Flame, LeafSprig, Sparkle, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
 import { CrewStories } from '@/components/crew/CrewStories';
 import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
 import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
@@ -43,8 +42,6 @@ import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore
 import { eloRatingOrStart } from '@/lib/elo';
 import { DAY_TOGGLES, formatTimeLabel } from '@/lib/format';
 import { rememberSkillOrigin } from '@/state/skillMorph';
-
-const CARD_GAP = 12;
 
 const STATUS_BY_CTA: Record<string, string> = {
   start: 'Today',
@@ -100,6 +97,58 @@ function countdownLabel(diffMinutes: number): string {
   return `${Math.max(1, mins)}m`;
 }
 
+/**
+ * Playing-card art window: the latest practice photo (signed URL) when present, otherwise a
+ * painted illustration panel of the same height so every Today card matches. If the photo URL
+ * fails to load, the paper panel stays underneath and the painted fallback shows.
+ */
+function SkillArtWindow({
+  skill,
+  visual,
+}: {
+  skill: SkillSummary;
+  visual: ReturnType<typeof skillTheme>;
+}) {
+  const photoUrl = skill.photoUrl?.trim() || null;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showPhoto = Boolean(photoUrl) && failedUrl !== photoUrl;
+  return (
+    <View style={styles.artWindow}>
+      {showPhoto && photoUrl ? (
+        <Image
+          source={{ uri: photoUrl }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          testID={`today-skill-photo-${skill.id}`}
+          onError={() => setFailedUrl(photoUrl)}
+        />
+      ) : (
+        <View style={[styles.artIllustration, { backgroundColor: visual.bg }]}>
+          <View style={[styles.artBlob, { backgroundColor: visual.soft }]} />
+          <View style={styles.artStarA}>
+            <Star4 size={18} color={colors.cream} />
+          </View>
+          <View style={styles.artStarB}>
+            <Sparkle size={14} color={colors.cream} opacity={0.9} />
+          </View>
+          <View style={styles.artLeaf}>
+            <LeafSprig size={42} />
+          </View>
+          <View style={styles.artMedallion}>
+            <SkillGlyph icon={skill.icon} size={46} />
+          </View>
+        </View>
+      )}
+      <View pointerEvents="none" style={styles.artPipTopRight}>
+        <SkillGlyph icon={skill.icon} size={15} />
+      </View>
+      <View pointerEvents="none" style={styles.artPipBottomLeft}>
+        <Star4 size={11} color={colors.ink} />
+      </View>
+    </View>
+  );
+}
+
 /** Time-aware label for the active card's start CTA from the skill's preferred practice slot. */
 function startCtaLabel(preferredTime: string | null | undefined, now: Date): string {
   const preferred = preferredTime?.trim();
@@ -123,14 +172,12 @@ export default function TodayScreen() {
   const [dismissedDay, setDismissedDay] = useState<string | null>(null);
   const [selectError, setSelectError] = useState<string | null>(null);
   const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
-  const [deckIndex, setDeckIndex] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [crewOverview, setCrewOverview] = useState<CrewOverviewResponse | null>(() =>
     getCachedCrewOverview(bootstrap?.crew?.id),
   );
   const [storyMemberId, setStoryMemberId] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, React.ComponentRef<typeof View> | null>>({});
-  const deckRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const bootstrapCrewId = bootstrap?.crew?.id;
 
   const loadCrew = useCallback(async () => {
@@ -186,15 +233,6 @@ export default function TodayScreen() {
     };
   }, [proofDate]);
 
-  // A new active skill moves its card to the front of the deck.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      setDeckIndex(0);
-      deckRef.current?.scrollTo({ x: 0, animated: false });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [selectedId]);
-
   useFocusEffect(
     useCallback(() => {
       void refreshBootstrap();
@@ -246,12 +284,6 @@ export default function TodayScreen() {
     } finally {
       setPendingSelectId(null);
     }
-  };
-
-  const onDeckScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.x / (cardWidth + CARD_GAP));
-    const clamped = Math.max(0, Math.min(deckSkills.length - 1, next));
-    setDeckIndex((prev) => (prev === clamped ? prev : clamped));
   };
 
   if (!bootstrap || !profile) return <LaunchScreen label="Loading." />;
@@ -425,21 +457,15 @@ export default function TodayScreen() {
 
         <Reveal delay={40} y={12}>
           <View testID="today-stats">
-            <ScrollView
-              ref={deckRef}
+            <PlayingCardDeck
+              data={deckSkills}
+              keyExtractor={(skill) => skill.id}
+              cardWidth={cardWidth}
+              resetKey={selectedId}
               testID="today-skill-deck"
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              snapToInterval={cardWidth + CARD_GAP}
-              snapToAlignment="start"
-              decelerationRate="fast"
-              contentContainerStyle={styles.deckContent}
-              style={styles.deck}
-              onScroll={onDeckScroll}
-              scrollEventThrottle={32}
-              onMomentumScrollEnd={onDeckScroll}
-            >
-              {deckSkills.map((skill) => {
+              cardTestIDPrefix="today-skill-card"
+              beadTestIDPrefix="today-deck-bead"
+              renderCard={(skill) => {
                 const isActive = skill.id === selectedId;
                 const visual = skillTheme(skill.themeKey);
                 const pending = pendingSelectId === skill.id;
@@ -481,13 +507,11 @@ export default function TodayScreen() {
                   : pending;
                 return (
                   <View
-                    key={skill.id}
                     ref={(node) => {
                       cardRefs.current[skill.id] = node;
                     }}
                     collapsable={false}
-                    testID={`today-skill-card-${skill.id}`}
-                    style={[styles.cardShadow, { width: cardWidth }]}
+                    style={styles.cardShadow}
                   >
                     <View style={styles.cardClip}>
                       <PressBounce
@@ -527,6 +551,8 @@ export default function TodayScreen() {
                         </View>
                         <ChevronRightIcon size={22} color={colors.ink} />
                       </PressBounce>
+
+                      <SkillArtWindow skill={skill} visual={visual} />
 
                       <View style={styles.skillBody}>
                         <View style={styles.miniRow}>
@@ -593,22 +619,12 @@ export default function TodayScreen() {
                           </Pressable>
                         ) : null}
                       </View>
+                      <View pointerEvents="none" style={styles.cardInnerLine} />
                     </View>
                   </View>
                 );
-              })}
-            </ScrollView>
-
-            {deckSkills.length > 1 ? (
-              <View style={styles.dotsRow}>
-                {deckSkills.map((skill, index) => (
-                  <View
-                    key={skill.id}
-                    style={[styles.dot, index === deckIndex && styles.dotActive]}
-                  />
-                ))}
-              </View>
-            ) : null}
+              }}
+            />
           </View>
         </Reveal>
 
@@ -645,6 +661,7 @@ export default function TodayScreen() {
                   solo={crewSolo}
                   testID="today-crew-updates"
                   cardTestIDPrefix="today-crew-update"
+                  beadTestIDPrefix="today-crew-deck-bead"
                   onCardPress={(item) => setStoryMemberId(item.userId)}
                   actionsFor={() => crewHandlers}
                 />
@@ -667,7 +684,7 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  /* Screen already applies the 20pt gutter; the deck bleeds edge to edge with its own padding. */
+  /* Screen applies the 20pt gutter; PlayingCardDeck bleeds back out to the screen edges. */
   page: { paddingHorizontal: 0, paddingTop: 4, paddingBottom: 8 },
   topRow: {
     flexDirection: 'row',
@@ -693,8 +710,6 @@ const styles = StyleSheet.create({
   reminderText: { flex: 1, fontFamily: fonts.bold, fontSize: 13.5, lineHeight: 18, color: colors.ink },
   reminderClose: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
 
-  deck: { marginHorizontal: -20 },
-  deckContent: { paddingHorizontal: 20, gap: CARD_GAP, paddingTop: 4, paddingBottom: 8 },
   cardShadow: {
     borderRadius: 24,
     backgroundColor: colors.cream,
@@ -706,6 +721,16 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
     backgroundColor: colors.cream,
     overflow: 'hidden',
+  },
+  cardInnerLine: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    right: 5,
+    bottom: 5,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: 'rgba(39,40,56,0.22)',
   },
   skillBand: {
     flexDirection: 'row',
@@ -737,6 +762,60 @@ const styles = StyleSheet.create({
   daysRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   dayLabel: { fontFamily: fonts.semibold, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.2 },
   statusRow: { flexDirection: 'row', marginTop: 5 },
+
+  /* Playing-card art window: practice photo or painted illustration, same height on all cards */
+  artWindow: {
+    marginHorizontal: 12,
+    marginTop: 12,
+    height: 126,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    overflow: 'hidden',
+  },
+  artIllustration: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  artBlob: { position: 'absolute', width: 150, height: 150, borderRadius: 75, opacity: 0.55, top: -44, right: -26 },
+  artMedallion: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.cardSmall,
+  },
+  artStarA: { position: 'absolute', top: 14, left: 20, opacity: 0.95 },
+  artStarB: { position: 'absolute', bottom: 18, right: 28, opacity: 0.9 },
+  artLeaf: { position: 'absolute', bottom: 2, left: 8, opacity: 0.85 },
+  artPipTopRight: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  artPipBottomLeft: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14 },
   miniRow: { flexDirection: 'row', gap: 10 },
   miniTile: {
@@ -772,24 +851,6 @@ const styles = StyleSheet.create({
     color: colors.indigoDeep,
     textDecorationLine: 'underline',
   },
-  dotsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 4 },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.cream,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-  },
-  dotActive: {
-    width: 18,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.butter,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-  },
-
   /* Today's Crew block under the skill deck */
   crewBlock: { marginTop: 18 },
   crewHead: {

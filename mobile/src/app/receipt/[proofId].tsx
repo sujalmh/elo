@@ -3,13 +3,15 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
-  Share as RNShare,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+import { captureRef } from 'react-native-view-shot';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
 import { useOllieVoice } from '@/state/ollieVoice';
@@ -43,6 +45,7 @@ import {
 import { CheckIcon, LeafCheck, MicIcon, OwlMark, VolumeIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OllieStamp } from '@/components/painted/Ollie';
+import { Wordmark } from '@/components/painted/Wordmark';
 import { Barcode, Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
 import { ConfettiBurst, CountUp, PopIn, Reveal, StampIn } from '@/components/painted/Motion';
 import { eventLabel, proofFailureReason } from '@/lib/format';
@@ -378,9 +381,11 @@ export default function ReceiptScreen() {
   const [customText, setCustomText] = useState('');
   const [skillVisible, setSkillVisible] = useState(true);
   const [card, setCard] = useState<ShareCardResponse | null>(null);
-  const [cardSaving, setCardSaving] = useState(false);
+  const [shareAction, setShareAction] = useState<'share' | 'download' | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [cardError, setCardError] = useState<string | null>(null);
   const [copied, setCopied] = useState<'text' | 'link' | null>(null);
+  const shareCaptureRef = useRef<React.ComponentRef<typeof View> | null>(null);
 
   const applyReceipt = useCallback((res: ReceiptResponse) => {
     setReceipt(res);
@@ -483,31 +488,70 @@ export default function ReceiptScreen() {
 
   const showShare = Boolean(receipt && receipt.proof.status === 'scored' && !receipt.proof.isBonus && receipt.proof.mode !== 'bonus');
 
-  const shareNative = async (target: ShareCardResponse) => {
-    const message = target.text.includes(target.url) ? target.text : `${target.text}\n${target.url}`;
+  const waitForPaint = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setTimeout(resolve, 80);
+        });
+      });
+    });
+
+  /* Ensures the backend share card matches the current quote/skill toggle, waits for the
+     captured view to repaint, then snapshots it to a PNG tmpfile with a solid cream background. */
+  const captureCardPng = async (): Promise<string> => {
+    if (!receipt || !quoteValid) throw new Error('No card to capture');
+    const res = await createShareCard(receipt.proof.id, {
+      quote,
+      custom: customMode,
+      skillVisible: effectiveSkillVisible,
+    });
+    setCard(res);
+    await waitForPaint();
+    const target = shareCaptureRef.current;
+    if (!target) throw new Error('Capture view is not ready');
+    return captureRef(target, { format: 'png', quality: 1, result: 'tmpfile' });
+  };
+
+  const shareImage = async () => {
+    if (!receipt || !quoteValid || shareAction) return;
+    setShareAction('share');
+    setCardError(null);
+    setShareNotice(null);
     try {
-      await RNShare.share({ title: 'Elo proof card', message, url: target.url });
+      const available = await Sharing.isAvailableAsync();
+      if (!available) throw new Error('Sharing is not available');
+      const uri = await captureCardPng();
+      await Sharing.shareAsync(uri, {
+        mimeType: 'image/png',
+        dialogTitle: 'Share your Elo card',
+        UTI: 'public.png',
+      });
     } catch {
-      // user dismissed or share failed; copy buttons remain
+      setCardError("Couldn't share the image. Try again.");
+    } finally {
+      setShareAction(null);
     }
   };
 
-  const createAndShare = async () => {
-    if (!receipt || !quoteValid || cardSaving) return;
-    setCardSaving(true);
+  const downloadImage = async () => {
+    if (!receipt || !quoteValid || shareAction) return;
+    setShareAction('download');
     setCardError(null);
+    setShareNotice(null);
     try {
-      const res = await createShareCard(receipt.proof.id, {
-        quote,
-        custom: customMode,
-        skillVisible: effectiveSkillVisible,
-      });
-      setCard(res);
-      setCardSaving(false);
-      await shareNative(res);
-    } catch (err) {
-      setCardError(errorMessage(err));
-      setCardSaving(false);
+      const uri = await captureCardPng();
+      const permission = await MediaLibrary.requestPermissionsAsync(true);
+      if (!permission.granted) {
+        setCardError('Allow Photos access to save the image.');
+        return;
+      }
+      await MediaLibrary.Asset.create(uri);
+      setShareNotice('Saved to Photos.');
+    } catch {
+      setCardError('Allow Photos access to save the image.');
+    } finally {
+      setShareAction(null);
     }
   };
 
@@ -847,6 +891,7 @@ export default function ReceiptScreen() {
             label="Share Proof Card"
             onPress={() => {
               setCardError(null);
+              setShareNotice(null);
               setShareOpen(true);
             }}
             style={{ marginTop: 20 }}
@@ -910,18 +955,29 @@ export default function ReceiptScreen() {
       <Sheet
         visible={shareOpen}
         onClose={() => {
-          if (!cardSaving) setShareOpen(false);
+          if (!shareAction) setShareOpen(false);
         }}
         title="Share Proof Card"
         footer={
           <>
             {cardError ? <ErrorBanner message={cardError} /> : null}
+            {shareNotice ? <NoticeBanner tone="success" message={shareNotice} /> : null}
             <Btn
-              testID="share-create"
-              label={cardSaving ? 'Saving your card…' : card ? 'Save & share card' : 'Create & share card'}
-              onPress={() => void createAndShare()}
-              loading={cardSaving}
-              disabled={!quoteValid}
+              testID="share-image"
+              label={shareAction === 'share' ? 'Sharing...' : 'Share image'}
+              onPress={() => void shareImage()}
+              loading={shareAction === 'share'}
+              disabled={!quoteValid || shareAction !== null}
+            />
+            <Btn
+              testID="share-download"
+              label={shareAction === 'download' ? 'Saving...' : 'Download image'}
+              variant="secondary"
+              size="md"
+              onPress={() => void downloadImage()}
+              loading={shareAction === 'download'}
+              disabled={!quoteValid || shareAction !== null}
+              style={{ marginTop: 10 }}
             />
             {!quoteValid ? (
               <Txt variant="small" color={colors.inkSoft} style={{ marginTop: 6, textAlign: 'center' }}>
@@ -933,25 +989,31 @@ export default function ReceiptScreen() {
           </>
         }
       >
-        <PaintedProofCard
-          compact
-          issueNo={proof.issueNo}
-          event={eventLabel(proof.event)}
-          score={score}
-          capped={proof.capped}
-          isRescue={proof.isRescue}
-          isBaseline={proof.isBaseline}
-          grid={grid}
-          uncertain={proof.uncertain}
-          quote={quote}
-          sharerName={card?.preview.sharerName ?? profileName}
-          skillName={effectiveSkillVisible ? skillName : null}
-          streak={tracker.streak.current}
-          beat={previewBeat}
-          url={card?.url ?? null}
-          photoUrl={receipt.practicePhotoUrl ?? null}
-          dayNo={tracker.seasonDay}
-        />
+        <View ref={shareCaptureRef} collapsable={false} style={styles.shareCapture}>
+          <PaintedProofCard
+            compact
+            issueNo={proof.issueNo}
+            event={eventLabel(proof.event)}
+            score={score}
+            capped={proof.capped}
+            isRescue={proof.isRescue}
+            isBaseline={proof.isBaseline}
+            grid={grid}
+            uncertain={proof.uncertain}
+            quote={quote}
+            sharerName={card?.preview.sharerName ?? profileName}
+            skillName={effectiveSkillVisible ? skillName : null}
+            streak={tracker.streak.current}
+            beat={previewBeat}
+            url={card?.url ?? null}
+            photoUrl={receipt.practicePhotoUrl ?? null}
+            dayNo={tracker.seasonDay}
+          />
+          <View testID="share-watermark" style={styles.shareWatermark}>
+            <Wordmark size={25} color={colors.ink} dot={colors.marigold} />
+            <Text style={styles.shareWatermarkLink}>elo-lyart-ten.vercel.app</Text>
+          </View>
+        </View>
 
         <Txt variant="label" style={{ marginTop: 16, marginBottom: 8 }}>
           Choose a quote
@@ -966,6 +1028,7 @@ export default function ReceiptScreen() {
                 onPress={() => {
                   setSelectedIndex(index);
                   setCardError(null);
+                  setShareNotice(null);
                 }}
                 style={[
                   styles.quoteOption,
@@ -991,6 +1054,7 @@ export default function ReceiptScreen() {
             onPress={() => {
               setSelectedIndex(null);
               setCardError(null);
+              setShareNotice(null);
             }}
             tone="marigold"
             small
@@ -1003,13 +1067,14 @@ export default function ReceiptScreen() {
               onChangeText={(text) => {
                 setCustomText(text);
                 setCardError(null);
+                setShareNotice(null);
               }}
               placeholder="A line from your proof (max 80 characters)"
               maxLength={MAX_CUSTOM_QUOTE_CHARS}
               hint={`${customText.trim().length}/${MAX_CUSTOM_QUOTE_CHARS} characters`}
               multiline
               inputStyle={{ minHeight: 72 }}
-              editable={!cardSaving}
+              editable={!shareAction}
             />
           </View>
         ) : null}
@@ -1019,8 +1084,12 @@ export default function ReceiptScreen() {
             <ToggleRow
               title="Show my skill on the card"
               value={effectiveSkillVisible}
-              onValueChange={setSkillVisible}
-              disabled={cardSaving}
+              onValueChange={(next) => {
+                setSkillVisible(next);
+                setCardError(null);
+                setShareNotice(null);
+              }}
+              disabled={shareAction !== null}
             />
           </View>
         ) : null}
@@ -1326,6 +1395,28 @@ const styles = StyleSheet.create({
   },
 
   /* ---------------- Share sheet ---------------- */
+  shareCapture: {
+    backgroundColor: colors.cream,
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 16,
+    borderRadius: 0,
+  },
+  shareWatermark: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(39,40,56,0.18)',
+    alignItems: 'center',
+    gap: 4,
+  },
+  shareWatermarkLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: colors.inkSoft,
+    letterSpacing: 0.2,
+  },
   quoteOption: {
     flexDirection: 'row',
     alignItems: 'center',

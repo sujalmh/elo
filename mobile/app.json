@@ -12,7 +12,8 @@
       "bundleIdentifier": "app.elo.mobile",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Elo uses the microphone so you can record a short spoken proof for Ollie to hear.",
-        "NSPhotoLibraryUsageDescription": "Elo lets you attach an optional practice photo to your practice log or proof card."
+        "NSPhotoLibraryUsageDescription": "Elo lets you attach an optional practice photo to your practice log or proof card.",
+        "NSPhotoLibraryAddUsageDescription": "Elo saves your proof card image to your photo library."
       }
     },
     "android": {
@@ -26,7 +27,8 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "RECORD_AUDIO",
-        "READ_MEDIA_IMAGES"
+        "READ_MEDIA_IMAGES",
+        "WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -43,6 +45,13 @@
       ],
       "expo-font",
       "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Elo lets you choose practice photos for your logs and cards.",
+          "savePhotosPermission": "Elo saves your proof card image to your photo library."
+        }
+      ],
       "expo-splash-screen",
       "expo-web-browser"
     ],

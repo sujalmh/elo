@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { CrewMemberView, FeedItem } from '@/api/contracts';
 import { Avatar, Badge, Sheet, Txt } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';
-import { CrewUpdateActions, type CrewActionHandlers } from './CrewUpdateCard';
+import { CrewPhotoFrame, CrewUpdateActions, type CrewActionHandlers } from './CrewUpdateCard';
 import { finePrintFor, type MemberDayStatus } from './crewUtils';
 
 /** Person story sheet: big avatar + name + role, skill + status, quote and actions. */
@@ -48,6 +48,13 @@ export function CrewPersonSheet({
             </Txt>
             <Badge label={status.badge} tone={status.tone} />
           </View>
+          {item?.photoUrl ? (
+            <CrewPhotoFrame
+              photoUrl={item.photoUrl}
+              height={160}
+              testID={`crew-person-photo-${item.proofId}`}
+            />
+          ) : null}
           {quote ? (
             <View style={styles.quote}>
               <Text style={styles.quoteText}>“{quote}”</Text>

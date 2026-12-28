@@ -461,6 +461,7 @@ export default function CrewScreen() {
             solo={solo}
             testID="crew-updates"
             cardTestIDPrefix="crew-update-card"
+            beadTestIDPrefix="crew-deck-bead"
             onCardPress={(item) => setStoryMemberId(item.userId)}
             actionsFor={() => crewHandlers}
           />

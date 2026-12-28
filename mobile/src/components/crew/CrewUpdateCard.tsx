@@ -1,8 +1,9 @@
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FeedItem } from '@/api/contracts';
 import { Avatar, Badge, Btn, Card, Txt } from '@/components/ui';
 import { colors, fonts, shadows } from '@/theme/tokens';
+import { Star4 } from '@/components/painted/Motifs';
 import { eventLabel } from '@/lib/format';
 import { finePrintFor } from './crewUtils';
 
@@ -86,26 +87,55 @@ export function CrewUpdateActions({ item, ...handlers }: CrewActionHandlers & { 
 }
 
 /**
- * One Crew update card: avatar + name (+ you), `skill · event`, score badge, quote, fine print
- * and the shared actions row. Used inside the swipeable deck on Crew and Today.
+ * Painted photo frame for a Crew update (also used in the person sheet). If the signed URL
+ * fails to load, quietly falls back to a painted paper panel in the same frame.
+ */
+export function CrewPhotoFrame({
+  photoUrl,
+  height = 136,
+  testID,
+}: {
+  photoUrl: string;
+  height?: number;
+  testID?: string;
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = failedUrl === photoUrl;
+  return (
+    <View style={[styles.photoFrame, { height }]} testID={testID}>
+      {failed ? (
+        <View style={styles.photoFallback}>
+          <Star4 size={28} color={colors.ink} />
+        </View>
+      ) : (
+        <Image
+          source={{ uri: photoUrl }}
+          style={styles.photoImage}
+          resizeMode="cover"
+          onError={() => setFailedUrl(photoUrl)}
+        />
+      )}
+    </View>
+  );
+}
+
+/**
+ * One Crew update card with playing-card framing: ink outline, inner frame line, header
+ * (avatar/name/score), optional practice photo, quote, fine print and shared actions.
  */
 export function CrewUpdateCard({
   item,
-  width,
-  testID,
   onPress,
   actions,
 }: {
   item: FeedItem;
-  width: number;
-  testID?: string;
   onPress?: (item: FeedItem) => void;
   actions?: CrewActionHandlers | null;
 }) {
   const fine = finePrintFor(item);
   const quote = (item.quote || item.transcript || '').trim();
   return (
-    <View style={[styles.wrap, { width }]} testID={testID}>
+    <View style={styles.wrap}>
       <Card tone="cream" style={styles.card}>
         <Pressable
           accessibilityRole={onPress ? 'button' : undefined}
@@ -144,6 +174,13 @@ export function CrewUpdateCard({
               />
             )}
           </View>
+          {item.photoUrl ? (
+            <CrewPhotoFrame
+              photoUrl={item.photoUrl}
+              height={136}
+              testID={`crew-update-photo-${item.proofId}`}
+            />
+          ) : null}
           {quote ? (
             <View style={styles.quote}>
               <Text style={styles.quoteText}>“{quote}”</Text>
@@ -152,6 +189,7 @@ export function CrewUpdateCard({
           {fine ? <Text style={styles.fine}>{fine}</Text> : null}
         </Pressable>
         {actions ? <CrewUpdateActions item={item} {...actions} /> : null}
+        <View pointerEvents="none" style={styles.cardInnerLine} />
       </Card>
     </View>
   );
@@ -160,7 +198,22 @@ export function CrewUpdateCard({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   wrap: { alignSelf: 'stretch' },
-  card: { flex: 1, padding: 13 },
+  card: {
+    padding: 14,
+    borderRadius: 20,
+    borderWidth: 2,
+    ...shadows.card,
+  },
+  cardInnerLine: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    right: 5,
+    bottom: 5,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(39,40,56,0.22)',
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatarRing: {
     borderWidth: 1.5,
@@ -182,6 +235,21 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   scoreText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 21, color: colors.ink },
+  photoFrame: {
+    marginTop: 10,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+    overflow: 'hidden',
+  },
+  photoImage: { width: '100%', height: '100%' },
+  photoFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.paper,
+  },
   quote: {
     alignSelf: 'stretch',
     backgroundColor: colors.paper,

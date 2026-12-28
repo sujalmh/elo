@@ -465,6 +465,8 @@ export interface SkillSummary {
   todayCheckinId: string | null;
   todayHasProof: boolean;
   elo?: SkillElo | null;
+  /** Signed URL of the latest practice photo for this skill. */
+  photoUrl?: string | null;
 }
 
 export interface AddSkillRequest {
@@ -1027,6 +1029,8 @@ export interface FeedItem {
   uncertain?: UncertainFlags | null;
   transcript: string | null;
   quote: string | null;
+  /** Signed URL of the check-in practice photo, when one was attached. */
+  photoUrl?: string | null;
   audio: { available: boolean; seconds: number | null };
   cheerCount: number;
   cheeredByMe: boolean;

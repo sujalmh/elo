@@ -79,6 +79,7 @@ export interface CheckinRow {
   is_bonus: boolean;
   logged_minutes: number;
   log_note: string | null;
+  photo_path: string | null;
   created_at: string;
 }
 
@@ -86,7 +87,7 @@ export const PROOF_COLUMNS =
   'id, checkin_id, user_id, crew_id, issue_no, proof_date, event_type, is_baseline, is_bonus, is_rescue, status, error_code, audio_path, audio_seconds, transcript, question_audio_path, question_text, answer_audio_path, answer_transcript, phase_a_json, quotes_json, prism_json, performance_score, checks_json, grid_json, uncertain_json, feedback_json, share_quotes_json, vouched_by, flag_count, created_at, scored_at, source_proof_ids';
 
 export const CHECKIN_COLUMNS =
-  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, created_at';
+  'id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, created_at';
 
 export const SUBMITTED_EXCLUDED: readonly ProofStatus[] = ['draft', 'failed', 'void', 'rejected'];
 

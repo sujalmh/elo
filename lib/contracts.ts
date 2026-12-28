@@ -686,6 +686,8 @@ export interface SkillSummary {
   lastProofScore: number | null;
   todayCheckinId: string | null;
   todayHasProof: boolean;
+  /** Signed URL of the latest practice photo attached to this skill (any day); null when none. */
+  photoUrl?: string | null;
   /** Elo-style rating + global rank; unrated skills expose the 400 starting rating. */
   elo?: SkillElo | null;
 }
@@ -1445,6 +1447,8 @@ export interface FeedItem {
   uncertain?: UncertainFlags | null;
   transcript: string | null;
   quote: string | null;
+  /** Signed URL of the optional practice photo on this proof's check-in; null when none. */
+  photoUrl?: string | null;
   audio: { available: boolean; seconds: number | null };
   cheerCount: number;
   cheeredByMe: boolean;

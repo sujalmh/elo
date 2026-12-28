@@ -42,6 +42,7 @@ import { addDays, isScheduledOn, proofDateFor } from '@/lib/scoring/calendar';
 import { parseInput } from '@/lib/http';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { generateLadder, isPlaceholderLadder } from '@/lib/ai/ladder';
+import { signPracticePhotos } from '@/lib/services/photos';
 import { catalogueIdForNewSkill, ensureSkillCatalogueForSkill } from '@/lib/services/skillCatalogue';
 import { getSkillElosForCatalogueIds, UNRATED_SKILL_ELO } from '@/lib/services/skillRatings';
 
@@ -465,6 +466,8 @@ export interface SkillSummaryCheckinRow {
   proof_date: string;
   logged_minutes: number | string | null;
   is_bonus: boolean;
+  photo_path?: string | null;
+  created_at?: string | null;
 }
 
 export interface SkillSummaryProofRow {
@@ -520,6 +523,22 @@ export async function getShelfSkillElos(
   return { catalogueIds, eloByCatalogue };
 }
 
+function latestPracticePhotoPath(checkins: readonly SkillSummaryCheckinRow[]): string | null {
+  let latest: SkillSummaryCheckinRow | null = null;
+  for (const row of checkins) {
+    const path = typeof row.photo_path === 'string' ? row.photo_path.trim() : '';
+    if (!path) continue;
+    if (!latest) {
+      latest = row;
+      continue;
+    }
+    const dateDiff = row.proof_date.localeCompare(latest.proof_date);
+    const createdDiff = String(row.created_at ?? '').localeCompare(String(latest.created_at ?? ''));
+    if (dateDiff > 0 || (dateDiff === 0 && createdDiff > 0)) latest = row;
+  }
+  return latest?.photo_path?.trim() || null;
+}
+
 function assembleSkillSummaries(
   profile: Profile,
   shelf: SkillWithPlan[],
@@ -528,6 +547,7 @@ function assembleSkillSummaries(
   proofs: SkillSummaryProofRow[],
   catalogueIds: Array<string | null>,
   eloByCatalogue: Map<string, import('@/lib/contracts').SkillElo>,
+  photoUrlByPath: Map<string, string>,
 ): SkillSummary[] {
   const selected = pickSelected(shelf, profile.activeSkillId);
   const selectedId = selected?.skill.id ?? null;
@@ -570,6 +590,7 @@ function assembleSkillSummaries(
     const latestScore =
       scoredProofs.length > 0 ? Number(scoredProofs[scoredProofs.length - 1].performance_score) : null;
     const scheduledInWeek = weekDates.filter((date) => isScheduledOn(date, plan.daysOfWeek)).length;
+    const latestPhotoPath = latestPracticePhotoPath(skillCheckins);
     return {
       id: skill.id,
       name: skill.name,
@@ -589,6 +610,7 @@ function assembleSkillSummaries(
       lastProofScore: latestScore !== null && Number.isFinite(latestScore) ? latestScore : null,
       todayCheckinId: todayCheckin?.id ?? null,
       todayHasProof,
+      photoUrl: latestPhotoPath ? photoUrlByPath.get(latestPhotoPath) ?? null : null,
       elo: (catalogueId ? eloByCatalogue.get(catalogueId) : null) ?? { ...UNRATED_SKILL_ELO },
     };
   });
@@ -615,7 +637,7 @@ export async function buildSkillSummaries(
       ? Promise.resolve({ data: preload.checkins, error: null })
       : admin
           .from('checkins')
-          .select('id, skill_id, proof_date, logged_minutes, is_bonus')
+          .select('id, skill_id, proof_date, logged_minutes, is_bonus, photo_path, created_at')
           .eq('user_id', userId)
           .in('skill_id', shelf.map((entry) => entry.skill.id));
   const proofsPromise: PromiseLike<{ data: unknown; error: { code?: string } | null }> =
@@ -647,14 +669,20 @@ export async function buildSkillSummaries(
     });
     throw AppError.internal('Could not load your skills. Try again.');
   }
+  const checkinRows = (checkinsResult.data ?? []) as SkillSummaryCheckinRow[];
+  const latestPhotoPaths = shelf.map((entry) =>
+    latestPracticePhotoPath(checkinRows.filter((row) => row.skill_id === entry.skill.id)),
+  );
+  const photoUrlByPath = await signPracticePhotos(admin, latestPhotoPaths);
   return assembleSkillSummaries(
     profile,
     shelf,
     now,
-    (checkinsResult.data ?? []) as SkillSummaryCheckinRow[],
+    checkinRows,
     (proofsResult.data ?? []) as SkillSummaryProofRow[],
     shelfElos.catalogueIds,
     shelfElos.eloByCatalogue,
+    photoUrlByPath,
   );
 }
 

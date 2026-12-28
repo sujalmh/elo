@@ -21,6 +21,7 @@ import { AppError } from '@/lib/domain/errors';
 import { unionDaysOfWeek } from '@/lib/domain/skills';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { buildInvite } from '@/lib/services/crews';
+import { signPracticePhotos } from '@/lib/services/photos';
 import {
   cutoffAt,
   eventForProofDate,
@@ -618,6 +619,11 @@ export async function getCrewOverview(
     for (const p of (extraProfiles ?? []) as ProfileLite[]) profileById.set(p.id, p);
   }
 
+  const feedPhotoUrls = await signPracticePhotos(
+    admin,
+    feedProofs.map((row) => checkinById.get(row.checkin_id)?.photo_path ?? null),
+  );
+
   const feed: FeedItem[] = feedProofs.map((row) => {
     const isMe = row.user_id === viewerId;
     const profile = profileFor(row.user_id);
@@ -654,6 +660,7 @@ export async function getCrewOverview(
       uncertain: mapUncertainFromRow(row, checks),
       transcript: row.transcript ?? null,
       quote: bestQuote(row, checks),
+      photoUrl: feedPhotoUrls.get(checkin?.photo_path ?? '') ?? null,
       audio: {
         available: Boolean(row.audio_path || row.answer_audio_path || row.question_audio_path),
         seconds: numeric(row.audio_seconds),

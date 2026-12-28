@@ -13,8 +13,11 @@ const PROOF_DATE = '2026-12-28';
 type Filters = Array<[string, unknown]>;
 type FakeResult = { data: unknown; error: null };
 
-function fakeAdmin(options: { mateProof?: boolean } = {}) {
+function fakeAdmin(
+  options: { mateProof?: boolean; matePhotoPath?: string | null; signingFails?: boolean } = {},
+) {
   const includeProof = options.mateProof !== false;
+  const signedCalls: Array<{ bucket: string; paths: string[]; ttl: number }> = [];
   const members = [
     { user_id: VIEWER, role: 'member', joined_at: '2026-12-01T09:00:00.000Z', active: true },
     { user_id: MATE, role: 'admin', joined_at: '2026-12-02T09:00:00.000Z', active: true },
@@ -42,6 +45,7 @@ function fakeAdmin(options: { mateProof?: boolean } = {}) {
           is_bonus: false,
           logged_minutes: 20,
           log_note: null,
+          photo_path: options.matePhotoPath ?? null,
           created_at: `${PROOF_DATE}T05:00:00.000Z`,
         },
       ]
@@ -130,12 +134,26 @@ function fakeAdmin(options: { mateProof?: boolean } = {}) {
     };
     return builder;
   };
-  return { from } as unknown as SupabaseClient;
+  const storage = {
+    from: (bucket: string) => ({
+      createSignedUrls: async (paths: string[], ttl: number) => {
+        signedCalls.push({ bucket, paths, ttl });
+        if (options.signingFails) return { data: null, error: { message: 'signing failed' } };
+        return {
+          data: paths.map((path) => ({ path, signedUrl: `https://signed.test/${path}?token=test` })),
+          error: null,
+        };
+      },
+    }),
+  };
+  const admin = { from, storage } as unknown as SupabaseClient;
+  return { admin, signedCalls };
 }
 
 describe('getCrewOverview feed visibility', () => {
   it('shows a crewmate update to a viewer who has not posted a proof today', async () => {
-    const overview = await getCrewOverview(VIEWER, fakeAdmin({ mateProof: true }), NOW);
+    const { admin, signedCalls } = fakeAdmin({ mateProof: true });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
     expect(overview.season.proofDate).toBe(PROOF_DATE);
     expect(overview.feedLocked).toBe(false);
     expect(overview.feed).not.toBeNull();
@@ -148,12 +166,34 @@ describe('getCrewOverview feed visibility', () => {
       canVouch: true,
       canFlag: true,
       canCheer: true,
+      photoUrl: null,
     });
+    expect(signedCalls).toEqual([]);
     expect(overview.todayBoard.baselineToday.some((member) => member.userId === VIEWER)).toBe(true);
   });
 
+  it('signs the check-in practice photo for a feed item in one batch call', async () => {
+    const path = 'user-mate/2026-12-28/checkin-mate.jpg';
+    const { admin, signedCalls } = fakeAdmin({ mateProof: true, matePhotoPath: path });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
+    expect(overview.feedLocked).toBe(false);
+    expect(overview.feed).toHaveLength(1);
+    expect(overview.feed![0]?.photoUrl).toBe(`https://signed.test/${path}?token=test`);
+    expect(signedCalls).toEqual([{ bucket: 'practice-photos', paths: [path], ttl: 3600 }]);
+  });
+
+  it('keeps the feed working with photoUrl null when photo signing fails', async () => {
+    const path = 'user-mate/2026-12-28/checkin-mate.jpg';
+    const { admin } = fakeAdmin({ mateProof: true, matePhotoPath: path, signingFails: true });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
+    expect(overview.feedLocked).toBe(false);
+    expect(overview.feed).toHaveLength(1);
+    expect(overview.feed![0]?.photoUrl).toBeNull();
+  });
+
   it('returns an empty non-null feed and feedLocked false when nobody has posted yet', async () => {
-    const overview = await getCrewOverview(VIEWER, fakeAdmin({ mateProof: false }), NOW);
+    const { admin } = fakeAdmin({ mateProof: false });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
     expect(overview.feedLocked).toBe(false);
     expect(overview.feed).toEqual([]);
   });

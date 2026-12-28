@@ -1183,5 +1183,7 @@
   "Share your Elo card": "നിങ്ങളുടെ Elo കാർഡ് പങ്കിടുക",
   "Tell Ollie what you practised.": "നിങ്ങൾ എന്താണ് പരിശീലിച്ചതെന്ന് Ollie-നോട് പറയുക.",
   "Tell Ollie what you want to learn.": "നിങ്ങൾ എന്താണ് പഠിക്കാൻ ആഗ്രഹിക്കുന്നതെന്ന് Ollie പറയുക.",
-  "Type DELETE to confirm.": "സ്ഥിരീകരിക്കാൻ DELETE എന്ന് ടൈപ്പ് ചെയ്യുക."
+  "Type DELETE to confirm.": "സ്ഥിരീകരിക്കാൻ DELETE എന്ന് ടൈപ്പ് ചെയ്യുക.",
+  "done today": "ഇന്ന് പൂർത്തിയായി",
+  "rest day": "വിശ്രമ ദിവസം"
 }

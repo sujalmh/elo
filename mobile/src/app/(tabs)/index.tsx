@@ -514,7 +514,8 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  page: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
+  /* Screen already applies the 20pt gutter; the deck bleeds edge to edge with its own padding. */
+  page: { paddingHorizontal: 0, paddingTop: 4, paddingBottom: 8 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',

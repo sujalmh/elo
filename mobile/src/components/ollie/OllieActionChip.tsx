@@ -107,7 +107,7 @@ export function OllieActionChip({ action }: { action: OllieChatActionState }) {
           </View>
         )}
         <View style={styles.copy}>
-          <Text style={styles.kicker}>
+          <Text style={[styles.kicker, done && !failed && styles.kickerDone]}>
             {failed ? "Couldn't apply" : done ? 'Applied' : 'Applying…'}
           </Text>
           <Text style={styles.detail} numberOfLines={3}>
@@ -185,6 +185,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.9,
     color: colors.vermilionDeep,
   },
+  kickerDone: { color: colors.leafDeep },
   detail: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 17, color: colors.ink, marginTop: 1 },
   donePill: {
     borderWidth: 1.5,

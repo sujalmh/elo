@@ -519,7 +519,7 @@ export default function SkillOverviewScreen() {
                   </View>
                   <Badge label={statusLabel} tone={statusTone} />
                 </View>
-                <Text style={styles.focusStatement} numberOfLines={2}>
+                <Text style={styles.focusStatement}>
                   {focusMilestone || 'No focus set yet.'}
                 </Text>
                 <Pressable

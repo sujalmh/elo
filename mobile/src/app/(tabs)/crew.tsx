@@ -548,7 +548,11 @@ export default function CrewScreen() {
 
   const streakLine =
     crewStreak.todayRequired > 0
-      ? `Crew streak · ${crewStreak.current} ${crewStreak.current === 1 ? 'day' : 'days'} · Today ${crewStreak.todaySubmitted} of ${crewStreak.todayRequired} in`
+      ? `Crew streak · ${crewStreak.current} ${crewStreak.current === 1 ? 'day' : 'days'} · Today ${
+          crewStreak.todaySubmitted >= crewStreak.todayRequired
+            ? 'All in'
+            : `${crewStreak.todaySubmitted}/${crewStreak.todayRequired}`
+        }`
       : `Crew streak · ${crewStreak.current} ${crewStreak.current === 1 ? 'day' : 'days'} · Today ${
           crewStreak.todayState === 'met' ? 'done' : 'safe'
         }`;

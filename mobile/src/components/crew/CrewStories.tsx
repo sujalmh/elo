@@ -11,7 +11,7 @@ import { Avatar } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';
 import { firstNameOf, memberDayStatus, sortMembersYouFirst } from './crewUtils';
 
-/** Horizontal story circles (you first), shared by the Crew tab and Today's Crew block. */
+/** Horizontal story circles (you first) for the Crew tab (Today shows update cards only). */
 export function CrewStories({
   members,
   todayBoard,
@@ -22,7 +22,7 @@ export function CrewStories({
   members: CrewMemberView[];
   todayBoard: DailyBoard;
   onSelectMember: (userId: string) => void;
-  /** ScrollView testID, e.g. `crew-stories` or `today-crew-stories`. */
+  /** ScrollView testID, e.g. `crew-stories`. */
   testID: string;
   /** Per-circle prefix so each is `${storyTestIDPrefix}-${userId}`. */
   storyTestIDPrefix: string;

@@ -267,20 +267,20 @@ export function PlayingCardDeck<T>({
       });
     } else if (depth === 1) {
       transform = [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) },
-        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['1.2deg', '0deg'] }) },
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
+        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['1.5deg', '0deg'] }) },
       ];
       opacity = 1;
     } else if (depth === 2) {
       transform = [
-        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [16, 8] }) },
-        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0.95] }) },
-        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['-1.2deg', '1.2deg'] }) },
+        { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [30, 16] }) },
+        { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.92, 0.96] }) },
+        { rotate: progress.interpolate({ inputRange: [0, 1], outputRange: ['-1.5deg', '1.5deg'] }) },
       ];
       opacity = 1;
     } else {
-      transform = [{ translateY: 20 }, { scale: 0.88 }, { rotate: '0deg' }];
+      transform = [{ translateY: 38 }, { scale: 0.88 }, { rotate: '0deg' }];
       opacity = 0;
     }
 
@@ -305,7 +305,21 @@ export function PlayingCardDeck<T>({
 
   return (
     <View testID={testID} style={[styles.root, style]}>
-      <Animated.View style={[styles.stage, { height: stageHeight }]}>{cards}</Animated.View>
+      <Animated.View style={[styles.stage, { height: stageHeight }]}>
+        {/* Extra pile edge behind the last layer (also visible on a single-card deck). */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.backingCard,
+            {
+              width: cardWidth,
+              height: stageHeight,
+              transform: [{ translateY: 46 }, { scale: 0.88 }, { rotate: '1.2deg' }],
+            },
+          ]}
+        />
+        {cards}
+      </Animated.View>
       {count > 1 ? (
         <View style={styles.beadsRow}>
           {data.map((item, index) => {
@@ -336,11 +350,20 @@ const styles = StyleSheet.create({
   root: { marginHorizontal: -PAGE_GUTTER },
   stage: { position: 'relative', width: '100%' },
   card: { position: 'absolute', left: PAGE_GUTTER, top: 0 },
+  backingCard: {
+    position: 'absolute',
+    left: PAGE_GUTTER,
+    top: 0,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    backgroundColor: colors.paper,
+  },
   beadsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 24,
+    marginTop: 36,
   },
   beadHit: {
     paddingHorizontal: 2,

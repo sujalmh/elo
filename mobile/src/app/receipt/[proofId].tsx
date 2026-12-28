@@ -518,20 +518,26 @@ export default function ReceiptScreen() {
     setShareAction('share');
     setCardError(null);
     setShareNotice(null);
+    let uri: string | null = null;
     try {
       const available = await Sharing.isAvailableAsync();
       if (!available) throw new Error('Sharing is not available');
-      const uri = await captureCardPng();
-      await Sharing.shareAsync(uri, {
-        mimeType: 'image/png',
-        dialogTitle: 'Share your Elo card',
-        UTI: 'public.png',
-      });
+      uri = await captureCardPng();
     } catch {
       setCardError("Couldn't share the image. Try again.");
     } finally {
       setShareAction(null);
     }
+    if (!uri) return;
+    /* Fire and forget: a dismissed iOS share sheet can leave shareAsync pending, so the
+       loading lock is cleared before presenting it and the Sheet stays closable. */
+    void Sharing.shareAsync(uri, {
+      mimeType: 'image/png',
+      dialogTitle: 'Share your Elo card',
+      UTI: 'public.png',
+    }).catch(() => {
+      setCardError("Couldn't share the image. Try again.");
+    });
   };
 
   const downloadImage = async () => {

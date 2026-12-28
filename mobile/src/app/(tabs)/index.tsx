@@ -23,13 +23,13 @@ import { colors, fonts, shadows } from '@/theme/tokens';
 import { Avatar, Badge, Btn, EmptyState, ErrorBanner, Screen } from '@/components/ui';
 import { ChevronRightIcon, CloseIcon } from '@/components/icons';
 import { LaunchScreen } from '@/components/LaunchScreen';
-import { Flame, LeafSprig, Sparkle, Star4 } from '@/components/painted/Motifs';
+import { Flame, Star4 } from '@/components/painted/Motifs';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
-import { CrewStories } from '@/components/crew/CrewStories';
+import { WeekStatusStrip } from '@/components/today/WeekStatusStrip';
 import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
 import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
 import {
@@ -40,7 +40,7 @@ import {
 } from '@/components/crew/crewUtils';
 import { hasDismissedReminder, markReminderDismissed } from '@/lib/reminderStore';
 import { eloRatingOrStart } from '@/lib/elo';
-import { DAY_TOGGLES, formatTimeLabel } from '@/lib/format';
+import { formatTimeLabel } from '@/lib/format';
 import { rememberSkillOrigin } from '@/state/skillMorph';
 
 const STATUS_BY_CTA: Record<string, string> = {
@@ -98,53 +98,22 @@ function countdownLabel(diffMinutes: number): string {
 }
 
 /**
- * Playing-card art window: the latest practice photo (signed URL) when present, otherwise a
- * painted illustration panel of the same height so every Today card matches. If the photo URL
- * fails to load, the paper panel stays underneath and the painted fallback shows.
+ * Photo-only playing-card art window: renders when the skill has a practice photo (signed URL)
+ * and hides itself gracefully if the image fails to load. No-photo cards have no placeholder art.
  */
-function SkillArtWindow({
-  skill,
-  visual,
-}: {
-  skill: SkillSummary;
-  visual: ReturnType<typeof skillTheme>;
-}) {
+function SkillArtWindow({ skill }: { skill: SkillSummary }) {
   const photoUrl = skill.photoUrl?.trim() || null;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const showPhoto = Boolean(photoUrl) && failedUrl !== photoUrl;
+  if (!photoUrl || failedUrl === photoUrl) return null;
   return (
-    <View style={styles.artWindow}>
-      {showPhoto && photoUrl ? (
-        <Image
-          source={{ uri: photoUrl }}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-          testID={`today-skill-photo-${skill.id}`}
-          onError={() => setFailedUrl(photoUrl)}
-        />
-      ) : (
-        <View style={[styles.artIllustration, { backgroundColor: visual.bg }]}>
-          <View style={[styles.artBlob, { backgroundColor: visual.soft }]} />
-          <View style={styles.artStarA}>
-            <Star4 size={18} color={colors.cream} />
-          </View>
-          <View style={styles.artStarB}>
-            <Sparkle size={14} color={colors.cream} opacity={0.9} />
-          </View>
-          <View style={styles.artLeaf}>
-            <LeafSprig size={42} />
-          </View>
-          <View style={styles.artMedallion}>
-            <SkillGlyph icon={skill.icon} size={46} />
-          </View>
-        </View>
-      )}
-      <View pointerEvents="none" style={styles.artPipTopRight}>
-        <SkillGlyph icon={skill.icon} size={15} />
-      </View>
-      <View pointerEvents="none" style={styles.artPipBottomLeft}>
-        <Star4 size={11} color={colors.ink} />
-      </View>
+    <View style={styles.photoWindow}>
+      <Image
+        source={{ uri: photoUrl }}
+        style={StyleSheet.absoluteFill}
+        resizeMode="cover"
+        testID={`today-skill-photo-${skill.id}`}
+        onError={() => setFailedUrl(photoUrl)}
+      />
     </View>
   );
 }
@@ -511,7 +480,7 @@ export default function TodayScreen() {
                       cardRefs.current[skill.id] = node;
                     }}
                     collapsable={false}
-                    style={styles.cardShadow}
+                    style={[styles.cardShadow, isActive && styles.cardShadowActive]}
                   >
                     <View style={styles.cardClip}>
                       <PressBounce
@@ -522,37 +491,37 @@ export default function TodayScreen() {
                         scaleTo={0.98}
                         style={[styles.skillBand, { backgroundColor: visual.bg }]}
                       >
+                        <View pointerEvents="none" style={styles.bandPattern}>
+                          <View style={[styles.bandRing, { borderColor: visual.ink }]} />
+                          <View style={[styles.bandStripe, { backgroundColor: visual.ink }]} />
+                          <View style={[styles.bandDotA, { backgroundColor: visual.ink }]} />
+                          <View style={[styles.bandDotB, { backgroundColor: visual.ink }]} />
+                          <View style={styles.bandStarA}>
+                            <Star4 size={13} color={visual.ink} stroke={visual.ink} strokeWidth={1.5} />
+                          </View>
+                          <View style={styles.bandStarB}>
+                            <Star4 size={9} color={colors.cream} stroke={visual.ink} strokeWidth={1.5} />
+                          </View>
+                        </View>
                         <View style={styles.glyphTile}>
-                          <SkillGlyph icon={skill.icon} size={34} />
+                          <SkillGlyph icon={skill.icon} size={30} />
                         </View>
                         <View style={styles.flex}>
                           <Text style={[styles.skillName, { color: visual.ink }]} numberOfLines={1}>
                             {skill.name}
                           </Text>
-                          <View style={styles.daysRow} testID={`today-skill-days-${skill.id}`}>
-                            {DAY_TOGGLES.map((day) => {
-                              const scheduled = skill.plan.daysOfWeek?.[day.index] === true;
-                              return (
-                                <Text
-                                  key={day.index}
-                                  style={[
-                                    styles.dayLabel,
-                                    { color: visual.ink, opacity: scheduled ? 1 : 0.5 },
-                                  ]}
-                                >
-                                  {day.short}
-                                </Text>
-                              );
-                            })}
-                          </View>
                           <View style={styles.statusRow}>
                             <Badge label={statusLabel} tone={statusTone} />
                           </View>
                         </View>
                         <ChevronRightIcon size={22} color={colors.ink} />
+                        <View pointerEvents="none" style={styles.cornerPipTopRight}>
+                          <SkillGlyph icon={skill.icon} size={11} />
+                        </View>
                       </PressBounce>
 
-                      <SkillArtWindow skill={skill} visual={visual} />
+                      <WeekStatusStrip skill={skill} proofDate={today.proofDate} tint={visual.soft} />
+                      <SkillArtWindow skill={skill} />
 
                       <View style={styles.skillBody}>
                         <View style={styles.miniRow}>
@@ -561,7 +530,9 @@ export default function TodayScreen() {
                             testID={isActive ? 'today-streak-tile' : undefined}
                           >
                             <View style={styles.miniTop}>
-                              <Flame size={14} color={colors.vermilionDeep} inner={colors.marigoldLight} />
+                              <View style={styles.miniIconBadge}>
+                                <Flame size={13} color={colors.vermilionDeep} inner={colors.marigoldLight} />
+                              </View>
                               <Text style={styles.miniLabel}>STREAK</Text>
                             </View>
                             <View style={styles.miniValRow}>
@@ -574,7 +545,9 @@ export default function TodayScreen() {
                             testID={isActive ? 'today-elo-tile' : undefined}
                           >
                             <View style={styles.miniTop}>
-                              <Star4 size={14} color={colors.marigoldLight} />
+                              <View style={styles.miniIconBadge}>
+                                <Star4 size={12} color={colors.marigoldLight} />
+                              </View>
                               <Text style={styles.miniLabel}>ELO</Text>
                             </View>
                             <View style={styles.miniValRow}>
@@ -620,6 +593,12 @@ export default function TodayScreen() {
                         ) : null}
                       </View>
                       <View pointerEvents="none" style={styles.cardInnerLine} />
+                      <View
+                        pointerEvents="none"
+                        style={[styles.cornerPipBottomLeft, { backgroundColor: visual.soft }]}
+                      >
+                        <Star4 size={9} color={colors.ink} stroke={colors.ink} strokeWidth={1.4} />
+                      </View>
                     </View>
                   </View>
                 );
@@ -632,7 +611,10 @@ export default function TodayScreen() {
           <Reveal delay={80} y={12}>
             <View testID="today-crew" style={styles.crewBlock}>
               <View style={styles.crewHead}>
-                <Text style={styles.crewTitle}>Crew</Text>
+                <View style={styles.crewTitleRow}>
+                  <Star4 size={15} color={colors.marigoldLight} />
+                  <Text style={styles.crewTitle}>Crew</Text>
+                </View>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Open Crew"
@@ -643,29 +625,20 @@ export default function TodayScreen() {
                   <Text style={styles.crewLink}>Open Crew</Text>
                 </Pressable>
               </View>
-              <CrewStories
-                members={crew.members}
-                todayBoard={crew.todayBoard}
-                onSelectMember={setStoryMemberId}
-                testID="today-crew-stories"
-                storyTestIDPrefix="today-crew-story"
-              />
               {crewActions.actionError ? (
                 <View style={{ marginTop: 8 }}>
                   <ErrorBanner message={crewActions.actionError} />
                 </View>
               ) : null}
-              <View style={{ marginTop: 10 }}>
-                <CrewUpdateDeck
-                  items={crewSelection.items}
-                  solo={crewSolo}
-                  testID="today-crew-updates"
-                  cardTestIDPrefix="today-crew-update"
-                  beadTestIDPrefix="today-crew-deck-bead"
-                  onCardPress={(item) => setStoryMemberId(item.userId)}
-                  actionsFor={() => crewHandlers}
-                />
-              </View>
+              <CrewUpdateDeck
+                items={crewSolo ? [] : crewSelection.items}
+                solo={crewSolo}
+                testID="today-crew-updates"
+                cardTestIDPrefix="today-crew-update"
+                beadTestIDPrefix="today-crew-deck-bead"
+                onCardPress={(item) => setStoryMemberId(item.userId)}
+                actionsFor={() => crewHandlers}
+              />
             </View>
           </Reveal>
         ) : null}
@@ -715,6 +688,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.cream,
     ...shadows.hero,
   },
+  cardShadowActive: { boxShadow: '5px 5px 0px #272838' },
   cardClip: {
     borderRadius: 24,
     borderWidth: 2,
@@ -737,20 +711,73 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 104,
+    paddingVertical: 11,
+    minHeight: 92,
     borderBottomWidth: 2,
     borderBottomColor: colors.ink,
   },
+  /* Patterned band: low-opacity ink shapes + confetti sit behind the glyph and name. */
+  bandPattern: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  bandRing: {
+    position: 'absolute',
+    width: 132,
+    height: 132,
+    borderRadius: 66,
+    borderWidth: 16,
+    right: -42,
+    top: -52,
+    opacity: 0.07,
+  },
+  bandStripe: {
+    position: 'absolute',
+    width: 190,
+    height: 14,
+    left: -32,
+    bottom: 4,
+    opacity: 0.055,
+    transform: [{ rotate: '-14deg' }],
+  },
+  bandDotA: { position: 'absolute', width: 8, height: 8, borderRadius: 4, right: 58, top: 16, opacity: 0.14 },
+  bandDotB: { position: 'absolute', width: 5, height: 5, borderRadius: 3, right: 84, top: 29, opacity: 0.12 },
+  bandStarA: { position: 'absolute', right: 42, top: 9, opacity: 0.2 },
+  bandStarB: { position: 'absolute', left: 76, bottom: 12, opacity: 0.35 },
   glyphTile: {
-    width: 50,
-    height: 50,
-    borderRadius: 13,
+    width: 46,
+    height: 46,
+    borderRadius: 12,
     backgroundColor: colors.cream,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
+    ...shadows.cardSmall,
+  },
+  cornerPipTopRight: {
+    position: 'absolute',
+    top: 7,
+    right: 8,
+    width: 20,
+    height: 20,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  cornerPipBottomLeft: {
+    position: 'absolute',
+    left: 10,
+    bottom: 6,
+    width: 16,
+    height: 16,
+    borderRadius: 6,
+    borderWidth: 1.25,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
   },
   skillName: {
     fontFamily: fonts.display,
@@ -759,64 +786,20 @@ const styles = StyleSheet.create({
     lineHeight: 29,
     letterSpacing: -0.3,
   },
-  daysRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
-  dayLabel: { fontFamily: fonts.semibold, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.2 },
   statusRow: { flexDirection: 'row', marginTop: 5 },
 
-  /* Playing-card art window: practice photo or painted illustration, same height on all cards */
-  artWindow: {
+  /* Photo-only playing-card art window (hidden when the skill has no practice photo). */
+  photoWindow: {
     marginHorizontal: 12,
     marginTop: 12,
-    height: 126,
+    height: 132,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: colors.ink,
-    backgroundColor: colors.cream,
+    backgroundColor: colors.paper,
     overflow: 'hidden',
   },
-  artIllustration: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  artBlob: { position: 'absolute', width: 150, height: 150, borderRadius: 75, opacity: 0.55, top: -44, right: -26 },
-  artMedallion: {
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    borderWidth: 2,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.cardSmall,
-  },
-  artStarA: { position: 'absolute', top: 14, left: 20, opacity: 0.95 },
-  artStarB: { position: 'absolute', bottom: 18, right: 28, opacity: 0.9 },
-  artLeaf: { position: 'absolute', bottom: 2, left: 8, opacity: 0.85 },
-  artPipTopRight: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 26,
-    height: 26,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  artPipBottomLeft: {
-    position: 'absolute',
-    bottom: 8,
-    left: 8,
-    width: 26,
-    height: 26,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    backgroundColor: colors.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 14 },
+  skillBody: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 24 },
   miniRow: { flexDirection: 'row', gap: 10 },
   miniTile: {
     flex: 1,
@@ -830,7 +813,17 @@ const styles = StyleSheet.create({
   },
   streakMini: { backgroundColor: colors.butter },
   eloMini: { backgroundColor: colors.mint },
-  miniTop: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  miniTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  miniIconBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   miniLabel: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8, color: colors.ink },
   miniValRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4, marginTop: 4 },
   miniValue: {
@@ -855,10 +848,11 @@ const styles = StyleSheet.create({
   crewBlock: { marginTop: 18 },
   crewHead: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 10,
   },
+  crewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   crewTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 21, lineHeight: 26, color: colors.ink },
   crewLinkBtn: { paddingVertical: 2, paddingHorizontal: 2 },
   crewLink: {

@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking } from 'react-native';
 import { deleteAccount, fetchBootstrap, loginMobile, signupMobile } from '@/api/endpoints';
 import type {
   BootstrapResponse,
@@ -8,6 +9,7 @@ import type {
 } from '@/api/contracts';
 import { ApiError, errorMessage, isApiError, onSessionExpired, revokeMobileSession } from '@/api/client';
 import { clearStoredTokens, loadTokens, persistTokens } from '@/api/tokens';
+import { consumeGoogleCallbackUrl, isGoogleAuthCallbackUrl } from '@/lib/googleAuth';
 import { skillVisualFor } from '@/theme/skillTheme';
 
 export type AuthPhase = 'loading' | 'signedOut' | 'signedIn';
@@ -71,6 +73,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const bootSeqRef = useRef(0);
+  /* Last auth-callback deep link already consumed, so the cold-start URL and a warm `url`
+     event for the same redirect are never processed twice. */
+  const handledCallbackUrlRef = useRef<string | null>(null);
+  const callbackPromiseRef = useRef<{ url: string; promise: Promise<boolean> } | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -106,10 +112,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Initial session restore from SecureStore.
+  /* One shared consumer for cold-start (`getInitialURL`) and warm (`url` event) callbacks:
+     the same URL shares one promise and is never processed twice. */
+  const handleGoogleCallbackUrl = useCallback(
+    (url: string): Promise<boolean> => {
+      handledCallbackUrlRef.current = url;
+      if (callbackPromiseRef.current?.url === url) return callbackPromiseRef.current.promise;
+      const promise = (async () => {
+        const googleTokens = await consumeGoogleCallbackUrl(url);
+        if (!googleTokens) return false;
+        await persistTokens(googleTokens);
+        if (!mountedRef.current) return false;
+        setPhase('signedIn');
+        await loadBootstrap();
+        return true;
+      })();
+      callbackPromiseRef.current = { url, promise };
+      return promise;
+    },
+    [loadBootstrap],
+  );
+
+  // Initial session restore from SecureStore, or from a cold-start Google auth-callback deep
+  // link (`elo://auth-callback?...`) when Android/iOS launches the app from the browser handoff.
   useEffect(() => {
     let active = true;
     (async () => {
+      let initialUrl: string | null = null;
+      try {
+        initialUrl = (await Linking.getInitialURL()) ?? null;
+      } catch {
+        initialUrl = null;
+      }
+      if (initialUrl && isGoogleAuthCallbackUrl(initialUrl)) {
+        const handled = await handleGoogleCallbackUrl(initialUrl);
+        if (handled) return;
+        if (!active) return;
+      }
       const tokens = await loadTokens();
       if (!active) return;
       if (!tokens) {
@@ -122,7 +161,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [loadBootstrap]);
+  }, [handleGoogleCallbackUrl, loadBootstrap]);
+
+  // Warm-start Google auth-callback deep links (app already running while the browser finishes).
+  useEffect(() => {
+    const sub = Linking.addEventListener('url', (event) => {
+      const url = event.url;
+      if (!url || !isGoogleAuthCallbackUrl(url) || handledCallbackUrlRef.current === url) return;
+      void handleGoogleCallbackUrl(url);
+    });
+    return () => sub.remove();
+  }, [handleGoogleCallbackUrl]);
 
   // Session expiry from the API client (refresh failure / 401).
   useEffect(() => {

@@ -1,7 +1,20 @@
 import { makeRedirectUri } from 'expo-auth-session';
+import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { GOOGLE_AUTH_BASE } from '@/api/client';
 import type { MobileSessionTokens } from '@/api/contracts';
+import {
+  buildGoogleHandoffUrlFor,
+  isGoogleAuthCallbackUrl,
+  tokensFromGoogleCallback,
+} from './googleAuthCallback';
+
+export {
+  buildGoogleHandoffUrlFor,
+  isGoogleAuthCallbackUrl,
+  parseCallbackParams,
+  tokensFromGoogleCallback,
+} from './googleAuthCallback';
 
 /**
  * Browser-handoff Google sign-in for the native app.
@@ -28,15 +41,13 @@ export function googleRedirectUri(): string {
   return makeRedirectUri({ scheme: 'elo', path: GOOGLE_AUTH_CALLBACK_PATH });
 }
 
-/** Public web handoff URL opened in the auth session. */
+/** Public web handoff URL opened in the auth session. `auto=1` starts Google right away. */
 export function buildGoogleHandoffUrl(
   redirectUri: string,
   state: string,
   base: string = GOOGLE_AUTH_BASE,
 ): string {
-  const origin = base.replace(/\/+$/, '');
-  const query = `redirect=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`;
-  return `${origin}/auth/mobile?${query}`;
+  return buildGoogleHandoffUrlFor(redirectUri, state, base);
 }
 
 function makeNonce(): string {
@@ -57,71 +68,87 @@ function makeNonce(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function safeDecode(value: string): string {
+/* ------------------------------------------------------------------ */
+/* Pending sign-in state (survives app restarts while the browser is open) */
+/* ------------------------------------------------------------------ */
+
+const PENDING_KEY = 'elo.google.pendingState';
+const PENDING_TTL_MS = 15 * 60_000;
+
+interface PendingGoogleState {
+  state: string;
+  createdAt: number;
+}
+
+let pendingMemory: PendingGoogleState | null = null;
+
+async function readPendingState(): Promise<PendingGoogleState | null> {
+  if (pendingMemory) return pendingMemory;
   try {
-    return decodeURIComponent(value);
+    const raw = await SecureStore.getItemAsync(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingGoogleState> | null;
+    if (typeof parsed?.state !== 'string' || typeof parsed?.createdAt !== 'number') return null;
+    pendingMemory = { state: parsed.state, createdAt: parsed.createdAt };
+    return pendingMemory;
   } catch {
-    return value;
+    return null;
   }
 }
 
-/** Reads key/value params from a redirect URL's query string and/or fragment (hash wins). */
-export function parseCallbackParams(url: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!url) return out;
-  const hashIndex = url.indexOf('#');
-  const beforeHash = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
-  const hash = hashIndex >= 0 ? url.slice(hashIndex + 1) : '';
-  const queryIndex = beforeHash.indexOf('?');
-  const query = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : '';
-  for (const part of [query, hash]) {
-    if (!part) continue;
-    for (const pair of part.split('&')) {
-      if (!pair) continue;
-      const eq = pair.indexOf('=');
-      const rawKey = eq >= 0 ? pair.slice(0, eq) : pair;
-      const rawValue = eq >= 0 ? pair.slice(eq + 1) : '';
-      const key = safeDecode(rawKey.replace(/\+/g, ' ')).trim();
-      const value = safeDecode(rawValue.replace(/\+/g, ' '));
-      if (key) out[key] = value;
-    }
+async function rememberPendingState(state: string): Promise<void> {
+  const next: PendingGoogleState = { state, createdAt: Date.now() };
+  pendingMemory = next;
+  try {
+    await SecureStore.setItemAsync(PENDING_KEY, JSON.stringify(next));
+  } catch {
+    /* in-memory copy still covers warm callbacks */
   }
-  return out;
 }
+
+async function clearPendingState(): Promise<void> {
+  pendingMemory = null;
+  try {
+    await SecureStore.deleteItemAsync(PENDING_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+let consumeInFlight: { url: string; promise: Promise<MobileSessionTokens | null> } | null = null;
 
 /**
- * Validates the state nonce and extracts MobileSessionTokens from the callback URL.
- * Returns null when the state doesn't match or required bearer fields are missing/invalid.
+ * Consumes an `auth-callback` deep link (cold start via `Linking.getInitialURL` or warm via the
+ * `url` event): validates the state against the persisted pending nonce, clears it and returns the
+ * tokens. Safe to call from several listeners: duplicate calls for the same URL share one
+ * in-flight promise, and the pending nonce is only fulfilled once.
  */
-export function tokensFromGoogleCallback(
-  url: string,
-  expectedState: string,
-): MobileSessionTokens | null {
-  if (!url || !expectedState) return null;
-  const params = parseCallbackParams(url);
-  if (!params.state || params.state !== expectedState) return null;
-  const tokenType = (params.token_type ?? 'bearer').trim().toLowerCase();
-  if (tokenType !== 'bearer') return null;
-  const accessToken = (params.access_token ?? '').trim();
-  const refreshToken = (params.refresh_token ?? '').trim();
-  if (!accessToken || !refreshToken) return null;
-
-  const now = Date.now();
-  const expiresInRaw = Number(params.expires_in);
-  const expiresAtRaw = Number(params.expires_at);
-  const expiresIn =
-    Number.isFinite(expiresInRaw) && expiresInRaw > 0 ? Math.round(expiresInRaw) : 3600;
-  const expiresAt =
-    Number.isFinite(expiresAtRaw) && expiresAtRaw > 0
-      ? Math.round(expiresAtRaw)
-      : now + expiresIn * 1000;
-
-  return { tokenType: 'bearer', accessToken, refreshToken, expiresAt, expiresIn };
+export function consumeGoogleCallbackUrl(url: string | null | undefined): Promise<MobileSessionTokens | null> {
+  if (!url || !isGoogleAuthCallbackUrl(url)) return Promise.resolve(null);
+  if (consumeInFlight?.url === url) return consumeInFlight.promise;
+  const promise = (async () => {
+    const pending = await readPendingState();
+    if (!pending) return null;
+    if (Date.now() - pending.createdAt > PENDING_TTL_MS) {
+      await clearPendingState();
+      return null;
+    }
+    const tokens = tokensFromGoogleCallback(url, pending.state);
+    if (!tokens) return null;
+    await clearPendingState();
+    return tokens;
+  })().finally(() => {
+    if (consumeInFlight?.promise === promise) consumeInFlight = null;
+  });
+  consumeInFlight = { url, promise };
+  return promise;
 }
 
 /**
  * Opens the web handoff page in an auth session and returns the verified mobile tokens.
  * Cancelling or dismissing the browser resolves `{ status: 'cancelled' }` (no error shown).
+ * The pending nonce is kept on cancel/dismiss so a deep link that arrives through Linking (cold
+ * or warm app start) can still complete the sign-in through `consumeGoogleCallbackUrl`.
  */
 export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
   let redirectUri: string;
@@ -132,6 +159,7 @@ export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
   }
 
   const state = makeNonce();
+  await rememberPendingState(state);
   const url = buildGoogleHandoffUrl(redirectUri, state);
 
   try {
@@ -140,6 +168,7 @@ export async function signInWithGoogleBrowser(): Promise<GoogleSignInResult> {
     if (result.type !== 'success') return { status: 'error', message: GOOGLE_AUTH_ERROR };
     const tokens = tokensFromGoogleCallback(result.url, state);
     if (!tokens) return { status: 'error', message: GOOGLE_AUTH_ERROR };
+    await clearPendingState();
     return { status: 'success', tokens };
   } catch {
     return { status: 'error', message: GOOGLE_AUTH_ERROR };

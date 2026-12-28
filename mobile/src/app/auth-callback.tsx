@@ -1,25 +1,42 @@
 import React, { useEffect, useState } from 'react';
-import { Redirect } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { LaunchScreen } from '@/components/LaunchScreen';
+import { Btn, Card, Screen, Txt } from '@/components/ui';
 import { useAuth } from '@/state/auth';
 
 /**
- * Landing route for the browser Google handoff callback (`elo://auth-callback?…` /
- * `exp://…/--/auth-callback?…`). The sign-in/sign-up screen that opened the auth session
- * verifies the `state` nonce, stores the returned tokens and routes onward; this route only
- * keeps Expo Router from showing an unmatched screen while that finishes. If someone opens it
- * without a handoff in progress, it falls back to sign-in after a short wait.
+ * Landing route for the browser Google handoff callback (`elo://auth-callback?...` /
+ * `exp://.../--/auth-callback?...`). AuthProvider consumes the deep link (cold start via
+ * Linking.getInitialURL or warm start via the `url` event), stores the tokens and moves to
+ * signedIn; this route shows progress while that finishes and a clear retry state when the
+ * link is stale or mismatched.
  */
 export default function AuthCallbackScreen() {
   const { phase } = useAuth();
-  const [waited, setWaited] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), 3000);
+    if (phase === 'signedIn') return undefined;
+    const timer = setTimeout(() => setTimedOut(true), 4000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [phase]);
 
   if (phase === 'signedIn') return <Redirect href="/" />;
-  if (waited) return <Redirect href="/sign-in" />;
-  return <LaunchScreen label="Finishing sign-in…" />;
+  if (!timedOut) return <LaunchScreen label="Finishing sign-in…" />;
+
+  return (
+    <Screen bottomPad={32}>
+      <Card tone="cream" style={{ marginTop: 48 }}>
+        <Txt variant="title">Sign-in didn&apos;t finish</Txt>
+        <Txt variant="body" style={{ marginTop: 8 }}>
+          The Google sign-in link expired or didn&apos;t match. Go back and try again.
+        </Txt>
+        <Btn
+          label="Back to sign in"
+          onPress={() => router.replace('/sign-in')}
+          style={{ marginTop: 18 }}
+        />
+      </Card>
+    </Screen>
+  );
 }

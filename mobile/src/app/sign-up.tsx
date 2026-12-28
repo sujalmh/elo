@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -22,7 +22,7 @@ const GOOGLE_FALLBACK =
   "Google sign-in failed. Try email instead.";
 
 export default function SignUpScreen() {
-  const { signUp, signInWithGoogleTokens } = useAuth();
+  const { phase, signUp, signInWithGoogleTokens } = useAuth();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +32,12 @@ export default function SignUpScreen() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+
+  /* A Google handoff deep link can finish through AuthProvider (cold start / warm Linking
+     event) even if the browser session was already dismissed; route as soon as it signs in. */
+  useEffect(() => {
+    if (phase === 'signedIn') router.replace('/');
+  }, [phase]);
 
   /* Keep the focused field + Create account button above the keyboard once it settles. */
   const scrollFormIntoView = useCallback(() => {

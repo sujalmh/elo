@@ -79,3 +79,51 @@ export function buildMobileAuthCallbackUrl(
   url.searchParams.set('state', state);
   return url.toString();
 }
+
+export const ANDROID_APP_PACKAGE = 'app.elo.mobile';
+
+/** True when the browser user-agent identifies Android. */
+export function isAndroidUserAgent(userAgent: string | null | undefined): boolean {
+  return typeof userAgent === 'string' && /\bandroid\b/i.test(userAgent);
+}
+
+/**
+ * Convert an `elo://auth-callback?...` URL into a Chrome Android intent URL:
+ * `intent://auth-callback?<same query>#Intent;scheme=elo;package=app.elo.mobile;end`.
+ * Throws when the input is not an Elo-scheme URL.
+ */
+export function buildAndroidIntentUrl(callbackUrl: string): string {
+  const url = new URL(callbackUrl);
+  if (url.protocol !== 'elo:') throw new Error('Not an Elo scheme URL');
+  const host = url.host || 'auth-callback';
+  const path = url.pathname === '/' ? '' : url.pathname;
+  const query = url.search.startsWith('?') ? url.search.slice(1) : '';
+  return `intent://${host}${path}${query ? `?${query}` : ''}#Intent;scheme=elo;package=${ANDROID_APP_PACKAGE};end`;
+}
+
+export interface MobileAuthReturnTarget {
+  url: string;
+  kind: 'intent' | 'scheme';
+}
+
+/**
+ * Build the URL that returns the mobile session to the app. Android Chrome gets an intent URL
+ * for `elo://` redirects; iOS/other platforms and Expo Go (`exp://`) get the direct scheme URL.
+ */
+export function buildMobileAuthReturnUrl(input: {
+  redirectUri: string;
+  state: string;
+  tokens: MobileAuthCallbackTokens;
+  userAgent?: string | null;
+}): MobileAuthReturnTarget {
+  const schemeUrl = buildMobileAuthCallbackUrl(input.redirectUri, input.state, input.tokens);
+  const redirect = input.redirectUri.trim().toLowerCase();
+  if (redirect.startsWith('elo://') && isAndroidUserAgent(input.userAgent)) {
+    try {
+      return { url: buildAndroidIntentUrl(schemeUrl), kind: 'intent' };
+    } catch {
+      return { url: schemeUrl, kind: 'scheme' };
+    }
+  }
+  return { url: schemeUrl, kind: 'scheme' };
+}

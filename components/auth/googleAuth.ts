@@ -199,6 +199,11 @@ function consumeRedirectPending(): boolean {
   }
 }
 
+/** Clear the redirect-pending marker (after a redirect result was handled or failed). */
+export function clearPendingGoogleRedirect(): void {
+  clearRedirectPending();
+}
+
 /**
  * True while this tab is returning from a redirect sign-in and the result is still
  * being resolved (no mutation), so the UI can show a "finishing sign-in" state.
@@ -335,6 +340,30 @@ export async function signInWithGooglePopup(): Promise<GooglePopupResult> {
     }
   } catch (error) {
     return { kind: 'error', code: readErrorCode(error) };
+  }
+}
+
+export type GoogleRedirectSignInResult = { ok: true } | { ok: false; code: string };
+
+/**
+ * Redirect-only Google sign-in. Used by the mobile handoff page where popups are unreliable
+ * in Custom Tabs. Marks the redirect pending before leaving and clears it on failure.
+ */
+export async function signInWithGoogleRedirectOnly(): Promise<GoogleRedirectSignInResult> {
+  try {
+    const [authSdk, auth] = await Promise.all([import('firebase/auth'), getFirebaseAuth()]);
+    const provider = new authSdk.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    markRedirectPending();
+    try {
+      await authSdk.signInWithRedirect(auth, provider);
+      return { ok: true };
+    } catch (error) {
+      clearRedirectPending();
+      return { ok: false, code: readErrorCode(error) };
+    }
+  } catch (error) {
+    return { ok: false, code: readErrorCode(error) };
   }
 }
 

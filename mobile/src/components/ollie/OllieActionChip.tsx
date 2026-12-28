@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { colors, fonts, shadows } from '@/theme/tokens';
 import { DUR, EASE_OUT } from '@/theme/motion';
 import { CheckIcon, CloseIcon } from '@/components/icons';

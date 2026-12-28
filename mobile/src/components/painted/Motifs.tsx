@@ -1,5 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import { colors, fonts } from '@/theme/tokens';
 

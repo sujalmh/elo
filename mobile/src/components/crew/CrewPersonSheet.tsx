@@ -1,5 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import type { CrewMemberView, FeedItem } from '@/api/contracts';
 import { Avatar, Badge, Sheet, Txt } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';

@@ -1,5 +1,11 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSkillOverview } from '@/state/skillOverview';
 import { useOllieChat } from '@/state/ollieChat';

@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { router } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage, isApiError } from '@/api/client';
@@ -14,11 +21,12 @@ import {
 import { shareReminderIcs } from '@/lib/reminderIcs';
 import { formatTimeLabel } from '@/lib/format';
 import {
-  OLLIE_LANG_LABELS,
   OLLIE_LANGS,
   type ContactSettings,
   type OllieLang,
 } from '@/api/contracts';
+import { appLanguageOptionLabel } from '@/i18n/languages';
+import { useI18n } from '@/i18n/I18nProvider';
 import { isReadingSkillName } from '@/theme/skillTheme';
 import { colors, fonts } from '@/theme/tokens';
 import {
@@ -96,6 +104,7 @@ function ReadingVisibilitySkeleton() {
 
 export default function YouScreen() {
   const { bootstrap, refreshBootstrap, signOut, deleteAccountAndSignOut } = useAuth();
+  const { setLanguage, t } = useI18n();
   const profile = bootstrap?.profile ?? null;
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
 
@@ -249,6 +258,7 @@ export default function YouScreen() {
         ...(ollieLang !== profile.ollieLang ? { ollieLang } : {}),
       });
       await refreshBootstrap();
+      setLanguage(ollieLang);
       setProfileNotice('Profile saved.');
       setProfileBusy(false);
     } catch (err) {
@@ -365,10 +375,10 @@ export default function YouScreen() {
 
   const confirmSignOut = () => {
     if (signOutBusy) return;
-    Alert.alert('Sign out of Elo?', 'You can sign back in any time.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('Sign out of Elo?'), t('You can sign back in any time.'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Sign out',
+        text: t('Sign out'),
         style: 'destructive',
         onPress: () => {
           setSignOutBusy(true);
@@ -438,15 +448,19 @@ export default function YouScreen() {
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Ollie's language, ${OLLIE_LANG_LABELS[ollieLang]}`}
+          accessibilityLabel={`App language, ${appLanguageOptionLabel(ollieLang)}`}
           onPress={() => setLangOpen(true)}
           style={styles.rowBtn}
           hitSlop={4}
         >
           <View style={styles.flex}>
-            <Txt variant="label">Ollie&apos;s language</Txt>
+            <Txt variant="label">App language</Txt>
+            <Txt variant="small" style={{ marginTop: 2 }}>
+              Changes the language across the app. Ollie also replies in whichever language you
+              write in.
+            </Txt>
           </View>
-          <Txt variant="bodyMedium">{OLLIE_LANG_LABELS[ollieLang]}</Txt>
+          <Txt variant="bodyMedium">{appLanguageOptionLabel(ollieLang)}</Txt>
           <ChevronRightIcon size={18} />
         </Pressable>
         <Btn
@@ -654,7 +668,7 @@ export default function YouScreen() {
       </View>
 
       {/* Language sheet */}
-      <Sheet fit visible={langOpen} onClose={() => setLangOpen(false)} title="Ollie's language">
+      <Sheet fit visible={langOpen} onClose={() => setLangOpen(false)} title="App language">
         {OLLIE_LANGS.map((lang) => {
           const selected = lang === ollieLang;
           return (
@@ -670,7 +684,7 @@ export default function YouScreen() {
               style={[styles.langOption, selected && styles.langOptionOn]}
             >
               <Txt variant="bodyMedium" style={styles.flex}>
-                {OLLIE_LANG_LABELS[lang]}
+                {appLanguageOptionLabel(lang)}
               </Txt>
               {selected ? <CheckIcon size={18} /> : null}
             </Pressable>

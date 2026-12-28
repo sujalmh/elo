@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import Svg, { Line } from 'react-native-svg';
 import type { SeasonDayState } from '@/api/contracts';
 import { colors, fonts } from '@/theme/tokens';

@@ -1,5 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
 import { router } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';

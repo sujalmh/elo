@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Text, TextInput } from '@/i18n/AppText';
 import { colors, fonts, radii, shadows } from '@/theme/tokens';
 import { CheckIcon, CloseIcon, MicIcon } from '@/components/icons';
 import { FluidBars, PressBounce, PulseRings } from '@/components/painted/Motion';

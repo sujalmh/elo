@@ -11,8 +11,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
-  TextInput,
   useWindowDimensions,
   type GestureResponderEvent,
   type StyleProp,
@@ -22,6 +20,7 @@ import {
   type ViewStyle,
   View,
 } from 'react-native';
+import { Text, TextInput } from '@/i18n/AppText';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { StatusBar } from 'expo-status-bar';

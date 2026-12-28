@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '@/i18n/AppText';
+import { useT } from '@/i18n/I18nProvider';
 import Svg, { Circle } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import {
@@ -120,6 +128,7 @@ type Mode = 'voice' | 'typed';
 type RecPhase = 'idle' | 'requesting' | 'recording' | 'stopping' | 'take' | 'permission-denied' | 'failed';
 
 export default function OllieAsksScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ proofId?: string }>();
   const proofId = typeof params.proofId === 'string' ? params.proofId : '';
 
@@ -295,12 +304,12 @@ export default function OllieAsksScreen() {
   const submitSkip = () => {
     if (submitting) return;
     Alert.alert(
-      'Skip this question?',
-      'Ollie will score without an answer.',
+      t('Skip this question?'),
+      t('Ollie will score without an answer.'),
       [
-        { text: 'Keep answering', style: 'cancel' },
+        { text: t('Keep answering'), style: 'cancel' },
         {
-          text: 'Skip question',
+          text: t('Skip question'),
           style: 'destructive',
           onPress: () => {
             setSubmitting(true);

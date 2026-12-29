@@ -15,8 +15,14 @@ import {
 } from '@/lib/contracts';
 import { buildShareCardText } from '@/lib/domain/shareCard';
 import { ShareCardArtwork } from './ShareCardArtwork';
+import type { ShareCardWeekDay } from './ShareCardWeekStrip';
 import styles from './Receipt.module.css';
 import statusStyles from './ShareCardModal.module.css';
+
+/** Additive receipt/share-preview fields supplied by the share-card week strip contract. */
+type ShareCardWeekFields = {
+  week?: ShareCardWeekDay[] | null;
+};
 
 export interface ShareCardModalProps {
   open: boolean;
@@ -178,6 +184,7 @@ export function ShareCardModal({
   const grid = proof.grid ?? EMPTY_GRID;
   const uncertain = proof.uncertain ?? null;
   const existingCard = receipt.share.card;
+  const receiptWeek = (receipt as ReceiptResponse & ShareCardWeekFields).week ?? null;
 
   const savedQuote = existingCard?.preview?.quote?.trim() ?? '';
   const initial = useMemo(() => {
@@ -263,6 +270,10 @@ export function ShareCardModal({
   const effectiveSkillVisible = skillVisible && skillAvailable;
   const shownSkill = effectiveSkillVisible ? skillName : null;
   const beat = savedPreview?.beat ?? null;
+  const previewWeek =
+    (savedPreview as (NonNullable<ShareCardResponse['preview']> & ShareCardWeekFields) | null)
+      ?.week ?? null;
+  const week = previewWeek ?? receiptWeek;
 
   /* Save the card (real mode) whenever the modal is open and the selection changes. */
   useEffect(() => {
@@ -642,6 +653,7 @@ export function ShareCardModal({
             dayNo={receipt.tracker.seasonDay ?? null}
             photoUrl={omitPhoto ? null : (receipt.practicePhotoUrl ?? null)}
             url={savedPreview?.url ?? (hasCardUrl ? cardUrl : null)}
+            week={week}
           />
         </div>
 

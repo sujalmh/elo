@@ -74,6 +74,11 @@ const REQUIRED_WEB_KEYS = [
   'Day {0} today',
   'Day {0} rest day',
   'Day {0} upcoming',
+  'Mon practised',
+  'Tue missed',
+  'Wed rest',
+  'Thu upcoming',
+  'Sun upcoming',
 ] as const;
 
 function placeholders(value: string): string[] {

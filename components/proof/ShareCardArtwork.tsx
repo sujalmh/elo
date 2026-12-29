@@ -7,6 +7,10 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { Ribbon } from '@/components/ui/Ribbon';
 import { Seal } from '@/components/ui/Seal';
 import { ProofFive } from './ProofFive';
+import {
+  ShareCardWeekStrip,
+  type ShareCardWeekDay,
+} from './ShareCardWeekStrip';
 import styles from './ShareCardArtwork.module.css';
 
 export interface ShareCardArtworkProps {
@@ -26,6 +30,8 @@ export interface ShareCardArtworkProps {
   dayNo: number | null;
   photoUrl: string | null;
   url: string | null;
+  /** Mon to Sun day-status strip; hidden when the receipt has no week data yet. */
+  week?: ShareCardWeekDay[] | null;
 }
 
 function padIssue(issueNo: number): string {
@@ -54,6 +60,7 @@ export function ShareCardArtwork({
   dayNo,
   photoUrl,
   url,
+  week = null,
 }: ShareCardArtworkProps) {
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -140,6 +147,8 @@ export function ShareCardArtwork({
           </blockquote>
         ) : null}
 
+        <ShareCardWeekStrip week={week} className={styles.weekStrip} label="This week" />
+
         <div className={styles.foot}>
           <span className={styles.stamp} aria-hidden="true">
             <Owl variant="stamp" title="" />
@@ -164,6 +173,10 @@ export function ShareCardArtwork({
             {streak === 1 ? `${streak} day streak` : `${streak} days streak`}
           </span>
           {url ? <span className={styles.urlFoot}>{url.replace(/^https?:\/\//, '')}</span> : null}
+        </div>
+
+        <div className={styles.brandRow}>
+          <Wordmark tone="ink" className={styles.brandWordmark} />
         </div>
       </article>
 

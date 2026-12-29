@@ -32,3 +32,7 @@ Final QA pass on `7fdbd92` (screenshots from the `54dcb58` verification remain o
 ## Batch 24 changed-screen captures
 
 See [`batch24/README.md`](batch24/README.md): final deck swipe/wrap clips (2/3/4-card Today + Crew demo), 10× slow-motion wrap close-ups, transitions and screens-tour clips, screenshots and 30fps frame-proof strips from the `695c752` build (batch 24: deck wrap rework, sparkle/emoji + clutter cleanup, consistent spacing, Plan fill, circular back button, Google handoff).
+
+## Batch 25 — AI usage audit implementation
+
+See [`batch25/README.md`](batch25/README.md): focused screenshots + QA evidence for typed-proof immediate resolution, local focus ideas, DeepSeek-only chat, deterministic reading overview and recorder/receipt voice allowlisting on the `5b773ac` build, plus the live backend/migration verification summary.

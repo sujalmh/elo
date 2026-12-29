@@ -620,6 +620,7 @@ User request: replace the Proof Card barcode with a QR code to the GitHub repo, 
 
 ### Verification
 - `bun run verify` exit 0: 86 test files / 743 tests + production build. Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
+- Judge flow re-recorded on production `e091821` (docs `7652907`): `research/media/judge-run/judge-flow.mp4` (1:17.17, 9,696,653 B) + contact sheet (30 frames), now showing the landing phone demo section and the repo QR on receipt, share sheet and public card. Temporary Day-5 share card created by the run removed afterwards; `verify-demo-seed.ts` PASS again.
 - Production `e091821`: Vercel success, CI success. Headless Chrome 1440 x 900: landing video autoplays muted and loops (duration 16 s, 540 x 1174); demo section is 817 px tall and fits one viewport; nav includes Demo; no horizontal overflow. At 390 x 844 landing stacks cleanly with no overflow (demo section 1153 px, video 206 x 448). Public share is exactly 900 px tall again with the footer visible.
 - QR decode: jsQR reads `https://github.com/sujalmh/elo` from production landing hero screenshot, public share screenshot, receipt/share-sheet screenshot, share-sheet preview (48 px), and the downloaded PNG (`elo-proof-card-05 (5).png`, 680 x 1236). Live surfaces link to the repo.
 - Database state: test-created Day-5 share cards removed after QA; `bun scripts/verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos).

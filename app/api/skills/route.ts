@@ -7,6 +7,8 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { addSkill, addSkillSchema, buildSkillSummaries } from '@/lib/services/profiles';
 
 export const runtime = 'nodejs';
+// POST builds a ladder (DeepSeek deadline 26s + writes); keep under the route budget.
+export const maxDuration = 45;
 
 export const GET = withRoute({ auth: 'user' }, async ({ user, getAdmin }) => {
   const skills = await buildSkillSummaries(user.id, getAdmin());

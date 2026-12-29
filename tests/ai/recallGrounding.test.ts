@@ -117,6 +117,13 @@ describe('Cold Recall expected_fact grounding', () => {
 
   it('validator rejects empty/unknown/duplicate source ids and ungrounded or too-short expected facts', () => {
     expect(validateRawRecall(VALID_RAW, EARLIER).ok).toBe(true);
+    // Padded source ids are normalized/trimmed by the validator itself (and returned trimmed).
+    const padded = validateRawRecall(
+      { ...VALID_RAW, source_proof_ids: [' proof-1 ', ' proof-2'] },
+      EARLIER,
+    );
+    expect(padded.ok).toBe(true);
+    expect(padded.value?.source_proof_ids).toEqual(['proof-1', 'proof-2']);
     expect(validateRawRecall({ ...VALID_RAW, source_proof_ids: [] }, EARLIER).ok).toBe(false);
     expect(validateRawRecall({ ...VALID_RAW, source_proof_ids: ['proof-unknown'] }, EARLIER).ok).toBe(false);
     expect(validateRawRecall({ ...VALID_RAW, source_proof_ids: ['proof-1', 'proof-1'] }, EARLIER).ok).toBe(false);
@@ -187,6 +194,25 @@ describe('Cold Recall expected_fact grounding', () => {
     expect(result.questions[0].expectedFact).toBe('Binary search halves the sorted array');
     const secondBody = JSON.parse(String((fetchMock.mock.calls[1]?.[1] as RequestInit).body));
     expect(secondBody.messages.some((m: { content: string }) => m.content.includes('strict validator'))).toBe(true);
+  });
+
+  it('accepts padded source ids on the first try without silent fallback', async () => {
+    const padded = { ...VALID_RAW, source_proof_ids: [' proof-1 ', ' proof-2 '] };
+    const fetchMock = vi.fn().mockResolvedValueOnce(chatResponse(padded, 'padded-good'));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await generateRecallQuestions({
+      userId: USER_ID,
+      route: 'POST /api/proofs/recall-questions',
+      admin: fakeAdmin(),
+      ollieLang: 'en-IN',
+      skillName: 'Python',
+      ladder: null,
+      focusMilestone: null,
+      earlierProofs: EARLIER,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.usedFallback).toBe(false);
+    expect(result.sourceProofIds).toEqual(['proof-1', 'proof-2']);
   });
 
   it('falls back to deterministic ladder warm-up when repair still fails grounding', async () => {

@@ -637,6 +637,9 @@ export async function handleOllieChat(
   });
 }
 
+export const OLLIE_SPEAK_PROOF_SCAN_PAGE_SIZE = 500;
+export const OLLIE_SPEAK_PROOF_SCAN_MAX_PAGES = 40;
+
 async function loadOllieSpeakAllowContext(
   admin: SupabaseClient,
   userId: string,
@@ -662,17 +665,25 @@ async function loadOllieSpeakAllowContext(
       code: error instanceof Error ? error.name : 'unknown',
     });
   }
+  // Deterministic newest-first pagination (stable by id) so older receipts beyond the first
+  // page keep working; capped pages keep the scan bounded for very long-lived accounts.
   try {
-    const { data, error } = await admin
-      .from('proofs')
-      .select('feedback_json')
-      .eq('user_id', userId)
-      .not('feedback_json', 'is', null)
-      .limit(1000);
-    if (error) {
-      console.error('[ollie] speak allowlist proofs read failed', { code: error.code });
-    } else if (Array.isArray(data)) {
-      for (const row of data as Array<{ feedback_json?: unknown }>) {
+    let from = 0;
+    for (let page = 0; page < OLLIE_SPEAK_PROOF_SCAN_MAX_PAGES; page++) {
+      const { data, error } = await admin
+        .from('proofs')
+        .select('feedback_json')
+        .eq('user_id', userId)
+        .not('feedback_json', 'is', null)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, from + OLLIE_SPEAK_PROOF_SCAN_PAGE_SIZE - 1);
+      if (error) {
+        console.error('[ollie] speak allowlist proofs read failed', { code: error.code });
+        break;
+      }
+      const rows = Array.isArray(data) ? (data as Array<{ feedback_json?: unknown }>) : [];
+      for (const row of rows) {
         const feedback = row.feedback_json;
         if (
           feedback &&
@@ -683,6 +694,8 @@ async function loadOllieSpeakAllowContext(
           proofLines.push((feedback as { ollieLine: string }).ollieLine);
         }
       }
+      if (rows.length < OLLIE_SPEAK_PROOF_SCAN_PAGE_SIZE) break;
+      from += rows.length;
     }
   } catch (error) {
     console.error('[ollie] speak allowlist proofs read threw', {
@@ -772,6 +785,29 @@ export function normalizeVoiceLanguageHint(raw: unknown): string | null {
 const ASR_RETRY_MESSAGE = "Couldn't hear that. Tap the mic and try again.";
 const ASR_EMPTY_MESSAGE = "Didn't catch that. Try again or type.";
 
+/** Client-declared durationMs is untrusted and only used for STT cost accounting. */
+export const MAX_VOICE_DURATION_MS = 120_000;
+export const MIN_VOICE_DURATION_SEC = 0.05;
+export const MAX_VOICE_DURATION_SEC = MAX_VOICE_DURATION_MS / 1000;
+
+/** Parse the route's durationMs form field: reject >2 min (400), ignore negative/NaN. */
+export function parseVoiceDurationMsField(raw: unknown): number | null {
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  if (parsed > MAX_VOICE_DURATION_MS) {
+    throw AppError.validation('The recording length was not valid.');
+  }
+  return parsed;
+}
+
+/** Service-level defense: clamp any client/service duration to [0.05, 120] seconds. */
+export function clampVoiceDurationSec(durationMs: number | null | undefined): number | null {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) return null;
+  const seconds = Math.min(Math.max(durationMs / 1000, MIN_VOICE_DURATION_SEC), MAX_VOICE_DURATION_SEC);
+  return Math.round(seconds * 1000) / 1000;
+}
+
 /**
  * Transcribe a short voice clip for Ollie chat. Guard errors (AI off / credits / budget)
  * propagate; provider failures map to a friendly retryable ai_unavailable; empty text → asr_unclear.
@@ -813,10 +849,7 @@ export async function transcribeVoice(
       mime,
       ...(input.filename ? { filename: input.filename } : {}),
       languageHint,
-      durationSec:
-        typeof input.durationMs === 'number' && Number.isFinite(input.durationMs) && input.durationMs > 0
-          ? input.durationMs / 1000
-          : null,
+      durationSec: clampVoiceDurationSec(input.durationMs),
     });
   } catch (error) {
     if (isGuardAppError(error)) throw error;

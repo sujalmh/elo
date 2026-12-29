@@ -121,6 +121,32 @@ describe('estimateAudioDurationSec (STT cost accounting)', () => {
     expect(estimateAudioDurationSec(bytes, 'audio/webm')).toBe(2.5);
   });
 
+  it('skips Ogg pages whose granule position is the -1 sentinel (0xFFFFFFFFFFFFFFFF)', () => {
+    const opusPayload = new Uint8Array(30);
+    opusPayload.set(Buffer.from('OpusHead', 'ascii'), 0);
+    const dataPayload = new Uint8Array(16);
+    const makePage = (payload: Uint8Array, granuleLo: number, granuleHi: number): Uint8Array => {
+      const out = new Uint8Array(27 + 1 + payload.length);
+      const view = new DataView(out.buffer);
+      out.set(Buffer.from('OggS', 'ascii'), 0);
+      view.setUint32(6, granuleLo, true);
+      view.setUint32(10, granuleHi, true);
+      out[26] = 1;
+      out[27] = payload.length;
+      out.set(payload, 28);
+      return out;
+    };
+    const sentinelPage = makePage(opusPayload, 0xffffffff, 0xffffffff);
+    const normalPage = makePage(dataPayload, 48_000, 0);
+    const combined = new Uint8Array(sentinelPage.length + normalPage.length);
+    combined.set(sentinelPage, 0);
+    combined.set(normalPage, sentinelPage.length);
+    expect(estimateOggDurationSec(combined)).toBe(1);
+    expect(estimateAudioDurationSec(combined, 'audio/ogg')).toBe(1);
+    // Sentinel-only page has no usable duration → parser returns null (fallback estimate applies).
+    expect(estimateOggDurationSec(sentinelPage)).toBeNull();
+  });
+
   it('falls back to bytes/bitrate for containers with no readable duration (e.g. MediaRecorder WebM)', () => {
     const raw = new Uint8Array(FALLBACK_AUDIO_BYTES_PER_SEC * 2);
     expect(estimateAudioDurationSec(raw, 'audio/webm')).toBe(2);

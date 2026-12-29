@@ -3,8 +3,8 @@
  *
  * Drives the real HTTP routes against a local `next dev` server (default
  * http://localhost:3111) using real Supabase + real Sarvam AI:
- *   1. throwaway user A → typed Teach It proof → awaiting_answer → typed answer → receipt
- *      (also replays the proof + answer with the same Idempotency-Key, and GETs the receipt)
+ *   1. throwaway user A → typed Teach It proof → resolved receipt immediately (no follow-up /
+ *      awaiting_answer; Phase B runs in the same request), idempotent replay + GET receipt
  *   2. throwaway user B → typed Rescue proof → resolved receipt
  *   3. throwaway user C → real spoken WAV (macOS `say`) Rescue proof → resolved receipt
  *      → signed audio URL works for the author and is forbidden for another Crew's user
@@ -18,7 +18,6 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createAdminClient } from '../lib/supabase/admin';
 import { fixtureLadder, fixturePlan } from '../lib/fixtures';
-import { PAGES } from '../lib/contracts';
 import { eventForProofDate, issueNoFor } from '../lib/scoring/calendar';
 
 const BASE = (process.env.VERIFY_BASE_URL ?? 'http://localhost:3111').replace(/\/$/, '');
@@ -241,34 +240,19 @@ async function main(): Promise<void> {
   const proofKeyA = crypto.randomUUID();
   const submitA1 = await submitProof(a.session, proofForm(checkinA.checkinId, { typedText: typedProof }), proofKeyA);
   check(submitA1.status === 200, 'typed proof submit 200', submitA1.body);
-  check(submitA1.body.outcome === 'awaiting_answer', 'typed proof awaits answer', submitA1.body);
-  check(submitA1.body.question?.text && submitA1.body.question.text.length > 0, 'follow-up question text', submitA1.body.question);
-  check(submitA1.body.next?.answerPath === PAGES.ollie(submitA1.body.proof.id), 'answerPath', submitA1.body.next);
-  const proofIdA = submitA1.body.proof.id as string;
+  check(submitA1.body.outcome === 'resolved', 'typed proof resolves immediately (no awaiting_answer)', submitA1.body);
+  const receiptA = submitA1.body.receipt as Json;
+  check(receiptA?.proof?.id && typeof receiptA.proof.id === 'string', 'typed resolved receipt has proof', receiptA);
+  check(receiptA.proof.event === 'teach_it' && receiptA.proof.mode === 'full', 'typed event/mode mapped', receiptA.proof);
+  check(
+    ['scored', 'needs_witness', 'rejected'].includes(receiptA.proof.status),
+    'typed resolved status',
+    receiptA.proof.status,
+  );
+  const proofIdA = receiptA.proof.id as string;
   proofIds.push(proofIdA);
-  log('awaiting_answer', {
+  log('typed resolved receipt', {
     proofId: proofIdA,
-    question: submitA1.body.question.text,
-    textNative: submitA1.body.question.textNative,
-    languageCode: submitA1.body.question.languageCode,
-    audioUrl: submitA1.body.question.audioUrl ? 'present' : null,
-  });
-
-  // Idempotent replay of the same take.
-  const submitA2 = await submitProof(a.session, proofForm(checkinA.checkinId, { typedText: typedProof }), proofKeyA);
-  check(submitA2.status === 200 && submitA2.body.proof?.id === proofIdA, 'idempotent proof replay', submitA2.body);
-  log('idempotent proof replay OK (same proof id)');
-
-  const answerText =
-    'If a string buzzes, I would press closer to the fret and keep my thumb behind the neck so my fingers can reach the notes cleanly.';
-  const answerKeyA = crypto.randomUUID();
-  const answerA1 = await a.session.call('POST', `/api/proofs/${proofIdA}/answer`, {
-    json: { typedText: answerText },
-    headers: { 'Idempotency-Key': answerKeyA },
-  });
-  check(answerA1.status === 200 && answerA1.body?.receipt?.proof?.id === proofIdA, 'typed answer 200', answerA1.body);
-  const receiptA = answerA1.body.receipt as Json;
-  log('answer receipt', {
     status: receiptA.proof.status,
     proofScore: receiptA.proof.proofScore,
     grid: receiptA.proof.grid,
@@ -284,20 +268,25 @@ async function main(): Promise<void> {
     notebook: receiptA.tracker.notebook,
     seasonDay: receiptA.tracker.seasonDay,
   });
-  check(['scored', 'needs_witness', 'rejected'].includes(receiptA.proof.status), 'resolved status', receiptA.proof.status);
-  check(receiptA.proof.event === 'teach_it' && receiptA.proof.mode === 'full', 'event/mode mapped', receiptA.proof);
 
-  // Idempotent answer replay + already-resolved answer.
-  const answerA2 = await a.session.call('POST', `/api/proofs/${proofIdA}/answer`, {
-    json: { typedText: answerText },
-    headers: { 'Idempotency-Key': answerKeyA },
+  // Idempotent replay of the same take.
+  const submitA2 = await submitProof(a.session, proofForm(checkinA.checkinId, { typedText: typedProof }), proofKeyA);
+  const replayProofId = submitA2.body?.receipt?.proof?.id ?? submitA2.body?.proof?.id;
+  check(submitA2.status === 200 && replayProofId === proofIdA, 'idempotent proof replay', submitA2.body);
+  log('idempotent proof replay OK (same proof id)');
+
+  // Typed proofs never enter awaiting_answer; answering a resolved proof still returns its receipt.
+  const answerA1 = await a.session.call('POST', `/api/proofs/${proofIdA}/answer`, {
+    json: { typedText: 'This should be ignored because the typed proof resolved immediately.' },
   });
-  check(answerA2.status === 200 && answerA2.body?.receipt?.proof?.status === receiptA.proof.status, 'answer replay idempotent', answerA2.body);
-  const answerA3 = await a.session.call('POST', `/api/proofs/${proofIdA}/answer`, {
-    json: { typedText: 'This should be ignored because the proof is resolved already.' },
-  });
-  check(answerA3.status === 200 && answerA3.body?.receipt?.proof?.status === receiptA.proof.status, 'answer on resolved proof returns receipt', answerA3.body);
-  log('idempotent answer replay + already-resolved answer OK');
+  check(
+    answerA1.status === 200 &&
+      answerA1.body?.receipt?.proof?.id === proofIdA &&
+      answerA1.body.receipt.proof.status === receiptA.proof.status,
+    'answer on resolved typed proof returns same receipt',
+    answerA1.body,
+  );
+  log('resolved typed proof answer returns same receipt (no awaiting_answer)');
 
   // GET receipt route.
   const receiptGet = await a.session.call('GET', `/api/proofs/${proofIdA}/receipt`);
@@ -305,14 +294,23 @@ async function main(): Promise<void> {
   check(
     receiptGet.body.proof.status === receiptA.proof.status &&
       receiptGet.body.proof.proofScore === receiptA.proof.proofScore,
-    'GET receipt matches answer receipt',
+    'GET receipt matches resolved receipt',
   );
   const rowA = await loadProofRow(proofIdA);
   trackProofObjects(rowA);
   log('standard proof prism/safety', prismSummary(rowA));
   check(rowA.status === receiptA.proof.status, 'DB status matches receipt', { db: rowA.status, receipt: receiptA.proof.status });
   check(rowA.audio_path === null && rowA.transcript === typedProof, 'typed proof stored transcript, no audio path', rowA);
-  check(String(rowA.phase_a_json?.followup?.text_en ?? '').length > 0, 'phase_a_json follow-up persisted');
+  check(
+    rowA.phase_a_json?.followup === null && rowA.question_text === null,
+    'typed proof persisted no follow-up question',
+    { phase_a_json: rowA.phase_a_json, question_text: rowA.question_text },
+  );
+  check(
+    rowA.prism_json?.phaseA && rowA.prism_json?.phaseB && 'merged_safety' in rowA.prism_json,
+    'prism_json phaseA/phaseB/merged_safety persisted',
+    rowA.prism_json,
+  );
   check(typeof rowA.prism_json?.safety?.available === 'boolean', 'prism_json.safety.available persisted');
   check(Array.isArray(rowA.model_ids) && Array.isArray(rowA.request_ids), 'model_ids/request_ids arrays');
   const quoteShape = rowA.quotes_json && typeof rowA.quotes_json === 'object' && 'evidence' in rowA.quotes_json && 'struggle' in rowA.quotes_json;

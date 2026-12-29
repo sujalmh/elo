@@ -6,10 +6,11 @@ import { AppError } from '@/lib/domain/errors';
 import { hasValidCronSecret } from '@/lib/auth/cron';
 import { json, withRoute } from '@/lib/http';
 import { summarizeAiUsage, type AiUsageRow, type AiUsageSummary } from '@/lib/services/aiUsage';
+import { AiUsageReadError, fetchAiUsageRows } from '@/lib/services/aiUsageQuery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export const GET = withRoute({ auth: 'public', sameOrigin: false }, async ({ request, getAdmin }) => {
   if (!hasValidCronSecret(request)) {
@@ -28,17 +29,16 @@ export const GET = withRoute({ auth: 'public', sameOrigin: false }, async ({ req
 
   const now = new Date();
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const { data, error } = await getAdmin()
-    .from('api_usage')
-    .select('*')
-    .gte('created_at', since)
-    .order('created_at', { ascending: true })
-    .limit(20_000);
-  if (error) {
-    console.error('[admin/ai-usage] api_usage read failed', { code: error.code });
+  let rows: AiUsageRow[];
+  try {
+    rows = await fetchAiUsageRows(getAdmin(), since);
+  } catch (error) {
+    console.error('[admin/ai-usage] api_usage read failed', {
+      code: error instanceof AiUsageReadError ? error.code : error instanceof Error ? error.name : 'unknown',
+    });
     throw AppError.internal('Could not load AI usage. Try again.');
   }
 
-  const summary: AiUsageSummary = summarizeAiUsage((data ?? []) as AiUsageRow[], { days, now });
+  const summary: AiUsageSummary = summarizeAiUsage(rows, { days, now });
   return json<AiUsageSummary>(summary);
 });

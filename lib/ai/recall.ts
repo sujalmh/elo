@@ -196,6 +196,7 @@ export function validateRawRecall(
 
   const earlierById = new Map(earlierProofs.map((proof) => [proof.proofId, proof]));
   let citedProofs: RecallEarlierProof[] = [];
+  let normalizedSourceIds: string[] = [];
   let sourceIdsValid = false;
 
   if (!Array.isArray(parsed.source_proof_ids) || parsed.source_proof_ids.some((id) => typeof id !== 'string')) {
@@ -214,6 +215,7 @@ export function validateRawRecall(
         violations.push('source_proof_ids must only contain proof_id values supplied in earlier_proofs');
       } else {
         sourceIdsValid = true;
+        normalizedSourceIds = ids;
         citedProofs = ids.map((id) => earlierById.get(id) as RecallEarlierProof);
       }
     }
@@ -257,7 +259,15 @@ export function validateRawRecall(
   }
 
   if (violations.length > 0) return { ok: false, violations };
-  return { ok: true, value: parsed as unknown as RawRecall };
+  // Return normalized/trimmed source ids so downstream subset matching stays consistent with
+  // the ids that were actually validated/grounded here.
+  return {
+    ok: true,
+    value: {
+      questions: (parsed as { questions: [RawRecallQuestion, RawRecallQuestion] }).questions,
+      source_proof_ids: normalizedSourceIds,
+    },
+  };
 }
 
 function ladderSummary(ladder: Ladder | null, skillName: string, focusMilestone: string | null): string {
@@ -345,7 +355,8 @@ export async function generateRecallQuestions(
       }) as [RecallQuestionDraft, RecallQuestionDraft];
 
       const sourceProofIds: string[] = [];
-      for (const id of raw.source_proof_ids) {
+      for (const rawId of raw.source_proof_ids) {
+        const id = typeof rawId === 'string' ? rawId.trim() : '';
         if (earlierIdSet.has(id) && !sourceProofIds.includes(id)) sourceProofIds.push(id);
       }
       if (sourceProofIds.length === 0) {

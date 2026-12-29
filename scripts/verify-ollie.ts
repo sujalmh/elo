@@ -8,7 +8,7 @@
  *   4. coach "switch Today to Python" → action applied + verified in DB
  *   5. coach "set my daily plan to 30 minutes" → action applied + verified in DB
  *   6. progress on Guitar (stats-grounded) → reply + suggestions
- *   7. ollie speak → MP3 signed URL (audio/mpeg)
+ *   7. ollie speak allowlist (greeting/recorder lines only) + MP3 signed URL (audio/mpeg)
  *   8. voice transcribe (macOS `say` WAV) → text + languageCode
  *   9. validation guards (unsupported mime, too large) without AI spend
  *  10. cleanup: TTS objects under ollie/, api_usage rows, auth user, leftover counts 0
@@ -330,9 +330,9 @@ async function main(): Promise<void> {
   check(Array.isArray(progress.actions), 'progress actions is an array');
   await checkAudioUrl('progress', progress.audioUrl);
 
-  /* 7. Speak */
+  /* 7. Speak (restricted to known greeting/recorder/own-proof lines) */
   console.log('— 7) ollie speak —');
-  const speak = await handleOllieSpeak(userId, { text: 'Nice work today. One more small step tomorrow!' }, admin);
+  const speak = await handleOllieSpeak(userId, { text: "Hi, I'm Ollie." }, admin);
   console.log('  languageCode:', speak.languageCode, 'audioUrl:', speak.audioUrl ? 'present' : 'null');
   check(speak.languageCode === 'en-IN', 'speak languageCode en-IN');
   check(speak.audioUrl !== null, 'speak returned an audio URL');
@@ -346,15 +346,23 @@ async function main(): Promise<void> {
     check(bytes.length > 0, 'speak audio has bytes');
     console.log(`  VERIFIED: HTTP ${res.status}, content-type=${contentType}, bytes=${bytes.length}`);
   }
-  // Language override + unknown text fallback shape (empty-ish text still 200 with null url).
+  // Language override on an allowlisted recorder template for a shelf skill.
   const speakTamil = await handleOllieSpeak(
     userId,
-    { text: 'இன்று நன்றாகப் பயிற்சி செய்தீர்கள். நாளை இன்னும் ஒரு சிறிய அடி!', languageCode: 'ta-IN' },
+    { text: 'Practice update for Guitar.', languageCode: 'ta-IN' },
     admin,
   );
   console.log('  ta-IN overrides:', speakTamil.languageCode, speakTamil.audioUrl ? 'audio present' : 'audio null');
   check(speakTamil.languageCode === 'ta-IN', 'speak language override ta-IN');
   if (speakTamil.audioUrl) await checkAudioUrl('speak ta-IN', speakTamil.audioUrl);
+  // Arbitrary client text is forbidden by the allowlist (no TTS spend).
+  await expectAppError(
+    () => handleOllieSpeak(userId, { text: 'Nice work today. One more small step tomorrow!' }, admin),
+    'forbidden',
+    403,
+    'speak rejects arbitrary text',
+  );
+  console.log('  arbitrary speak text rejected (forbidden 403)');
 
   /* 8. Voice transcribe */
   console.log('— 8) voice transcribe —');

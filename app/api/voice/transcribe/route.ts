@@ -5,7 +5,7 @@ import type { VoiceTranscribeResponse } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { json, withRoute } from '@/lib/http';
 import { enforceRateLimit } from '@/lib/rateLimit';
-import { transcribeVoice } from '@/lib/services/ollie';
+import { parseVoiceDurationMsField, transcribeVoice } from '@/lib/services/ollie';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -27,12 +27,9 @@ export const POST = withRoute({ auth: 'user' }, async ({ request, user, getAdmin
   const audio = rawAudio as File;
   const languageRaw = form.get('languageCode');
   const languageCode = typeof languageRaw === 'string' ? languageRaw : null;
-  let durationMs: number | null = null;
-  const durationRaw = form.get('durationMs');
-  if (typeof durationRaw === 'string' && durationRaw.trim() !== '') {
-    const parsed = Number(durationRaw);
-    if (Number.isFinite(parsed) && parsed > 0) durationMs = parsed;
-  }
+  // Untrusted client duration only affects STT cost accounting: >2 min is rejected (400),
+  // negative/NaN are ignored; transcribeVoice + transcribeAudio also clamp as defense in depth.
+  const durationMs = parseVoiceDurationMsField(form.get('durationMs'));
 
   const bytes = new Uint8Array(await audio.arrayBuffer());
   const result = await transcribeVoice(

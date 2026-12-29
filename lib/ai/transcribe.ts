@@ -32,13 +32,16 @@ export interface TranscribeAudioResult {
 
 export const STT_UNAVAILABLE_MESSAGE = 'Ollie couldn’t hear that clearly. Try again.';
 
+/** Defense-in-depth cap for cost accounting (a single proof/answer/voice clip is far shorter). */
+export const MAX_STT_AUDIO_SECONDS = 600;
+
 export async function transcribeAudio(input: TranscribeAudioInput): Promise<TranscribeAudioResult> {
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
   const keyterms = sanitizeKeyterms(input.keyterms);
 
   let audioSeconds: number | null =
     typeof input.durationSec === 'number' && Number.isFinite(input.durationSec) && input.durationSec > 0
-      ? Math.round(input.durationSec * 1000) / 1000
+      ? Math.min(input.durationSec, MAX_STT_AUDIO_SECONDS)
       : null;
   if (audioSeconds === null) {
     try {
@@ -46,6 +49,9 @@ export async function transcribeAudio(input: TranscribeAudioInput): Promise<Tran
     } catch {
       audioSeconds = null;
     }
+  }
+  if (audioSeconds !== null) {
+    audioSeconds = Math.round(Math.min(Math.max(audioSeconds, 0), MAX_STT_AUDIO_SECONDS) * 1000) / 1000;
   }
 
   const outcome = await transcribeWithSarvam({

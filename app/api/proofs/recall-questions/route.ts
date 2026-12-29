@@ -7,6 +7,8 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { getRecallQuestions, recallQuestionsSchema } from '@/lib/services/recall';
 
 export const runtime = 'nodejs';
+// Structured chat up to 15s + two sequential question TTS calls (~10.5s each) ≈ 36s.
+export const maxDuration = 45;
 
 export const POST = withRoute(
   { auth: 'user', schema: recallQuestionsSchema },

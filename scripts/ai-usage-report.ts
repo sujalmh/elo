@@ -7,11 +7,8 @@
  * Requires NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY. Read-only.
  */
 import { createAdminClient } from '../lib/supabase/admin';
-import {
-  formatAiUsageReport,
-  summarizeAiUsage,
-  type AiUsageRow,
-} from '../lib/services/aiUsage';
+import { formatAiUsageReport, summarizeAiUsage } from '../lib/services/aiUsage';
+import { AiUsageReadError, fetchAiUsageRows } from '../lib/services/aiUsageQuery';
 
 function parseDays(argv: string[]): number {
   let raw: string | null = null;
@@ -34,17 +31,17 @@ async function main(): Promise<void> {
     const now = new Date();
     const since = new Date(now.getTime() - days * 86_400_000).toISOString();
     const admin = createAdminClient();
-    const { data, error } = await admin
-      .from('api_usage')
-      .select('*')
-      .gte('created_at', since)
-      .order('created_at', { ascending: true })
-      .limit(20_000);
-    if (error) throw new Error(`api_usage read failed (${error.code ?? 'unknown'})`);
-    const summary = summarizeAiUsage((data ?? []) as AiUsageRow[], { days, now });
+    const rows = await fetchAiUsageRows(admin, since);
+    const summary = summarizeAiUsage(rows, { days, now });
     console.log(formatAiUsageReport(summary));
   } catch (error) {
-    console.error(`ai-usage-report: failed - ${error instanceof Error ? error.message : String(error)}`);
+    const detail =
+      error instanceof AiUsageReadError
+        ? `api_usage read failed (${error.code ?? 'unknown'})`
+        : error instanceof Error
+          ? error.message
+          : String(error);
+    console.error(`ai-usage-report: failed - ${detail}`);
     process.exitCode = 1;
   }
 }

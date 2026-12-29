@@ -371,6 +371,8 @@ export function estimateOggDurationSec(bytes: Uint8Array): number | null {
     if (asciiAt(bytes, offset, 4) !== 'OggS') break;
     const granuleLo = readU32LE(bytes, offset + 6);
     const granuleHi = readU32LE(bytes, offset + 10);
+    // 0xFFFFFFFFFFFFFFFF (-1) means no packet finishes on this page; never treat it as a time.
+    const granuleSentinel = granuleLo === 0xffffffff && granuleHi === 0xffffffff;
     const granule = granuleHi * 2 ** 32 + granuleLo;
     const segments = bytes[offset + 26];
     const segmentTable = offset + 27;
@@ -389,7 +391,7 @@ export function estimateOggDurationSec(bytes: Uint8Array): number | null {
         if (sr >= 8000 && sr <= 192_000) sampleRate = sr;
       }
     }
-    if (Number.isFinite(granule) && granule > lastGranule) lastGranule = granule;
+    if (!granuleSentinel && Number.isFinite(granule) && granule > lastGranule) lastGranule = granule;
     pages += 1;
     offset = pageEnd;
   }

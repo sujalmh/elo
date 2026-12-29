@@ -8,6 +8,7 @@ import { getReadingOverview, shouldIncludeReadingRecommendations } from '@/lib/s
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 export const GET = withRoute({ auth: 'user' }, async ({ user, request, getAdmin }) => {
   await enforceRateLimit(getAdmin(), `reading:overview:${user.id}`, 60, 60_000);

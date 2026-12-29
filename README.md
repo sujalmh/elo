@@ -44,6 +44,8 @@ All eight Hostel Crew demo members use the same password: `riya.demo@elo.app` (a
 - **Crew activities and reminders.** Plan a group activity, respond Do it now / Do it later / Not today, and optionally enable call reminders. Live calls are off by default.
 - **11 languages.** The mobile app UI and Ollie replies support English and 10 Indian languages. Ollie replies in the language of your latest message. The web UI is currently English.
 
+![Elo public Proof Card](design/assets/elo/proof-card.png)
+
 ## The daily loop
 
 1. **Pick**: choose a skill from your shelf.

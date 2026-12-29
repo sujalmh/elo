@@ -4,6 +4,8 @@ import {
   COACH_SCHEMA,
   COACH_SYSTEM,
   OLLIE_PROMPT_VERSION,
+  ONBOARDING_SCHEMA,
+  ONBOARDING_SYSTEM,
   PROGRESS_SYSTEM,
   cleanSpeechText,
   defaultCoachSuggestions,
@@ -231,6 +233,151 @@ describe('sanitizeProposal', () => {
     expect(cleared.plan.cuePlace).toBeUndefined();
     const kept = sanitizeProposal({ plan: { minutesTarget: 25 } }, proposalWith());
     expect(kept.plan.cueAfter).toBe('after dinner');
+  });
+
+  it('always outputs a complete per-skill plan and merges raw skill plans onto prior/shared plans', () => {
+    const first = sanitizeProposal({
+      skills: [
+        {
+          name: 'Python on LeetCode',
+          declaredLevel: 'new',
+          focus: null,
+          plan: {
+            minutesTarget: 60,
+            daysOfWeek: [false, true, true, true, true, true, false],
+            preferredTime: '18:30',
+            cueAfter: null,
+            cuePlace: null,
+          },
+        },
+        {
+          name: 'daily workout',
+          declaredLevel: 'some',
+          focus: null,
+          plan: {
+            minutesTarget: 25,
+            daysOfWeek: [true, true, true, true, true, true, true],
+            preferredTime: '19:30',
+            cueAfter: null,
+            cuePlace: null,
+          },
+        },
+      ],
+      plan: {
+        minutesTarget: 60,
+        daysOfWeek: [false, true, true, true, true, true, false],
+        preferredTime: '18:30',
+        cueAfter: null,
+        cuePlace: null,
+      },
+    });
+    expect(first.skills.map((skill) => skill.name)).toEqual(['Python on LeetCode', 'Workout']);
+    expect(first.skills[0]?.plan).toEqual({
+      minutesTarget: 60,
+      daysOfWeek: [false, true, true, true, true, true, false],
+      preferredTime: '18:30',
+    });
+    expect(first.skills[1]?.plan).toEqual({
+      minutesTarget: 25,
+      daysOfWeek: [true, true, true, true, true, true, true],
+      preferredTime: '19:30',
+    });
+    expect(first.plan.minutesTarget).toBe(60);
+
+    // Updating one skill keeps the other skill's own plan untouched.
+    const second = sanitizeProposal(
+      {
+        skills: [
+          {
+            name: 'Python on LeetCode',
+            declaredLevel: 'new',
+            focus: null,
+            plan: { minutesTarget: 45, preferredTime: '07:00' },
+          },
+        ],
+        plan: { minutesTarget: 45, preferredTime: '07:00' },
+      },
+      first,
+    );
+    expect(second.skills[0]?.plan).toEqual({
+      minutesTarget: 45,
+      daysOfWeek: [false, true, true, true, true, true, false],
+      preferredTime: '07:00',
+    });
+    expect(second.skills[1]?.plan).toEqual(first.skills[1]?.plan);
+    expect(second.plan.minutesTarget).toBe(45);
+
+    // New skill with no plan inherits the shared top-level plan.
+    const added = sanitizeProposal(
+      {
+        skills: [{ name: 'Guitar', declaredLevel: 'some', focus: null }],
+        plan: { minutesTarget: 30, preferredTime: '20:00' },
+      },
+      first,
+    );
+    expect(added.skills.find((skill) => skill.name === 'Guitar')?.plan).toEqual({
+      minutesTarget: 30,
+      daysOfWeek: [false, true, true, true, true, true, false],
+      preferredTime: '20:00',
+    });
+  });
+
+  it('sanitizes old request proposals whose skills omit plan fields', () => {
+    const oldPrior = {
+      skills: [{ name: 'python', declaredLevel: 'some', focus: null }],
+      plan: {
+        minutesTarget: 35,
+        daysOfWeek: [true, false, false, false, false, false, true],
+        preferredTime: '08:15',
+        cueAfter: 'after chai',
+        cuePlace: 'my desk',
+      },
+    } as unknown as OnboardingProposal;
+    const result = sanitizeProposal(undefined, oldPrior);
+    expect(result.skills[0]).toEqual({
+      name: 'Python',
+      declaredLevel: 'some',
+      focus: null,
+      plan: {
+        minutesTarget: 35,
+        daysOfWeek: [true, false, false, false, false, false, true],
+        preferredTime: '08:15',
+        cueAfter: 'after chai',
+        cuePlace: 'my desk',
+      },
+    });
+    const updated = sanitizeProposal(
+      { skills: [{ name: 'daily workout', declaredLevel: 'new', focus: null }], plan: {} },
+      result,
+    );
+    expect(updated.skills.map((skill) => skill.name)).toEqual(['Python', 'Workout']);
+    expect(updated.skills[1]?.plan).toEqual(result.plan);
+  });
+
+  it('matches existing skills by cleaned name / skillNameMatchKey when refining', () => {
+    const prior = sanitizeProposal({
+      skills: [{ name: 'Python on LeetCode', declaredLevel: 'new', focus: null }],
+    });
+    const refined = sanitizeProposal(
+      {
+        skills: [
+          {
+            name: 'python on leetcode',
+            declaredLevel: 'comfortable',
+            focus: 'Solve daily problems',
+            plan: { minutesTarget: 45 },
+          },
+        ],
+      },
+      prior,
+    );
+    expect(refined.skills).toHaveLength(1);
+    expect(refined.skills[0]).toMatchObject({
+      name: 'Python on LeetCode',
+      declaredLevel: 'comfortable',
+      focus: 'Solve daily problems',
+    });
+    expect(refined.skills[0]?.plan?.minutesTarget).toBe(45);
   });
 });
 
@@ -612,6 +759,46 @@ describe('normalizeOllieAction + matchShelfSkill', () => {
     expect(properties.type?.enum).toContain('log_practice');
     expect(properties.note).toMatchObject({ maxLength: 280 });
     expect(actionSchema.required).toContain('note');
+  });
+
+  it('requires a complete per-skill plan in the onboarding schema and prompt rules', () => {
+    const proposalSchema = (ONBOARDING_SCHEMA.properties as Record<string, Record<string, unknown>>).proposal;
+    const proposalProperties = proposalSchema.properties as Record<string, Record<string, unknown>>;
+    const skillItem = proposalProperties.skills!.items as Record<string, unknown>;
+    expect(skillItem.required).toEqual(['name', 'declaredLevel', 'focus', 'plan']);
+    const skillProperties = skillItem.properties as Record<string, Record<string, unknown>>;
+    expect(skillProperties.plan?.required).toEqual([
+      'minutesTarget',
+      'daysOfWeek',
+      'preferredTime',
+      'cueAfter',
+      'cuePlace',
+    ]);
+    expect(proposalProperties.plan?.required).toEqual([
+      'minutesTarget',
+      'daysOfWeek',
+      'preferredTime',
+      'cueAfter',
+      'cuePlace',
+    ]);
+    expect(ONBOARDING_SYSTEM).toContain('FULL CUMULATIVE state');
+    expect(ONBOARDING_SYSTEM).toContain('Every skill ALWAYS carries its own complete plan');
+    expect(ONBOARDING_SYSTEM).toContain('"Python at 6:30 on weekdays"');
+    expect(ONBOARDING_SYSTEM).toContain('"60 minutes for Python"');
+    expect(ONBOARDING_SYSTEM).toContain('"workout from 7:30 every day"');
+    expect(ONBOARDING_SYSTEM).toContain('"20 to 30 minutes for workout"');
+    expect(ONBOARDING_SYSTEM).toContain('"Python on weekdays" -> "Python"');
+    expect(ONBOARDING_SYSTEM).toContain('"Python on LeetCode" stays "Python on LeetCode"');
+    expect(ONBOARDING_SYSTEM).toContain('"20 to 30 minutes" -> 25');
+    expect(ONBOARDING_SYSTEM).toContain('"7:30 pm" -> "19:30"');
+    expect(ONBOARDING_SYSTEM).toContain('"6:30"');
+    expect(ONBOARDING_SYSTEM).toContain('"18:30"');
+    expect(ONBOARDING_SYSTEM).toContain('"3 days a week"');
+    expect(ONBOARDING_SYSTEM).toContain('top-level');
+    expect(ONBOARDING_SYSTEM).toContain('Ask at most ONE follow-up question');
+    expect(ONBOARDING_SYSTEM).toContain('distinct per-skill schedules');
+    expect(ONBOARDING_SYSTEM).toContain('ready: true when proposal.skills has at least one skill');
+    expect(ONBOARDING_SYSTEM).toContain('same reply language');
   });
 
   it('tells coach and progress to log real practice truthfully and never claim unbacked actions', () => {

@@ -47,6 +47,8 @@ describe('cleanSkillName + skillNameMatchKey', () => {
     expect(cleanSkillName('python')).toBe('Python');
     expect(cleanSkillName('C++')).toBe('C++');
     expect(cleanSkillName('public speaking')).toBe('Public speaking');
+    expect(cleanSkillName('Python on weekdays')).toBe('Python');
+    expect(cleanSkillName('Python on LeetCode')).toBe('Python on LeetCode');
     expect(cleanSkillName('daily')).toBe('');
     expect(cleanSkillName(42)).toBe('');
   });

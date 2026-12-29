@@ -156,7 +156,8 @@ async function handleOnboardingChat(params: {
   admin: SupabaseClient;
 }): Promise<OllieChatResponse> {
   const { userId, profileName, language, request, admin } = params;
-  const prior = sanitizeProposal(request.proposal ?? null);
+  const priorRaw = request.proposal ?? null;
+  const prior = priorRaw ? sanitizeProposal(priorRaw, priorRaw) : sanitizeProposal(null);
   const messages = trimOllieMessages(Array.isArray(request.messages) ? request.messages : []);
 
   let reply = '';
@@ -263,7 +264,7 @@ async function buildGroundState(params: {
   const overview = surface === 'progress' ? await getSkillOverview(userId, admin, now, target.skill.id) : null;
   const summaryBySkillId = new Map((bootstrap.skills ?? []).map((summary) => [summary.id, summary]));
   const targetSummary = summaryBySkillId.get(target.skill.id) ?? null;
-  const selectedIsTarget = Boolean(today && today.skillId === target.skill.id);
+  const selectedIsTarget = Boolean(today && (!today.skillId || today.skillId === target.skill.id));
   const checkinLogged = today
     ? selectedIsTarget
       ? Boolean(today?.checkin)
@@ -281,7 +282,10 @@ async function buildGroundState(params: {
     const summary = summaryBySkillId.get(entry.id);
     return {
       ...entry,
-      checkinLogged: today?.skillId === entry.id ? Boolean(today.checkin) : Boolean(summary?.todayCheckinId),
+      checkinLogged:
+        today && (!today.skillId || today.skillId === entry.id)
+          ? Boolean(today.checkin)
+          : Boolean(summary?.todayCheckinId),
     };
   });
 
@@ -1014,7 +1018,7 @@ export function proposalToOnboardingRequest(
   proposal: OnboardingProposal,
   ollieLang: OllieLang,
 ): OnboardingCompleteRequest {
-  const clean = sanitizeProposal(proposal);
+  const clean = sanitizeProposal(proposal, proposal);
   return {
     skills: clean.skills.slice(0, MAX_SKILLS_PER_USER).map((skill) => {
       const plan = skill.plan ?? clean.plan;

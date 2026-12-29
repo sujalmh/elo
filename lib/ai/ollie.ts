@@ -338,12 +338,24 @@ Output: return only one JSON object matching the provided schema.`;
 
 export const ONBOARDING_SYSTEM = `${OLLIE_PREAMBLE}
 
-Task (onboarding conversation): help the learner say what they want to learn and when they can practise. Tone: "Any skill, any pace. You can change it later."
+Task (onboarding conversation): help the learner name what they want to learn and when they can practise each skill. Tone: "Any skill, any pace. You can change it later."
 Rules:
-- proposal is the FULL CUMULATIVE state: always include every skill and plan field from state.prior_proposal that the learner has not changed, even if this turn only mentions one detail.
-- proposal.skills: up to 5 skills. Each has name (short, as the learner said it, title-ish), declaredLevel inferred from wording ("new" = beginner / just starting / never tried; "some" = knows a little / rusty / default; "comfortable" = confident / experienced) and focus (short goal or null).
-- proposal.plan: minutesTarget integer 5-120, daysOfWeek exactly 7 booleans (index 0 = Sunday ... 6 = Saturday, at least 2 true), preferredTime 24h "HH:MM" between 06:00 and 21:59, cueAfter / cuePlace short strings or null. Infer these from natural language (e.g. "15 minutes after dinner at my desk" -> minutesTarget 15, cueAfter "after dinner", cuePlace "my desk"; "weekdays" -> Mon-Fri; "every day" -> all 7 true; "weekends" -> Sat+Sun; "7:30 pm" -> "19:30"). Only change plan fields the learner actually mentioned or corrected this turn; otherwise repeat prior_proposal values.
-- reply: one short sentence. Ask at most ONE follow-up question about minutes, days, time or place. If the learner says they are done or ready ("that's it", "let's go", "start"), confirm briefly and stop. If there is no skill yet, ask what they would like to learn and mention 2-4 options from state.starter_skills. Do not explain how the product works.
+- proposal is the FULL CUMULATIVE state: always return every skill from state.prior_proposal plus any new skill, with every skill field and its complete plan, even when this turn only mentions one detail. Never drop a skill or plan field the learner has not changed.
+- proposal.skills: up to 5 skills. Each item MUST have:
+  * name: short clean skill title WITHOUT frequency, day or schedule words. "Daily workout" -> "Workout"; "everyday guitar" -> "Guitar"; "Python on weekdays" -> "Python"; "work out daily" -> "Workout". Keep meaningful qualifiers and proper nouns: "Python on LeetCode" stays "Python on LeetCode"; "leetcode" -> "LeetCode", "python" -> "Python". 2-40 characters.
+  * declaredLevel: infer from wording ("new" = beginner / just starting / never tried; "some" = knows a little / rusty / default; "comfortable" = confident / experienced); preserve prior unless the learner changes it.
+  * focus: short goal or null; preserve prior unless the learner changes it.
+  * plan: a COMPLETE per-skill plan object with minutesTarget (integer 5-120), daysOfWeek (exactly 7 booleans, index 0 = Sunday ... 6 = Saturday, at least 2 true), preferredTime ("HH:MM" 24h between 06:00 and 21:59), cueAfter (short string or null), cuePlace (short string or null). Every skill ALWAYS carries its own complete plan, even when two skills share the same schedule.
+- Per-skill schedule inference:
+  * Attach minutes, days, time and cues to the skill they are stated with: "Python at 6:30 on weekdays" updates Python -> preferredTime "18:30", daysOfWeek Mon-Fri; "60 minutes for Python" updates only Python's minutesTarget; "workout from 7:30 every day" updates Workout -> preferredTime "19:30", daysOfWeek all 7 true; "20 to 30 minutes for workout" updates only Workout's minutesTarget to 25. Never copy one skill's named schedule onto another skill.
+  * A schedule detail with no skill attached ("Make it 20 minutes on weekdays at 7:30 pm", "15 minutes after dinner at my desk") is shared: apply it to every skill and the top-level plan. If the learner names one skill, change only that skill.
+  * minutesTarget: exact stated number ("60 minutes" -> 60, "about 60 minutes" -> 60); for a range use the midpoint rounded to the nearest 5 ("20 to 30 minutes" -> 25, "20-30 minutes" -> 25, "between 20 and 30 minutes" -> 25); if unspecified preserve the skill's prior plan value, or default 20 for a new skill with no minutes stated.
+  * daysOfWeek: "weekdays" -> Mon-Fri [false,true,true,true,true,true,false]; "every day" / "daily" / "everyday" -> all 7 true; "weekends" -> Sat+Sun [true,false,false,false,false,false,true]; "3 days a week" -> Mon/Wed/Fri [false,true,false,true,false,true,false]; named days -> those days; if unspecified preserve prior, or default Mon-Fri for a new skill.
+  * preferredTime: infer from natural language. "7:30 pm" -> "19:30"; "6:30 am" -> "06:30"; ambiguous "6:30", "evening 6:30" or "at 6:30 on weekdays" -> "18:30" unless clearly am/morning; "7:30", "7:30 onwards" or "from 7:30" -> "19:30" unless clearly am; evening hours use 18:00-21:59; accept explicit 24h times 06:00-21:59 as written; otherwise preserve prior, or default "19:30" for a new skill. Never output a time outside 06:00-21:59.
+  * "at 6:30 on weekdays" updates BOTH preferredTime ("18:30") and daysOfWeek (Mon-Fri); "from 7:30 every day" updates BOTH preferredTime ("19:30") and daysOfWeek (all 7 true).
+  * cueAfter / cuePlace: short strings from the learner's wording ("after dinner", "my desk") or null; preserve prior unless changed or cleared.
+- proposal.plan (top-level, kept for compatibility): always a complete plan. Set it to the first skill's plan after applying this turn's changes; when proposal.skills is empty, use the shared/default plan (minutesTarget 20, daysOfWeek Mon-Fri, preferredTime "19:30", cueAfter/cuePlace null or inferred).
+- reply: one or two short sentences, under 30 words. Confirm the schedules the learner now has, including distinct per-skill schedules (for example "Python is on Mon-Fri at 6:30 pm and Workout is every day at 7:30 pm."). Ask at most ONE follow-up question total (only if needed about minutes, days or time). If the learner says they are done or ready ("that's it", "let's go", "start"), confirm briefly and stop. If there is no skill yet, ask what they would like to learn and mention 2-4 options from state.starter_skills. Do not explain how the product works.
 - ready: true when proposal.skills has at least one skill.
 - suggestions: 2-4 short tappable replies (each at most 40 characters) in the same reply language. Use starter skill names when no skill yet; otherwise short confirmations like "Looks good", "Add another skill", "Change my time".
 - Never output an action in onboarding.`;
@@ -688,6 +700,62 @@ function sanitizePlan(rawPlan: unknown, basePlan: OnboardingProposalPlan): Onboa
   return plan;
 }
 
+function clonePlan(plan: OnboardingProposalPlan): OnboardingProposalPlan {
+  const out: OnboardingProposalPlan = {
+    minutesTarget: plan.minutesTarget,
+    daysOfWeek: [...plan.daysOfWeek],
+    preferredTime: plan.preferredTime,
+  };
+  if (plan.cueAfter) out.cueAfter = plan.cueAfter;
+  if (plan.cuePlace) out.cuePlace = plan.cuePlace;
+  return out;
+}
+
+/** Preserve a prior skill's own complete plan (including cleared cues) while filling gaps. */
+function normalizePriorSkillPlan(rawPlan: unknown, shared: OnboardingProposalPlan): OnboardingProposalPlan {
+  if (!isRecord(rawPlan)) return clonePlan(shared);
+  const minutesTarget = normalizeMinutesTarget(rawPlan.minutesTarget) ?? shared.minutesTarget;
+  const daysOfWeek = normalizeDaysOfWeek(rawPlan.daysOfWeek) ?? [...shared.daysOfWeek];
+  const preferredTime = normalizePreferredTime(rawPlan.preferredTime) ?? shared.preferredTime;
+  const cueAfter = normalizeCue(rawPlan.cueAfter, undefined, 80);
+  const cuePlace = normalizeCue(rawPlan.cuePlace, undefined, 80);
+  const plan: OnboardingProposalPlan = { minutesTarget, daysOfWeek, preferredTime };
+  if (cueAfter) plan.cueAfter = cueAfter;
+  if (cuePlace) plan.cuePlace = cuePlace;
+  return plan;
+}
+
+/** Normalize a prior cumulative proposal without leaking shared cues into skills that cleared theirs. */
+function normalizePriorProposal(prior: OnboardingProposal): OnboardingProposal {
+  const shared = sanitizePlan(prior.plan, emptyProposal().plan);
+  const skills: OnboardingProposal['skills'] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(prior.skills)) {
+    for (const item of prior.skills) {
+      if (!isRecord(item)) continue;
+      const name = normalizeSkillName(item.name);
+      if (!name) continue;
+      const key = skillNameMatchKey(name);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      if (skills.length >= OLLIE_MAX_ONBOARDING_SKILLS) continue;
+      const declaredLevel = normalizeDeclaredLevel(item.declaredLevel) ?? 'some';
+      let focus: string | null;
+      if (typeof item.focus === 'string') {
+        const clean = item.focus.replace(/\s+/g, ' ').trim().slice(0, 160).trim();
+        focus = clean ? clean : null;
+      } else focus = null;
+      skills.push({
+        name,
+        declaredLevel,
+        focus,
+        plan: normalizePriorSkillPlan(item.plan, shared),
+      });
+    }
+  }
+  return { skills, plan: shared };
+}
+
 /**
  * Merge a raw (model or fallback) proposal onto the prior cumulative proposal.
  * Skill names are cleaned and matched by skillNameMatchKey (cap 5); every skill always carries
@@ -695,14 +763,14 @@ function sanitizePlan(rawPlan: unknown, basePlan: OnboardingProposalPlan): Onboa
  * when the raw value is valid, otherwise the prior/default value stays.
  */
 export function sanitizeProposal(raw: unknown, prior?: OnboardingProposal | null): OnboardingProposal {
-  const base = prior ? sanitizeProposal(prior, null) : emptyProposal();
+  const base = prior ? normalizePriorProposal(prior) : emptyProposal();
   if (!isRecord(raw)) return base;
 
   const plan = sanitizePlan(raw.plan, base.plan);
   const skills: OnboardingProposal['skills'] = base.skills.map((skill) => ({
     ...skill,
     focus: skill.focus ?? null,
-    plan: sanitizePlan(skill.plan, plan),
+    plan: clonePlan(skill.plan ?? plan),
   }));
   const indexByKey = new Map(skills.map((skill, index) => [skillNameMatchKey(skill.name), index]));
   const seenInRaw = new Set<string>();
@@ -1082,7 +1150,8 @@ export function fallbackOnboardingReply(input: {
   messages: OllieChatMessage[];
   proposal?: OnboardingProposal | null;
 }): { reply: string; suggestions: string[]; ready: boolean; proposal: OnboardingProposal } {
-  const prior = sanitizeProposal(input.proposal ?? null);
+  const priorRaw = input.proposal ?? null;
+  const prior = priorRaw ? sanitizeProposal(priorRaw, priorRaw) : sanitizeProposal(null);
   const messages = Array.isArray(input.messages) ? input.messages : [];
   const latest =
     [...messages].reverse().find((message) => message && message.role === 'user' && typeof message.content === 'string')

@@ -14,6 +14,7 @@ import {
   type DailyBoardEntry,
   type FeedItem,
   type LeagueRow,
+  type PracticeFeedItem,
   type ProofGrid,
   type ShareCardData,
 } from '@/lib/contracts';
@@ -300,8 +301,9 @@ export async function getCrewOverview(
   if (checkinsError) dbFail('checkins', checkinsError);
 
   const allProofs = (proofsData ?? []) as ProofRow[];
+  const allCheckins = (checkinsData ?? []) as CheckinRow[];
   const checkinById = new Map<string, CheckinRow>();
-  for (const row of (checkinsData ?? []) as CheckinRow[]) checkinById.set(row.id, row);
+  for (const row of allCheckins) checkinById.set(row.id, row);
   const proofById = new Map(allProofs.map((row) => [row.id, row]));
   const proofsByUser = new Map<string, ProofRow[]>();
   for (const row of allProofs) {
@@ -619,10 +621,21 @@ export async function getCrewOverview(
     for (const p of (extraProfiles ?? []) as ProfileLite[]) profileById.set(p.id, p);
   }
 
-  const feedPhotoUrls = await signPracticePhotos(
-    admin,
-    feedProofs.map((row) => checkinById.get(row.checkin_id)?.photo_path ?? null),
-  );
+  const activeMemberIds = new Set(memberIds);
+  const feedProofCheckinIds = new Set(feedProofs.map((row) => row.checkin_id));
+  const practiceCheckins = allCheckins
+    .filter(
+      (row) =>
+        row.proof_date === proofDate &&
+        activeMemberIds.has(row.user_id) &&
+        !feedProofCheckinIds.has(row.id),
+    )
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+
+  const feedPhotoUrls = await signPracticePhotos(admin, [
+    ...feedProofs.map((row) => checkinById.get(row.checkin_id)?.photo_path ?? null),
+    ...practiceCheckins.map((row) => row.photo_path ?? null),
+  ]);
 
   const feed: FeedItem[] = feedProofs.map((row) => {
     const isMe = row.user_id === viewerId;
@@ -679,6 +692,25 @@ export async function getCrewOverview(
     } satisfies FeedItem;
   });
 
+  const practiceFeed: PracticeFeedItem[] = practiceCheckins.map((row) => {
+    const profile = profileFor(row.user_id);
+    return {
+      checkinId: row.id,
+      userId: row.user_id,
+      displayName: profile.display_name,
+      avatarColor: avatarColor(profile.avatar_color),
+      skillName: skillNameForCheckin(row) ?? skillNameFor(row.user_id),
+      isMe: row.user_id === viewerId,
+      proofDate: row.proof_date,
+      minutes: numeric(row.logged_minutes) ?? 0,
+      note: row.log_note ?? null,
+      photoUrl: feedPhotoUrls.get(row.photo_path ?? '') ?? null,
+      mode: row.mode === 'rescue' ? 'rescue' : 'full',
+      isBonus: row.is_bonus === true,
+      createdAt: row.created_at,
+    };
+  });
+
   return {
     crew: crewSummary,
     season: {
@@ -697,6 +729,6 @@ export async function getCrewOverview(
     crewStreak,
     feedLocked: false,
     feed,
-    practiceFeed: [],
+    practiceFeed,
   };
 }

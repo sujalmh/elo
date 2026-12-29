@@ -14,7 +14,12 @@ type Filters = Array<[string, unknown]>;
 type FakeResult = { data: unknown; error: null };
 
 function fakeAdmin(
-  options: { mateProof?: boolean; matePhotoPath?: string | null; signingFails?: boolean } = {},
+  options: {
+    mateProof?: boolean;
+    matePhotoPath?: string | null;
+    signingFails?: boolean;
+    extraCheckins?: Array<Record<string, unknown>>;
+  } = {},
 ) {
   const includeProof = options.mateProof !== false;
   const signedCalls: Array<{ bucket: string; paths: string[]; ttl: number }> = [];
@@ -34,22 +39,25 @@ function fakeAdmin(
     { id: 'skill-viewer', user_id: VIEWER, name: 'Guitar', habit_plans: { skill_id: 'skill-viewer', ...plans } },
     { id: 'skill-mate', user_id: MATE, name: 'Workout', habit_plans: { skill_id: 'skill-mate', ...plans } },
   ];
-  const checkins = includeProof
-    ? [
-        {
-          id: 'checkin-mate',
-          user_id: MATE,
-          skill_id: 'skill-mate',
-          proof_date: PROOF_DATE,
-          mode: 'full',
-          is_bonus: false,
-          logged_minutes: 20,
-          log_note: null,
-          photo_path: options.matePhotoPath ?? null,
-          created_at: `${PROOF_DATE}T05:00:00.000Z`,
-        },
-      ]
-    : [];
+  const checkins = [
+    ...(includeProof
+      ? [
+          {
+            id: 'checkin-mate',
+            user_id: MATE,
+            skill_id: 'skill-mate',
+            proof_date: PROOF_DATE,
+            mode: 'full',
+            is_bonus: false,
+            logged_minutes: 20,
+            log_note: null,
+            photo_path: options.matePhotoPath ?? null,
+            created_at: `${PROOF_DATE}T05:00:00.000Z`,
+          },
+        ]
+      : []),
+    ...(options.extraCheckins ?? []),
+  ];
   const proofs = includeProof
     ? [
         {
@@ -196,5 +204,131 @@ describe('getCrewOverview feed visibility', () => {
     const overview = await getCrewOverview(VIEWER, admin, NOW);
     expect(overview.feedLocked).toBe(false);
     expect(overview.feed).toEqual([]);
+    expect(overview.practiceFeed).toEqual([]);
+  });
+});
+
+describe('getCrewOverview practiceFeed', () => {
+  it('shows today practice logs not already in the proof feed, newest first', async () => {
+    const { admin } = fakeAdmin({
+      mateProof: true,
+      extraCheckins: [
+        {
+          id: 'checkin-viewer-new',
+          user_id: VIEWER,
+          skill_id: 'skill-viewer',
+          proof_date: PROOF_DATE,
+          mode: 'rescue',
+          is_bonus: true,
+          logged_minutes: 15,
+          log_note: 'Slow chord changes',
+          photo_path: null,
+          created_at: `${PROOF_DATE}T06:30:00.000Z`,
+        },
+        {
+          id: 'checkin-viewer-old',
+          user_id: VIEWER,
+          skill_id: 'skill-viewer',
+          proof_date: PROOF_DATE,
+          mode: 'full',
+          is_bonus: false,
+          logged_minutes: 25,
+          log_note: null,
+          photo_path: null,
+          created_at: `${PROOF_DATE}T05:30:00.000Z`,
+        },
+        {
+          id: 'checkin-yesterday',
+          user_id: VIEWER,
+          skill_id: 'skill-viewer',
+          proof_date: '2026-12-27',
+          mode: 'full',
+          is_bonus: false,
+          logged_minutes: 30,
+          log_note: 'Old log',
+          photo_path: null,
+          created_at: '2026-12-27T05:00:00.000Z',
+        },
+      ],
+    });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
+    expect(overview.feed).toHaveLength(1);
+    expect(overview.practiceFeed).toHaveLength(2);
+    expect(overview.practiceFeed!.map((item) => item.checkinId)).toEqual([
+      'checkin-viewer-new',
+      'checkin-viewer-old',
+    ]);
+    expect(overview.practiceFeed![0]).toEqual({
+      checkinId: 'checkin-viewer-new',
+      userId: VIEWER,
+      displayName: 'Viewer',
+      avatarColor: 'sky',
+      skillName: 'Guitar',
+      isMe: true,
+      proofDate: PROOF_DATE,
+      minutes: 15,
+      note: 'Slow chord changes',
+      photoUrl: null,
+      mode: 'rescue',
+      isBonus: true,
+      createdAt: `${PROOF_DATE}T06:30:00.000Z`,
+    });
+  });
+
+  it('excludes checkins for users outside the active crew', async () => {
+    const { admin } = fakeAdmin({
+      mateProof: false,
+      extraCheckins: [
+        {
+          id: 'checkin-outsider',
+          user_id: 'user-outsider',
+          skill_id: 'skill-viewer',
+          proof_date: PROOF_DATE,
+          mode: 'full',
+          is_bonus: false,
+          logged_minutes: 20,
+          log_note: 'Not in this crew',
+          photo_path: null,
+          created_at: `${PROOF_DATE}T06:00:00.000Z`,
+        },
+      ],
+    });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
+    expect(overview.practiceFeed).toEqual([]);
+  });
+
+  it('signs feed and practice photos in one batch and carries minutes/note/photo', async () => {
+    const feedPath = 'user-mate/2026-12-28/checkin-mate.jpg';
+    const practicePath = 'user-viewer/2026-12-28/checkin-viewer.jpg';
+    const { admin, signedCalls } = fakeAdmin({
+      mateProof: true,
+      matePhotoPath: feedPath,
+      extraCheckins: [
+        {
+          id: 'checkin-viewer',
+          user_id: VIEWER,
+          skill_id: 'skill-viewer',
+          proof_date: PROOF_DATE,
+          mode: 'full',
+          is_bonus: false,
+          logged_minutes: 35,
+          log_note: 'Scales then chords',
+          photo_path: practicePath,
+          created_at: `${PROOF_DATE}T06:00:00.000Z`,
+        },
+      ],
+    });
+    const overview = await getCrewOverview(VIEWER, admin, NOW);
+    expect(overview.feed![0]?.photoUrl).toBe(`https://signed.test/${feedPath}?token=test`);
+    expect(overview.practiceFeed).toHaveLength(1);
+    expect(overview.practiceFeed![0]).toMatchObject({
+      checkinId: 'checkin-viewer',
+      minutes: 35,
+      note: 'Scales then chords',
+      photoUrl: `https://signed.test/${practicePath}?token=test`,
+    });
+    expect(signedCalls).toEqual([
+      { bucket: 'practice-photos', paths: [feedPath, practicePath], ttl: 3600 },
+    ]);
   });
 });

@@ -43,8 +43,6 @@ import {
 } from './overviewFallback';
 import styles from './SkillShelfScreen.module.css';
 
-const MAX_FOCUS = 120;
-
 const PRACTICE_STATUS_LABEL: Record<PracticeLogStatus, string> = {
   scored: 'Scored',
   needs_witness: 'Waiting for a Crewmate',
@@ -191,7 +189,6 @@ export function SkillShelfScreen({
   const { openChat } = useOllieChat();
   useProfileLanguage(profile.ollieLang);
   const uid = useId();
-  const focusInputId = `${uid}-focus`;
 
   const normalizedSkills = useMemo(() => ensureSkills(skills, today), [skills, today]);
   const [skillsState, setSkillsState] = useState<SkillSummary[]>(normalizedSkills);
@@ -238,13 +235,6 @@ export function SkillShelfScreen({
   const [selectError, setSelectError] = useState<string | null>(null);
   const selectSeq = useRef(0);
 
-  const [openLevels, setOpenLevels] = useState<Record<number, boolean>>({ 1: true });
-  const [editingFocus, setEditingFocus] = useState(false);
-  const [focusDraft, setFocusDraft] = useState('');
-  const [savingFocus, setSavingFocus] = useState(false);
-  const [focusMsg, setFocusMsg] = useState<string | null>(null);
-  const [focusError, setFocusError] = useState<string | null>(null);
-
   const [editingPlan, setEditingPlan] = useState(false);
   const [planDays, setPlanDays] = useState<boolean[]>(() => [false, true, true, true, true, true, false]);
   const [planMinutes, setPlanMinutes] = useState(20);
@@ -266,10 +256,6 @@ export function SkillShelfScreen({
 
   /* Reset per-skill editing UI when the picked skill changes. */
   useEffect(() => {
-    setOpenLevels({ 1: true });
-    setEditingFocus(false);
-    setFocusMsg(null);
-    setFocusError(null);
     setEditingPlan(false);
     setPlanMsg(null);
     setPlanError(null);
@@ -402,73 +388,6 @@ export function SkillShelfScreen({
       }
     } finally {
       if (seq === selectSeq.current) setSavingSelect(false);
-    }
-  };
-
-  const startEditFocus = () => {
-    const current = overview?.skill.focusMilestone ?? selectedSummary?.focusMilestone ?? '';
-    const canDos = (overview?.skill?.ladder?.levels ?? [])
-      .flatMap((level) => level.canDo ?? [])
-      .filter((item) => typeof item === 'string' && item.trim().length > 0);
-    setFocusDraft(canDos.includes(current) ? current : (canDos[0] ?? current));
-    setFocusError(null);
-    setFocusMsg(null);
-    setEditingFocus(true);
-  };
-
-  const saveFocus = async () => {
-    if (savingFocus) return;
-    const next = focusDraft.trim();
-    if (!next) {
-      setFocusError('Pick a focus from your ladder.');
-      return;
-    }
-    const targetId = selectedId;
-    const applyLocally = (value: string) => {
-      setOverview((prev) =>
-        prev ? { ...prev, skill: { ...prev.skill, focusMilestone: value } } : prev,
-      );
-      setSkillsState((prev) =>
-        prev.map((skill) =>
-          skill.id === targetId ? { ...skill, focusMilestone: value } : skill,
-        ),
-      );
-    };
-
-    setFocusError(null);
-    setFocusMsg(null);
-
-    if (preview) {
-      applyLocally(next);
-      setEditingFocus(false);
-      setFocusMsg('Focus updated.');
-      return;
-    }
-
-    setSavingFocus(true);
-    try {
-      const res = await fetch(API.skillFocus, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ focusMilestone: next, skillId: targetId }),
-      });
-      const data = (await res.json().catch(() => null)) as
-        | { skill?: { focusMilestone?: string }; error?: { message?: string } }
-        | null;
-      if (!res.ok) {
-        setFocusError(data?.error?.message || "We couldn't save your focus just now. Please try again.");
-        setSavingFocus(false);
-        return;
-      }
-      const saved = data?.skill?.focusMilestone?.trim() || next;
-      applyLocally(saved);
-      setEditingFocus(false);
-      setFocusMsg('Focus updated.');
-      setSavingFocus(false);
-      router.refresh();
-    } catch {
-      setFocusError('Could not reach Elo to save your focus. Check your connection and try again.');
-      setSavingFocus(false);
     }
   };
 
@@ -634,7 +553,12 @@ export function SkillShelfScreen({
 
   const stats = detail?.stats ?? null;
   const statItems = statItemsFor(stats);
-  const ladderLevels = Array.isArray(detail?.skill?.ladder?.levels) ? detail.skill.ladder.levels : [];
+  const firstCanDo =
+    (Array.isArray(detail?.skill?.ladder?.levels) ? detail.skill.ladder.levels : [])
+      .flatMap((level) => level.canDo ?? [])
+      .find((item) => typeof item === 'string' && item.trim().length > 0)
+      ?.trim() ?? '';
+  const shownFocus = detailFocus || firstCanDo || 'No focus yet.';
   const practiceLog = Array.isArray(detail?.practiceLog) ? detail.practiceLog : [];
   const notebook = Array.isArray(detail?.notebook) ? detail.notebook : [];
   const plan = detail?.plan ?? selectedSummary?.plan ?? today.plan;
@@ -807,7 +731,7 @@ export function SkillShelfScreen({
                 <h2 id="skill-hero-title" className={styles.heroName}>
                   {detail.skill.name || selectedSummary.name}
                 </h2>
-                <p className={styles.heroFocus}>{detailFocus || 'Pick a focus from your ladder.'}</p>
+                <p className={styles.heroFocus}>{shownFocus}</p>
               </div>
               {hasElo && skillElo ? (
                 <div className={styles.heroEloRow} data-testid="skill-elo">
@@ -923,171 +847,14 @@ export function SkillShelfScreen({
               </section>
             ) : null}
 
-            {/* Ladder */}
-            <section className={styles.block} aria-labelledby="skill-ladder-title" data-testid="skill-ladder">
-              <h2 id="skill-ladder-title" className={styles.sectionTitle}>
-                Your ladder
-              </h2>
-              {ladderLevels.length > 0 ? (
-                <div className={styles.ladderList}>
-                  {ladderLevels.map((level) => {
-                    const panelId = `${uid}-ladder-${level.n}`;
-                    const isOpen = Boolean(openLevels[level.n]);
-                    return (
-                      <div key={level.n} className={styles.ladderItem}>
-                        <button
-                          type="button"
-                          className={styles.ladderToggle}
-                          aria-expanded={isOpen}
-                          aria-controls={panelId}
-                          onClick={() =>
-                            setOpenLevels((prev) => ({ ...prev, [level.n]: !prev[level.n] }))
-                          }
-                        >
-                          <span className={styles.ladderNum}>Level {level.n}</span>
-                          <span className={styles.ladderTitle}>{level.title}</span>
-                          <svg
-                            className={`${styles.ladderChevron} ${isOpen ? styles.ladderChevronOpen : ''}`}
-                            viewBox="0 0 20 20"
-                            width="18"
-                            height="18"
-                            aria-hidden="true"
-                            focusable="false"
-                          >
-                            <path
-                              d="M5 8l5 5 5-5"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.6"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                        </button>
-                        {isOpen ? (
-                          <div id={panelId} className={styles.ladderPanel}>
-                            <p className={styles.ladderLabel}>By the end you can</p>
-                            <ul className={styles.ladderCanDo}>
-                              {level.canDo.map((item, index) => (
-                                <li key={index}>{item}</li>
-                              ))}
-                            </ul>
-                            <p className={styles.ladderExample}>
-                              <span className={styles.ladderExampleLabel}>Example proof</span>
-                              {level.exampleProof}
-                            </p>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className={styles.emptyNote}>
-                  Your ladder for this skill will appear here as soon as it is ready.
-                </p>
-              )}
-            </section>
-
-            {/* This week's focus */}
+            {/* This week's focus (auto, read-only) */}
             <section className={styles.focusBlock} aria-labelledby="skill-focus-title">
               <div className={styles.blockHead}>
                 <h2 id="skill-focus-title" className={styles.sectionTitle}>
                   This week&apos;s focus
                 </h2>
-                {!editingFocus ? (
-                  <button
-                    type="button"
-                    className={styles.editLink}
-                    onClick={startEditFocus}
-                    data-testid="skill-focus-edit"
-                  >
-                    Edit
-                  </button>
-                ) : null}
               </div>
-              {editingFocus ? (
-                <form
-                  className={styles.focusForm}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveFocus();
-                  }}
-                  noValidate
-                >
-                  <label htmlFor={focusInputId} className={styles.srOnly}>
-                    Choose this week&apos;s focus from your ladder
-                  </label>
-                  {ladderLevels.some((level) => (level.canDo ?? []).length > 0) ? (
-                    <select
-                      id={focusInputId}
-                      className={styles.focusInput}
-                      value={focusDraft}
-                      onChange={(event) => setFocusDraft(event.target.value)}
-                      disabled={savingFocus}
-                      data-testid="skill-focus-input"
-                      autoFocus
-                    >
-                      {ladderLevels.map((level) => (
-                        <optgroup key={level.n} label={`Level ${level.n}: ${level.title}`}>
-                          {(level.canDo ?? []).map((item, index) => (
-                            <option key={`${level.n}-${index}`} value={item}>
-                              {item}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      id={focusInputId}
-                      className={styles.focusInput}
-                      type="text"
-                      value={focusDraft}
-                      onChange={(event) => setFocusDraft(event.target.value)}
-                      maxLength={MAX_FOCUS}
-                      disabled={savingFocus}
-                      data-testid="skill-focus-input"
-                      autoFocus
-                    />
-                  )}
-                  <div className={styles.focusActions}>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      size="md"
-                      disabled={savingFocus}
-                      data-testid="skill-focus-save"
-                    >
-                      {savingFocus ? 'Saving…' : 'Save focus'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="underline"
-                      size="md"
-                      disabled={savingFocus}
-                      onClick={() => {
-                        setEditingFocus(false);
-                        setFocusError(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <p className={styles.focusText}>{detailFocus || 'Pick a focus from your ladder.'}</p>
-              )}
-              {focusError ? (
-                <p className={styles.inlineError} role="alert">
-                  {focusError}
-                </p>
-              ) : null}
-              {focusMsg ? (
-                <p className={styles.inlineOk} role="status">
-                  {focusMsg}
-                </p>
-              ) : null}
+              <p className={styles.focusText}>{shownFocus}</p>
             </section>
 
             {/* Practice log */}
@@ -1205,6 +972,14 @@ export function SkillShelfScreen({
                 </h2>
                 <p className={styles.twoMinMinutes}>{twoMin.minutes} minutes</p>
                 <p className={styles.twoMinAction}>{twoMin.action}</p>
+                <ButtonLink
+                  href={PAGES.today}
+                  variant="underline"
+                  size="md"
+                  className={styles.twoMinLink}
+                >
+                  Log 2-minute practice
+                </ButtonLink>
               </div>
               <div className={styles.planCard}>
                 <h3 className={styles.planTitle}>Your weekly plan</h3>

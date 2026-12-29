@@ -83,6 +83,7 @@ export function sanitizeProposalPlan(
 export function normalizeProposal(raw: unknown): OnboardingProposal | null {
   if (!raw || typeof raw !== 'object') return null;
   const data = raw as Record<string, unknown>;
+  const plan = sanitizeProposalPlan(data.plan);
   const skills: OnboardingProposal['skills'] = [];
   if (Array.isArray(data.skills)) {
     for (const entry of data.skills) {
@@ -94,17 +95,22 @@ export function normalizeProposal(raw: unknown): OnboardingProposal | null {
       const declaredLevel: DeclaredLevel = isDeclaredLevel(item.declaredLevel) ? item.declaredLevel : 'new';
       const focus =
         typeof item.focus === 'string' && item.focus.trim() !== '' ? item.focus.trim().slice(0, 300) : null;
-      skills.push({ name, declaredLevel, focus });
+      skills.push(
+        item.plan && typeof item.plan === 'object'
+          ? { name, declaredLevel, focus, plan: sanitizeProposalPlan(item.plan, plan) }
+          : { name, declaredLevel, focus },
+      );
       if (skills.length >= MAX_SKILLS) break;
     }
   }
-  return { skills, plan: sanitizeProposalPlan(data.plan) };
+  return { skills, plan };
 }
 
 /**
  * Merge a server proposal into the current one. The server proposal is cumulative:
  * when it carries skills they win (so removals stick); when it is empty the local
- * skills are kept. Plans fall back to the current plan.
+ * skills are kept. Per-skill plans are kept cumulatively: an incoming skill plan wins,
+ * otherwise the prior plan for that skill survives, and the shared plan is the fallback.
  */
 export function mergeProposal(
   current: OnboardingProposal | null,
@@ -114,9 +120,22 @@ export function mergeProposal(
   if (!incoming) return base;
   const plan = sanitizeProposalPlan(incoming.plan, base.plan);
   if (incoming.skills.length > 0) {
-    return { skills: incoming.skills.slice(0, MAX_SKILLS), plan };
+    const priorByName = new Map(base.skills.map((skill) => [skill.name.toLowerCase(), skill]));
+    const skills = incoming.skills.slice(0, MAX_SKILLS).map((skill) => {
+      const priorPlan = priorByName.get(skill.name.toLowerCase())?.plan;
+      const incomingPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan) : null;
+      const nextPlan = incomingPlan ?? (priorPlan ? sanitizeProposalPlan(priorPlan, plan) : null);
+      return nextPlan ? { ...skill, plan: nextPlan } : skill;
+    });
+    return { skills, plan };
   }
-  return { skills: base.skills, plan };
+  return {
+    skills: base.skills.map((skill) => {
+      const ownPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan) : null;
+      return ownPlan ? { ...skill, plan: ownPlan } : skill;
+    }),
+    plan,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -343,9 +362,13 @@ export function extractProposalLocally(current: OnboardingProposal | null, text:
     skills.push(skill);
     added.push(skill.name);
   }
+  const plan = sanitizeProposalPlan(base.plan, DEFAULT_ONBOARDING_PLAN);
   const proposal: OnboardingProposal = {
-    skills,
-    plan: sanitizeProposalPlan(base.plan, DEFAULT_ONBOARDING_PLAN),
+    skills: skills.map((skill) => {
+      if (skill.plan) return { ...skill, plan: sanitizeProposalPlan(skill.plan, plan) };
+      return { ...skill, plan: { ...plan, daysOfWeek: [...plan.daysOfWeek] } };
+    }),
+    plan,
   };
 
   let reply: string;

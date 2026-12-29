@@ -41,7 +41,7 @@ import {
   Sheet,
   Txt,
 } from '@/components/ui';
-import { ChevronRightIcon, MicIcon } from '@/components/icons';
+import { ChevronRightIcon, LeafCheck, MicIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { SkeletonPulse, useReducedMotion } from '@/components/painted/Motion';
 import { eloRatingOrStart } from '@/lib/elo';
@@ -449,8 +449,12 @@ export default function SkillOverviewScreen() {
       ? 'marigold'
       : 'neutral';
   const focusMilestone = skill.focusMilestone.trim();
-  const focusLevelNo =
-    skill.ladder.levels.find((level) => level.canDo.includes(skill.focusMilestone))?.n ?? null;
+  const isTodayFocus =
+    bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
+  const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
+  const twoMinTitle =
+    overview.twoMinPlan.minutes === 2 ? 'Two minutes' : `${overview.twoMinPlan.minutes} minutes`;
+  const twoMinLine = twoMinFocus ? `${twoMinTitle}: ${twoMinFocus}` : twoMinTitle;
   const proofCount = stats.proofsFull + stats.proofsRescue;
   /* Latest practice photo from the practice log (newest first); hidden when absent or failed. */
   const photoEntry = overview.practiceLog.find((entry) => Boolean(entry.photoUrl?.trim())) ?? null;
@@ -476,7 +480,7 @@ export default function SkillOverviewScreen() {
         }
       : undefined;
 
-  const openSub = (sub: 'focus' | 'logs' | 'plan') => {
+  const openSub = (sub: 'logs' | 'plan') => {
     router.push(`/skill/${encodeURIComponent(skill.id)}/${sub}` as never);
   };
 
@@ -606,16 +610,34 @@ export default function SkillOverviewScreen() {
               />
             </Card>
 
+            {/* Two-minute quick practice (auto focus, never manually edited here) */}
+            <Card tone="mintSoft" style={{ marginTop: layout.cardGap }}>
+              <View style={styles.twoMinRow}>
+                <LeafCheck size={20} />
+                <Txt variant="label" style={styles.flex}>
+                  {twoMinLine}
+                </Txt>
+              </View>
+              <Pressable
+                testID="skill-overview-2min"
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push(
+                    `/log?skillId=${encodeURIComponent(skill.id)}${isTodayFocus ? '&rescue=1' : ''}` as never,
+                  )
+                }
+                style={styles.twoMinLink}
+                hitSlop={12}
+              >
+                <Txt variant="label" color={colors.indigoDeep} style={{ textDecorationLine: 'underline' }}>
+                  Log 2-minute practice
+                </Txt>
+              </Pressable>
+            </Card>
+
             {/* Section pages */}
             <View style={styles.navCardWrap}>
               <Card padded={false}>
-                <NavRow
-                  testID="skill-nav-focus"
-                  label="Focus & ladder"
-                  summary={focusLevelNo != null ? `Level ${focusLevelNo}` : LEVEL_LABELS[skill.declaredLevel]}
-                  onPress={() => openSub('focus')}
-                />
-                <View style={styles.navDivider} />
                 <NavRow
                   testID="skill-nav-logs"
                   label="Practice log"
@@ -848,11 +870,11 @@ function SkillOverviewSkeleton({
       <View style={styles.navCardWrap}>
         <Card padded={false}>
           <SkeletonPulse delay={90}>
-            {[0, 1, 2].map((i) => (
+            {[0, 1].map((i) => (
               <View key={i}>
                 {i > 0 ? <View style={styles.navDivider} /> : null}
                 <View style={styles.navRow}>
-                  <View style={[styles.skelBar, { width: i === 0 ? 112 : i === 1 ? 96 : 52, height: 14 }]} />
+                  <View style={[styles.skelBar, { width: i === 0 ? 96 : 52, height: 14 }]} />
                   <View style={styles.flex} />
                   <View style={[styles.skelBar, { width: 58, height: 10 }]} />
                   <View style={styles.skelChevron} />
@@ -995,6 +1017,8 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.ink },
   eloRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   eloRating: { fontFamily: fonts.display, fontSize: 40, lineHeight: 44, color: colors.ink, marginTop: 1 },
+  twoMinRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  twoMinLink: { marginTop: 8, alignSelf: 'flex-start', paddingVertical: 2 },
   navCardWrap: { marginTop: layout.cardGap },
   navRow: {
     flexDirection: 'row',

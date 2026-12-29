@@ -270,6 +270,7 @@ function crewOverview(): CrewOverviewResponse {
         proofId: 'mock-proof-r', userId: 'mock-user-2', displayName: 'Ravi', avatarColor: 'indigo', skillName: 'Python', isMe: false, proofDate: istDate(), issueNo: 7, event: 'tricky_bit', mode: 'full', status: 'scored', proofScore: 8.3, capped: false, isBaseline: false, isRescue: false, grid: { showUp: 2, evidence: 2, explain: 2, struggle: 1, growth: 2 }, checks: null, transcript: 'I showed how a Python generator works.', quote: 'I showed how a Python generator works.', photoUrl: null, audio: { available: false, seconds: 24 }, cheerCount: 1, cheeredByMe: false, canVouch: false, canFlag: false, canCheer: true, vouchedByDisplayName: null, myWitnessAction: null, createdAt: new Date().toISOString(),
       },
     ],
+    practiceFeed: [],
   };
 }
 

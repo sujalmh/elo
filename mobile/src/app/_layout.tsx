@@ -56,7 +56,6 @@ function RootNavigator() {
         {/* Shared-element hero morph runs in-screen on the overview; the native edge-swipe back
             gesture stays alive alongside the custom Back button + Android hardware back. */}
         <Stack.Screen name="skill/[id]/index" options={{ animation: 'fade', animationDuration: 140 }} />
-        <Stack.Screen name="skill/[id]/focus" options={{ animation: 'fade' }} />
         <Stack.Screen name="skill/[id]/logs" options={{ animation: 'fade' }} />
         <Stack.Screen name="skill/[id]/plan" options={{ animation: 'fade' }} />
         <Stack.Screen name="activity-new" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />

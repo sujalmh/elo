@@ -288,7 +288,10 @@ export function TodayScreen({
   /* ----- Per-skill action-card context (selected skill's own plan) ----- */
   const sameAsToday = today.skillId ? selected.id === today.skillId : skillList.length <= 1;
   const selectedFocus =
-    selected.focusMilestone || today.focusMilestone || 'Pick a focus from your ladder.';
+    selected.focusMilestone ||
+    today.focusMilestone ||
+    today.twoMinPlan?.focusMilestone?.trim() ||
+    'No focus yet.';
   const cueText = selected.plan?.ifThenText?.trim() || today.plan.ifThenText;
   const reminderTime = selected.plan?.preferredTime || today.plan.preferredTime;
   const twoMin = sameAsToday

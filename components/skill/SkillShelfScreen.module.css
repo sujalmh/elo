@@ -1130,6 +1130,10 @@ a.logRow:active {
   color: var(--ink, #1b1a2f);
 }
 
+.twoMinLink {
+  margin-top: 10px;
+}
+
 .planCard {
   margin-top: 14px;
   padding: 16px 18px 14px;

@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Keyboard,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
+  type StyleProp,
+  type TextStyle,
 } from 'react-native';
 import { Text } from '@/i18n/AppText';
 import { Redirect, router } from 'expo-router';
@@ -34,9 +37,11 @@ import { appLanguageOptionLabel } from '@/i18n/languages';
 import { useI18n } from '@/i18n/I18nProvider';
 import { skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
+import { EASE_IN_OUT, EASE_OUT } from '@/theme/motion';
 import { Btn, Card, Chip, ErrorBanner, NoticeBanner, Screen, Sheet, Txt } from '@/components/ui';
 import { CheckIcon, ChevronRightIcon, VolumeIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
+import { useReducedMotion } from '@/components/painted/Motion';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { FieldDecor } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
@@ -102,6 +107,207 @@ const GREETING: ChatItem = {
   audioUrl: null,
 };
 
+/** Gently fades a changing line (plan title / schedule summary) without remounting the card. */
+function SwapText({
+  text,
+  style,
+  numberOfLines,
+  reducedMotion,
+}: {
+  text: string;
+  style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
+  reducedMotion: boolean;
+}) {
+  const [fade] = useState(() => new Animated.Value(1));
+  const latest = useRef(text);
+
+  useEffect(() => {
+    if (latest.current === text) return undefined;
+    latest.current = text;
+    if (reducedMotion) {
+      fade.setValue(1);
+      return undefined;
+    }
+    fade.setValue(0.15);
+    const anim = Animated.timing(fade, {
+      toValue: 1,
+      duration: 220,
+      easing: EASE_OUT,
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [fade, reducedMotion, text]);
+
+  return (
+    <Animated.View style={{ opacity: fade }}>
+      <Text style={style} numberOfLines={numberOfLines}>
+        {text}
+      </Text>
+    </Animated.View>
+  );
+}
+
+/** Local edit override > per-skill plan from Ollie > shared proposal plan. */
+function resolveSkillPlan(
+  skill: OnboardingProposal['skills'][number],
+  proposal: OnboardingProposal,
+  overrides: Record<string, SkillPlan>,
+): SkillPlan {
+  const override = overrides[skill.name.toLowerCase()];
+  if (override) return cleanPlan(override);
+  if (skill.plan) return cleanPlan(skill.plan);
+  return cleanPlan(proposal.plan);
+}
+
+/** One editable skill row in Ollie's plan, with enter / update-pulse / exit motion. */
+function PlanSkillRow({
+  skill,
+  index,
+  plan,
+  reducedMotion,
+  exiting = false,
+  onPress,
+}: {
+  skill: OnboardingProposal['skills'][number];
+  index: number;
+  plan: SkillPlan;
+  reducedMotion: boolean;
+  exiting?: boolean;
+  onPress: () => void;
+}) {
+  const [enter] = useState(() => new Animated.Value(exiting || reducedMotion ? 1 : 0));
+  const [exit] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(0));
+  const delayRef = useRef(Math.min(index, 5) * 45);
+  const signature = JSON.stringify([
+    skill.name,
+    skill.declaredLevel,
+    plan.minutesTarget,
+    plan.preferredTime,
+    plan.daysOfWeek.map(Boolean),
+    plan.cueAfter ?? '',
+    plan.cuePlace ?? '',
+  ]);
+  const lastSignature = useRef(signature);
+
+  useEffect(() => {
+    if (exiting || reducedMotion) {
+      if (reducedMotion) enter.setValue(1);
+      return undefined;
+    }
+    enter.setValue(0);
+    const anim = Animated.timing(enter, {
+      toValue: 1,
+      duration: 280,
+      delay: delayRef.current,
+      easing: EASE_OUT,
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [enter, exiting, reducedMotion]);
+
+  useEffect(() => {
+    if (!exiting) return undefined;
+    if (reducedMotion) {
+      enter.setValue(0);
+      exit.setValue(1);
+      return undefined;
+    }
+    const anim = Animated.parallel([
+      Animated.timing(exit, {
+        toValue: 1,
+        duration: 210,
+        easing: EASE_IN_OUT,
+        useNativeDriver: false,
+      }),
+      Animated.timing(enter, {
+        toValue: 0,
+        duration: 170,
+        easing: EASE_IN_OUT,
+        useNativeDriver: false,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [enter, exit, exiting, reducedMotion]);
+
+  useEffect(() => {
+    if (lastSignature.current === signature) return undefined;
+    lastSignature.current = signature;
+    if (reducedMotion) return undefined;
+    pulse.setValue(0);
+    const anim = Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 180, easing: EASE_OUT, useNativeDriver: false }),
+      Animated.timing(pulse, {
+        toValue: 0,
+        duration: 560,
+        delay: 140,
+        easing: EASE_IN_OUT,
+        useNativeDriver: false,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [pulse, reducedMotion, signature]);
+
+  const visual = skillVisualFor(skill.name);
+  const slug = slugify(skill.name);
+  const rowWrapStyle = {
+    maxHeight: exit.interpolate({ inputRange: [0, 1], outputRange: [140, 0] }),
+    marginBottom: exit.interpolate({ inputRange: [0, 1], outputRange: [layout.cardGap, 0] }),
+    opacity: enter,
+    transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+  };
+
+  return (
+    <Animated.View style={[styles.skillRowWrap, rowWrapStyle]}>
+      <Pressable
+        testID={`onboarding-skill-${slug}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Edit ${skill.name} schedule. ${formatScheduleSummary(plan)}`}
+        onPress={onPress}
+        disabled={exiting}
+        style={({ pressed }) => [
+          styles.skillRow,
+          { backgroundColor: visual.soft },
+          pressed && { opacity: 0.85 },
+        ]}
+      >
+        <View style={[styles.skillGlyph, { backgroundColor: visual.bg }]}>
+          <SkillGlyph icon={visual.icon} size={22} />
+        </View>
+        <View style={styles.flex}>
+          <Text style={styles.skillName} numberOfLines={1}>
+            {skill.name}
+          </Text>
+          <SwapText
+            text={formatScheduleSummary(plan)}
+            style={styles.skillSummary}
+            numberOfLines={2}
+            reducedMotion={reducedMotion}
+          />
+          <Text style={styles.skillLevel} numberOfLines={1}>
+            {LEVEL_LABELS[skill.declaredLevel]}
+            {index === 0 && !exiting ? ' · starts Today' : ''}
+          </Text>
+        </View>
+        <View style={styles.rowAction}>
+          <View style={styles.editPill}>
+            <Text style={styles.editPillText}>Edit</Text>
+          </View>
+          <Animated.View pointerEvents="none" style={[styles.updatedPill, { opacity: pulse }]}>
+            <Text style={styles.updatedPillText}>Updated</Text>
+          </Animated.View>
+        </View>
+        <Animated.View pointerEvents="none" style={[styles.rowFlash, { opacity: pulse }]} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 /**
  * Ollie-led onboarding: a voice-first conversation with Ollie (Saaras hears the learner,
  * Ollie 105B builds a cumulative proposal, Bulbul speaks each reply) that turns into
@@ -112,6 +318,7 @@ const GREETING: ChatItem = {
 export default function OnboardingScreen() {
   const { bootstrap, refreshBootstrap, signOut } = useAuth();
   const { setLanguage } = useI18n();
+  const reducedMotion = useReducedMotion();
   const voice = useOllieVoice();
   const voiceRef = useRef(voice);
 
@@ -122,9 +329,13 @@ export default function OnboardingScreen() {
   const [proposal, setProposal] = useState<OnboardingProposal>(() => defaultProposal());
   const proposalRef = useRef(proposal);
 
-  /** Per-skill schedule overrides keyed by lowercase name; missing = shared proposal.plan. */
+  /** Per-skill schedule overrides keyed by lowercase name; missing = proposal skill plan / shared plan. */
   const [skillPlans, setSkillPlans] = useState<Record<string, SkillPlan>>({});
   const skillPlansRef = useRef(skillPlans);
+  const [exitingRows, setExitingRows] = useState<
+    { key: string; skill: OnboardingProposal['skills'][number]; plan: SkillPlan }[]
+  >([]);
+  const prevSkillCountRef = useRef(proposal.skills.length);
 
   const [sending, setSending] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -155,6 +366,12 @@ export default function OnboardingScreen() {
   const [draftLevel, setDraftLevel] = useState<DeclaredLevel>('new');
   const [warnDays, setWarnDays] = useState(false);
 
+  const planFor = (name: string): SkillPlan => {
+    const skill = proposal.skills.find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (!skill) return cleanPlan(proposal.plan);
+    return resolveSkillPlan(skill, proposal, skillPlans);
+  };
+
   /* Mirror the latest state into refs for async turns (effects, never during render). */
   useEffect(() => {
     voiceRef.current = voice;
@@ -171,6 +388,22 @@ export default function OnboardingScreen() {
   useEffect(() => {
     ollieLangRef.current = ollieLang;
   }, [ollieLang]);
+
+  /* Removed skill rows stay briefly so they collapse/fade before leaving. */
+  useEffect(() => {
+    if (exitingRows.length === 0) return undefined;
+    const timer = setTimeout(() => setExitingRows([]), 240);
+    return () => clearTimeout(timer);
+  }, [exitingRows]);
+
+  /* Gently bring a newly added skill's plan row into view while chatting. */
+  useEffect(() => {
+    const previous = prevSkillCountRef.current;
+    prevSkillCountRef.current = proposal.skills.length;
+    if (proposal.skills.length <= previous) return undefined;
+    const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 260);
+    return () => clearTimeout(timer);
+  }, [proposal.skills.length]);
 
   /* Keep the newest turn in view above the pinned composer after sending/receiving. */
   useEffect(() => {
@@ -200,12 +433,6 @@ export default function OnboardingScreen() {
     return `${role}-${Date.now()}-${idRef.current}`;
   };
 
-  /* Pure read of current state for render + handlers (async turns use the refs). */
-  const planFor = (name: string): SkillPlan => {
-    const override = skillPlans[name.toLowerCase()];
-    return override ? cleanPlan(override) : cleanPlan(proposal.plan);
-  };
-
   /* ---------------- Ollie conversation turn ---------------- */
   const sendTurn = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -227,11 +454,49 @@ export default function OnboardingScreen() {
 
     try {
       const res = await ollieChat({ surface: 'onboarding', messages: apiMessages, proposal: proposalRef.current });
+      const priorProposal = proposalRef.current;
       const incoming = normalizeProposal(res.proposal);
-      const nextProposal = incoming ? mergeProposal(proposalRef.current, incoming) : proposalRef.current;
-      const addedCount = Math.max(0, nextProposal.skills.length - proposalRef.current.skills.length);
+      const nextProposal = incoming ? mergeProposal(priorProposal, incoming) : priorProposal;
+      const addedCount = Math.max(0, nextProposal.skills.length - priorProposal.skills.length);
+      const nextKeys = new Set(nextProposal.skills.map((s) => s.name.toLowerCase()));
+      const removed = priorProposal.skills.filter((s) => !nextKeys.has(s.name.toLowerCase()));
+      if (removed.length > 0 && !reducedMotion) {
+        setExitingRows(
+          removed.map((skill, i) => ({
+            key: `exit-${skill.name.toLowerCase()}-${Date.now()}-${i}`,
+            skill,
+            plan: resolveSkillPlan(skill, priorProposal, skillPlansRef.current),
+          })),
+        );
+      }
       proposalRef.current = nextProposal;
       setProposal(nextProposal);
+      /* Chat-negotiated per-skill plans win for those skills on this turn. */
+      if (incoming && incoming.skills.length > 0) {
+        const nextOverrides = { ...skillPlansRef.current };
+        let changed = false;
+        for (const skill of incoming.skills) {
+          if (!skill.plan) continue;
+          const key = skill.name.toLowerCase();
+          const clean = cleanPlan(skill.plan);
+          const existing = nextOverrides[key];
+          if (!existing || !plansEqual(existing, clean)) {
+            nextOverrides[key] = clean;
+            changed = true;
+          }
+        }
+        const validKeys = new Set(nextProposal.skills.map((s) => s.name.toLowerCase()));
+        for (const key of Object.keys(nextOverrides)) {
+          if (!validKeys.has(key)) {
+            delete nextOverrides[key];
+            changed = true;
+          }
+        }
+        if (changed) {
+          skillPlansRef.current = nextOverrides;
+          setSkillPlans(nextOverrides);
+        }
+      }
       const reply = (res.reply ?? '').trim() || OLLIE_ERROR_LINE;
       const audioUrl = typeof res.audioUrl === 'string' && res.audioUrl ? res.audioUrl : null;
       const assistant: ChatItem = { id: nextId('a'), role: 'assistant', content: reply, audioUrl };
@@ -271,7 +536,7 @@ export default function OnboardingScreen() {
       sendingRef.current = false;
       setSending(false);
     }
-  }, []);
+  }, [reducedMotion]);
 
   const handleClip = useCallback(
     async (clip: OllieMicClip) => {
@@ -403,24 +668,35 @@ export default function OnboardingScreen() {
     const clean = cleanPlan(draftPlan);
     setSkillPlans((prev) => ({ ...prev, [key]: clean }));
     skillPlansRef.current = { ...skillPlansRef.current, [key]: clean };
-    if (draftLevel !== editingSkill.declaredLevel) {
-      const next: OnboardingProposal = {
-        ...proposalRef.current,
-        skills: proposalRef.current.skills.map((s) =>
-          s.name.toLowerCase() === key ? { ...s, declaredLevel: draftLevel } : s,
-        ),
-      };
-      proposalRef.current = next;
-      setProposal(next);
-    }
+    const next: OnboardingProposal = {
+      ...proposalRef.current,
+      skills: proposalRef.current.skills.map((s) =>
+        s.name.toLowerCase() === key
+          ? { ...s, declaredLevel: draftLevel, plan: clean }
+          : s,
+      ),
+    };
+    proposalRef.current = next;
+    setProposal(next);
     setEditingName(null);
   };
 
   const removeSkill = (name: string) => {
     const key = name.toLowerCase();
+    const prior = proposalRef.current;
+    const removed = prior.skills.find((s) => s.name.toLowerCase() === key);
+    if (removed && !reducedMotion) {
+      setExitingRows([
+        {
+          key: `exit-${key}-${Date.now()}`,
+          skill: removed,
+          plan: resolveSkillPlan(removed, prior, skillPlansRef.current),
+        },
+      ]);
+    }
     const next: OnboardingProposal = {
-      ...proposalRef.current,
-      skills: proposalRef.current.skills.filter((s) => s.name.toLowerCase() !== key),
+      ...prior,
+      skills: prior.skills.filter((s) => s.name.toLowerCase() !== key),
     };
     proposalRef.current = next;
     setProposal(next);
@@ -616,7 +892,7 @@ export default function OnboardingScreen() {
           ) : null}
 
           {/* Ollie's plan for you */}
-          {skills.length === 0 ? (
+          {skills.length === 0 && exitingRows.length === 0 ? (
             <Card tone="marigoldSoft" style={{ marginTop: layout.cardGap }}>
               <Txt variant="subhead">No skills yet</Txt>
               <Txt variant="small" style={{ marginTop: 4 }}>
@@ -630,50 +906,36 @@ export default function OnboardingScreen() {
                   <OllieStamp size={36} />
                   <View style={styles.flex}>
                     <Text style={styles.planKicker}>YOUR PLAN</Text>
-                    <Text style={styles.planTitle}>
-                      {skills.length === 1 ? skills[0].name : `${skills.length} skills`}
-                    </Text>
+                    <SwapText
+                      text={skills.length === 1 ? skills[0].name : `${skills.length} skills`}
+                      style={styles.planTitle}
+                      numberOfLines={1}
+                      reducedMotion={reducedMotion}
+                    />
                   </View>
                 </View>
 
-                {skills.map((skill, index) => {
-                  const plan = planFor(skill.name);
-                  const visual = skillVisualFor(skill.name);
-                  const slug = slugify(skill.name);
-                  return (
-                    <Pressable
-                      key={skill.name}
-                      testID={`onboarding-skill-${slug}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Edit ${skill.name} schedule. ${formatScheduleSummary(plan)}`}
-                      onPress={() => openSchedule(skill.name, skill.declaredLevel)}
-                      style={({ pressed }) => [
-                        styles.skillRow,
-                        { backgroundColor: visual.soft },
-                        pressed && { opacity: 0.85 },
-                      ]}
-                    >
-                      <View style={[styles.skillGlyph, { backgroundColor: visual.bg }]}>
-                        <SkillGlyph icon={visual.icon} size={22} />
-                      </View>
-                      <View style={styles.flex}>
-                        <Text style={styles.skillName} numberOfLines={1}>
-                          {skill.name}
-                        </Text>
-                        <Text style={styles.skillSummary} numberOfLines={2}>
-                          {formatScheduleSummary(plan)}
-                        </Text>
-                        <Text style={styles.skillLevel} numberOfLines={1}>
-                          {LEVEL_LABELS[skill.declaredLevel]}
-                          {index === 0 ? ' · starts Today' : ''}
-                        </Text>
-                      </View>
-                      <View style={styles.editPill}>
-                        <Text style={styles.editPillText}>Edit</Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
+                {skills.map((skill, index) => (
+                  <PlanSkillRow
+                    key={skill.name.toLowerCase()}
+                    skill={skill}
+                    index={index}
+                    plan={planFor(skill.name)}
+                    reducedMotion={reducedMotion}
+                    onPress={() => openSchedule(skill.name, skill.declaredLevel)}
+                  />
+                ))}
+                {exitingRows.map((row) => (
+                  <PlanSkillRow
+                    key={row.key}
+                    skill={row.skill}
+                    index={skills.length}
+                    plan={row.plan}
+                    reducedMotion={reducedMotion}
+                    exiting
+                    onPress={() => undefined}
+                  />
+                ))}
 
                 <Pressable
                   accessibilityRole="button"
@@ -955,6 +1217,7 @@ const styles = StyleSheet.create({
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   planKicker: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.2, color: colors.vermilionDeep },
   planTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 19, lineHeight: 23, color: colors.ink, marginTop: 1 },
+  skillRowWrap: { overflow: 'hidden' },
   skillRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -964,8 +1227,37 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    marginBottom: layout.cardGap,
     ...shadows.cardSmall,
+  },
+  rowAction: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 56,
+    minHeight: 28,
+  },
+  updatedPill: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: 999,
+    backgroundColor: colors.leafSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  updatedPillText: { fontFamily: fonts.bold, fontSize: 12, color: colors.ink },
+  rowFlash: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: colors.vermilion,
+    backgroundColor: 'rgba(246,167,35,0.18)',
   },
   skillGlyph: {
     width: 40,

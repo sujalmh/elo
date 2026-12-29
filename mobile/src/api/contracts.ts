@@ -497,20 +497,25 @@ export interface OllieChatMessage {
 }
 export type OllieSurface = 'onboarding' | 'coach' | 'progress';
 
+export interface OnboardingSkillPlan {
+  minutesTarget: number;
+  daysOfWeek: boolean[];
+  preferredTime: string;
+  cueAfter?: string;
+  cuePlace?: string;
+}
+
 /** Cumulative onboarding proposal Ollie builds with the learner (same shape as the web seam). */
 export interface OnboardingProposal {
   skills: {
     name: string;
     declaredLevel: DeclaredLevel;
     focus?: string | null;
+    /** Per-skill schedule negotiated with Ollie; older payloads may omit it. */
+    plan?: OnboardingSkillPlan;
   }[];
-  plan: {
-    minutesTarget: number;
-    daysOfWeek: boolean[];
-    preferredTime: string;
-    cueAfter?: string;
-    cuePlace?: string;
-  };
+  /** Shared default plan (also the fallback when a skill has no own plan). */
+  plan: OnboardingSkillPlan;
 }
 
 export interface OllieChatRequest {
@@ -522,7 +527,7 @@ export interface OllieChatRequest {
   skipAudio?: boolean;
 }
 export interface OllieActionSummary {
-  type: 'add_skill' | 'update_plan' | 'select_skill' | 'set_focus' | 'error';
+  type: 'add_skill' | 'update_plan' | 'select_skill' | 'set_focus' | 'log_practice' | 'error';
   detail: string;
 }
 export interface OllieChatResponse {
@@ -1042,6 +1047,22 @@ export interface FeedItem {
   createdAt: string;
 }
 
+export interface PracticeFeedItem {
+  checkinId: string;
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  isMe: boolean;
+  proofDate: string;
+  minutes: number;
+  note: string | null;
+  photoUrl: string | null;
+  mode: 'full' | 'rescue';
+  isBonus: boolean;
+  createdAt: string;
+}
+
 export interface CrewOverviewResponse {
   crew: CrewSummary;
   season: {
@@ -1060,6 +1081,8 @@ export interface CrewOverviewResponse {
   crewStreak: CrewStreakSummary;
   feedLocked: boolean;
   feed: FeedItem[] | null;
+  /** Recent practice logs (check-ins) for the Crew; null when unavailable. */
+  practiceFeed: PracticeFeedItem[] | null;
 }
 
 /* ------------------------------------------------------------------ */

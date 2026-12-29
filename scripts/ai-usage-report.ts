@@ -34,6 +34,7 @@ async function main(): Promise<void> {
     const rows = await fetchAiUsageRows(admin, since);
     const summary = summarizeAiUsage(rows, { days, now });
     console.log(formatAiUsageReport(summary));
+    process.exitCode = summary.alerts.length > 0 ? 1 : 0;
   } catch (error) {
     const detail =
       error instanceof AiUsageReadError

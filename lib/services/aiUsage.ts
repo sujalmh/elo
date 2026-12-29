@@ -1,8 +1,23 @@
-// Pure AI usage summarizer for cost/telemetry dashboards and the admin report endpoint/script.
-// No IO, no env, no Supabase imports; safe to unit test.
+// AI usage summarizer for cost/telemetry dashboards and the admin report endpoint/script.
+// No Supabase/IO imports; budget context comes from getEnv() unless overridden for tests.
+
+import { getEnv } from '@/lib/env';
+import { proofDateFor, proofDayStartAt } from '@/lib/scoring/calendar';
+
+export const AI_USAGE_INVALID_JSON_RATE_THRESHOLD = 0.1;
+export const AI_USAGE_REPAIR_RATE_THRESHOLD = 0.2;
+export const AI_USAGE_ERROR_RATE_THRESHOLD = 0.05;
+export const AI_USAGE_DAILY_BUDGET_FRACTION_THRESHOLD = 0.8;
+export const AI_USAGE_ALERT_THRESHOLDS = {
+  invalidJsonRate: AI_USAGE_INVALID_JSON_RATE_THRESHOLD,
+  repairRate: AI_USAGE_REPAIR_RATE_THRESHOLD,
+  errorRate: AI_USAGE_ERROR_RATE_THRESHOLD,
+  dailyBudgetFraction: AI_USAGE_DAILY_BUDGET_FRACTION_THRESHOLD,
+} as const;
 
 export interface AiUsageRow {
   created_at?: string | null;
+  user_id?: string | null;
   route?: string | null;
   model?: string | null;
   status?: string | null;
@@ -46,6 +61,24 @@ export interface AiUsageTelemetry {
   schemaValid: number;
   schemaInvalid: number;
   cacheHits: number;
+  retiredModelHits: number;
+  /** retiredModelHits / totals.requests (0..1, 4 decimals). */
+  retiredModelRate: number;
+}
+
+export interface AiUsageBudget {
+  dailyBudgetInr: number;
+  /** Sum of estimated_cost_inr for today's IST Proof Day window. */
+  todaySpendInr: number;
+  /** todaySpendInr / dailyBudgetInr (0..1, 4 decimals; 1 if no budget and spend > 0). */
+  todayFraction: number;
+  userDailyBudgetInr: number;
+  userDailyRequestLimit: number;
+}
+
+export interface AiUsageAlert {
+  code: string;
+  message: string;
 }
 
 export interface AiUsageSummary {
@@ -55,9 +88,26 @@ export interface AiUsageSummary {
   totals: AiUsageAggregate;
   byRoute: AiUsageBreakdown[];
   byModel: AiUsageBreakdown[];
+  /** Top 20 users in the window, sorted by cost desc then requests desc. */
+  byUser: AiUsageBreakdown[];
   byDay: AiUsageDayBreakdown[];
   topErrors: Array<{ code: string; count: number }>;
   telemetry: AiUsageTelemetry;
+  budget: AiUsageBudget;
+  alerts: AiUsageAlert[];
+}
+
+export interface AiUsageBudgetSettings {
+  dailyAiBudgetInr: number;
+  aiUserDailyBudgetInr: number;
+  aiUserDailyRequestLimit: number;
+}
+
+export interface AiUsageSummaryOptions {
+  days?: number;
+  now?: Date;
+  /** Test seam; defaults to `getEnv()` budget/quota values. */
+  settings?: AiUsageBudgetSettings;
 }
 
 interface MutableAggregate {
@@ -139,26 +189,35 @@ function asMetaRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+function pct(rate: number): string {
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
 /**
  * Summarize `api_usage` rows in the last `days` days (default 7, clamped 1..90).
- * Pure and deterministic: groups by route/model/day, totals cost/tokens/audio/latency,
- * counts top error codes, and derives structured-chat repair/schema-valid telemetry from
- * the small whitelisted `meta` object (never contains transcripts/prompts).
+ * Groups by route/model/day/user (top 20), totals cost/tokens/audio/latency, derives
+ * structured-chat repair/schema-valid/retired-105B telemetry from whitelisted `meta`, loads
+ * budget context from `getEnv()` (overridable for tests), and computes alert thresholds.
  */
 export function summarizeAiUsage(
   rows: readonly AiUsageRow[],
-  opts: { days?: number; now?: Date } = {},
+  opts: AiUsageSummaryOptions = {},
 ): AiUsageSummary {
   const requestedDays = typeof opts.days === 'number' && Number.isFinite(opts.days) ? Math.trunc(opts.days) : 7;
   const days = Math.max(1, Math.min(90, requestedDays));
   const now = opts.now ?? new Date();
   const untilMs = now.getTime();
   const sinceMs = untilMs - days * 86_400_000;
+  const todayStartMs = proofDayStartAt(proofDateFor(now)).getTime();
+  const settings = opts.settings ?? getEnv();
+
   const totals = emptyAggregate();
   const routes = new Map<string, MutableAggregate>();
   const models = new Map<string, MutableAggregate>();
+  const users = new Map<string, MutableAggregate>();
   const dayAggs = new Map<string, MutableAggregate>();
   const errorCounts = new Map<string, number>();
+  let todaySpend = 0;
   const telemetry: AiUsageTelemetry = {
     chatAttempts: 0,
     repairs: 0,
@@ -166,6 +225,8 @@ export function summarizeAiUsage(
     schemaValid: 0,
     schemaInvalid: 0,
     cacheHits: 0,
+    retiredModelHits: 0,
+    retiredModelRate: 0,
   };
 
   for (const raw of rows ?? []) {
@@ -174,11 +235,17 @@ export function summarizeAiUsage(
     const createdMs = createdIso ? Date.parse(createdIso) : NaN;
     if (!Number.isFinite(createdMs) || createdMs < sinceMs || createdMs > untilMs) continue;
 
+    const rowCost = Math.max(0, toNumber(raw.estimated_cost_inr));
     addRow(totals, raw);
+    if (createdMs >= todayStartMs) todaySpend += rowCost;
+
     const routeKey =
       typeof raw.route === 'string' && raw.route.trim() ? raw.route.trim().slice(0, 160) : 'unknown';
     const modelKey =
       typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim().slice(0, 120) : 'unknown';
+    const userKey =
+      typeof raw.user_id === 'string' && raw.user_id.trim() ? raw.user_id.trim().slice(0, 80) : 'anonymous';
+
     let routeAgg = routes.get(routeKey);
     if (!routeAgg) {
       routeAgg = emptyAggregate();
@@ -191,6 +258,12 @@ export function summarizeAiUsage(
       models.set(modelKey, modelAgg);
     }
     addRow(modelAgg, raw);
+    let userAgg = users.get(userKey);
+    if (!userAgg) {
+      userAgg = emptyAggregate();
+      users.set(userKey, userAgg);
+    }
+    addRow(userAgg, raw);
 
     const dayKey = createdIso.slice(0, 10);
     if (dayKey) {
@@ -200,6 +273,10 @@ export function summarizeAiUsage(
         dayAggs.set(dayKey, dayAgg);
       }
       addRow(dayAgg, raw);
+    }
+
+    if (typeof raw.model === 'string' && raw.model.trim().toLowerCase() === 'sarvam-105b') {
+      telemetry.retiredModelHits += 1;
     }
 
     if (raw.status !== 'ok') {
@@ -224,6 +301,73 @@ export function summarizeAiUsage(
   }
 
   telemetry.repairRate = telemetry.chatAttempts > 0 ? round(telemetry.repairs / telemetry.chatAttempts, 4) : 0;
+  telemetry.retiredModelRate =
+    totals.requests > 0 ? round(telemetry.retiredModelHits / totals.requests, 4) : 0;
+
+  const totalsFinal = finalizeAggregate(totals);
+  const dailyBudgetInr =
+    typeof settings.dailyAiBudgetInr === 'number' && Number.isFinite(settings.dailyAiBudgetInr)
+      ? Math.max(0, settings.dailyAiBudgetInr)
+      : 0;
+  const todaySpendInr = round(Math.max(0, todaySpend), 4);
+  const todayFraction =
+    dailyBudgetInr > 0
+      ? round(todaySpendInr / dailyBudgetInr, 4)
+      : todaySpendInr > 0
+        ? 1
+        : 0;
+  const budget: AiUsageBudget = {
+    dailyBudgetInr,
+    todaySpendInr,
+    todayFraction,
+    userDailyBudgetInr:
+      typeof settings.aiUserDailyBudgetInr === 'number' && Number.isFinite(settings.aiUserDailyBudgetInr)
+        ? Math.max(0, settings.aiUserDailyBudgetInr)
+        : 0,
+    userDailyRequestLimit:
+      typeof settings.aiUserDailyRequestLimit === 'number' && Number.isFinite(settings.aiUserDailyRequestLimit)
+        ? Math.max(0, Math.trunc(settings.aiUserDailyRequestLimit))
+        : 0,
+  };
+
+  const alerts: AiUsageAlert[] = [];
+  if (telemetry.chatAttempts > 0) {
+    const invalidJsonRate = telemetry.schemaInvalid / telemetry.chatAttempts;
+    if (invalidJsonRate > AI_USAGE_INVALID_JSON_RATE_THRESHOLD) {
+      alerts.push({
+        code: 'invalid_json_rate',
+        message: `Structured chat invalid JSON rate ${pct(invalidJsonRate)} (${telemetry.schemaInvalid}/${telemetry.chatAttempts}) exceeds ${pct(AI_USAGE_INVALID_JSON_RATE_THRESHOLD)}.`,
+      });
+    }
+    const repairRate = telemetry.repairs / telemetry.chatAttempts;
+    if (repairRate > AI_USAGE_REPAIR_RATE_THRESHOLD) {
+      alerts.push({
+        code: 'repair_rate',
+        message: `Structured chat repair rate ${pct(repairRate)} (${telemetry.repairs}/${telemetry.chatAttempts}) exceeds ${pct(AI_USAGE_REPAIR_RATE_THRESHOLD)}.`,
+      });
+    }
+  }
+  if (totalsFinal.requests > 0 && totalsFinal.errors / totalsFinal.requests > AI_USAGE_ERROR_RATE_THRESHOLD) {
+    alerts.push({
+      code: 'ai_error_rate',
+      message: `AI error rate ${pct(totalsFinal.errors / totalsFinal.requests)} (${totalsFinal.errors}/${totalsFinal.requests}) exceeds ${pct(AI_USAGE_ERROR_RATE_THRESHOLD)}.`,
+    });
+  }
+  if (telemetry.retiredModelHits > 0) {
+    alerts.push({
+      code: 'retired_105b_hits',
+      message: `Retired model sarvam-105b was called ${telemetry.retiredModelHits} time(s) (${pct(telemetry.retiredModelRate)} of requests).`,
+    });
+  }
+  if (
+    dailyBudgetInr > 0 &&
+    todaySpendInr >= AI_USAGE_DAILY_BUDGET_FRACTION_THRESHOLD * dailyBudgetInr
+  ) {
+    alerts.push({
+      code: 'daily_budget_80pct',
+      message: `Today's AI spend INR ${todaySpendInr.toFixed(4)} is at ${pct(todayFraction)} of the daily budget INR ${dailyBudgetInr.toFixed(4)}.`,
+    });
+  }
 
   const mapBreakdowns = (map: Map<string, MutableAggregate>): AiUsageBreakdown[] =>
     [...map.entries()]
@@ -234,9 +378,10 @@ export function summarizeAiUsage(
     days,
     since: new Date(sinceMs).toISOString(),
     until: new Date(untilMs).toISOString(),
-    totals: finalizeAggregate(totals),
+    totals: totalsFinal,
     byRoute: mapBreakdowns(routes),
     byModel: mapBreakdowns(models),
+    byUser: mapBreakdowns(users).slice(0, 20),
     byDay: [...dayAggs.entries()]
       .map(([date, agg]) => ({ date, ...finalizeAggregate(agg) }))
       .sort((a, b) => a.date.localeCompare(b.date)),
@@ -245,6 +390,8 @@ export function summarizeAiUsage(
       .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
       .slice(0, 10),
     telemetry,
+    budget,
+    alerts,
   };
 }
 
@@ -261,7 +408,10 @@ export function formatAiUsageReport(summary: AiUsageSummary): string {
     `tokens in=${t.inputTokens} out=${t.outputTokens} chars=${t.chars} audioSeconds=${t.audioSeconds}`,
   );
   lines.push(
-    `structured chat attempts=${summary.telemetry.chatAttempts} repairs=${summary.telemetry.repairs} (${(summary.telemetry.repairRate * 100).toFixed(1)}%) schemaValid=${summary.telemetry.schemaValid} schemaInvalid=${summary.telemetry.schemaInvalid} cacheHits=${summary.telemetry.cacheHits}`,
+    `structured chat attempts=${summary.telemetry.chatAttempts} repairs=${summary.telemetry.repairs} (${(summary.telemetry.repairRate * 100).toFixed(1)}%) schemaValid=${summary.telemetry.schemaValid} schemaInvalid=${summary.telemetry.schemaInvalid} cacheHits=${summary.telemetry.cacheHits} retired105bHits=${summary.telemetry.retiredModelHits} (${(summary.telemetry.retiredModelRate * 100).toFixed(1)}%)`,
+  );
+  lines.push(
+    `Budget: today=INR ${summary.budget.todaySpendInr.toFixed(4)} / daily=INR ${summary.budget.dailyBudgetInr.toFixed(4)} (${(summary.budget.todayFraction * 100).toFixed(1)}%) userDaily=INR ${summary.budget.userDailyBudgetInr.toFixed(4)} userDailyRequests=${summary.budget.userDailyRequestLimit}`,
   );
   lines.push('By route:');
   for (const route of summary.byRoute) {
@@ -275,9 +425,25 @@ export function formatAiUsageReport(summary: AiUsageSummary): string {
       `  ${model.key}: req=${model.requests} err=${model.errors} cost=INR ${model.costInr.toFixed(4)}`,
     );
   }
+  lines.push('By user (top):');
+  if (summary.byUser.length === 0) {
+    lines.push('  none');
+  } else {
+    for (const user of summary.byUser) {
+      lines.push(
+        `  ${user.key}: req=${user.requests} err=${user.errors} cost=INR ${user.costInr.toFixed(4)}`,
+      );
+    }
+  }
   if (summary.topErrors.length > 0) {
     lines.push('Top errors:');
     for (const err of summary.topErrors) lines.push(`  ${err.code}: ${err.count}`);
+  }
+  lines.push(`ALERTS (${summary.alerts.length}):`);
+  if (summary.alerts.length === 0) {
+    lines.push('  none');
+  } else {
+    for (const alert of summary.alerts) lines.push(`  [${alert.code}] ${alert.message}`);
   }
   return lines.join('\n');
 }

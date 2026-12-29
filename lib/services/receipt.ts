@@ -17,6 +17,7 @@ import {
   type ReceiptResponse,
   type ShareCardPreview,
   type ShareCardResponse,
+  type ShareCardWeekDay,
   type Tile,
   type UncertainFlags,
 } from '@/lib/contracts';
@@ -28,6 +29,7 @@ import { getActiveSkillAndPlan, getSkillAndPlanById } from '@/lib/services/profi
 import { signPracticePhoto } from '@/lib/services/photos';
 import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { loadStreakSummaryForUser } from '@/lib/services/streakView';
+import { loadShareWeek } from '@/lib/services/shareWeek';
 import { fallbackFeedback } from '@/lib/services/feedback';
 import { cutoffAt, seasonDayFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { deriveGrowthTiles } from '@/lib/scoring/growth';
@@ -252,7 +254,11 @@ function validatedCandidates(row: ReceiptProofRow, checks: Record<CheckKey, Chec
   return out;
 }
 
-function shareCardFromRow(row: ShareCardLite, appUrl: string): ShareCardResponse {
+function shareCardFromRow(
+  row: ShareCardLite,
+  appUrl: string,
+  week?: ShareCardWeekDay[] | null,
+): ShareCardResponse {
   const gridRaw = asRecord(row.grid_json);
   const grid: ProofGrid = {
     showUp: toTier(gridRaw?.showUp),
@@ -291,6 +297,7 @@ function shareCardFromRow(row: ShareCardLite, appUrl: string): ShareCardResponse
     sharerName: row.sharer_name,
     url,
     text,
+    ...(week && week.length === 7 ? { week } : {}),
   };
   return { cardId: row.id, url, text, preview };
 }
@@ -424,13 +431,21 @@ export async function buildReceipt(
     : null;
 
   const streak = await loadStreakSummaryForUser(userId, admin, now);
+  const week = await loadShareWeek(admin, {
+    userId,
+    skillId: checkin?.skill_id ?? skill?.id ?? null,
+    proofDate: row.proof_date,
+    daysOfWeek: plan?.daysOfWeek ?? null,
+  });
 
   const { data: cardData } = await admin
     .from('share_cards')
     .select(SHARE_CARD_COLUMNS)
     .eq('proof_id', row.id)
     .maybeSingle();
-  const card = cardData ? shareCardFromRow(cardData as ShareCardLite, getEnv().appUrl) : null;
+  const card = cardData
+    ? shareCardFromRow(cardData as ShareCardLite, getEnv().appUrl, week)
+    : null;
 
   return {
     proof,
@@ -446,6 +461,7 @@ export async function buildReceipt(
     skillName: skill?.name ?? null,
     practicePhotoUrl,
     checkinNote: checkin?.log_note ?? null,
+    ...(week && week.length === 7 ? { week } : {}),
     next: {
       todayPath: PAGES.today,
       ...(card ? { shareCardPath: PAGES.share(card.cardId) } : {}),

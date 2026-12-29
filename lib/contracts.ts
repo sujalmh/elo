@@ -1184,6 +1184,15 @@ export interface ReceiptFeedback {
   beforeAfterNote: string | null;
 }
 
+/** One day of the Proof Card's Monday to Sunday week strip. */
+export type ShareCardWeekState = 'practised' | 'missed' | 'rest' | 'upcoming';
+
+export interface ShareCardWeekDay {
+  /** 0 = Monday ... 6 = Sunday for the calendar week containing the Proof Day. */
+  dayIndex: number;
+  state: ShareCardWeekState;
+}
+
 export interface ShareCardPreview {
   issueNo: number;
   event: EventType;
@@ -1198,6 +1207,8 @@ export interface ShareCardPreview {
   sharerName: string;
   skillName: string | null;
   beat: { k: number; of: number } | null;
+  /** Mon to Sun statuses for the Proof Day's week, when available. */
+  week?: ShareCardWeekDay[];
   url: string;
   text: string;
 }
@@ -1236,6 +1247,8 @@ export interface ReceiptResponse {
   practicePhotoUrl?: string | null;
   /** What the learner wrote they worked on at check-in. */
   checkinNote?: string | null;
+  /** Mon to Sun statuses for the Proof Day's week on this skill. */
+  week?: ShareCardWeekDay[];
   next: { todayPath: string; shareCardPath?: string };
 }
 
@@ -1320,6 +1333,8 @@ export interface ShareCardData {
   sharerName: string;
   skillName: string | null;
   beat: { k: number; of: number } | null;
+  /** Mon to Sun statuses for the Proof Day's week, when available. */
+  week?: ShareCardWeekDay[];
   /** P0: always null (painted placeholder shown). Opt-in real photo later. */
   practicePhotoUrl: string | null;
   /** Reading context, present ONLY when the author opted in (`shareReadingPublic`). */

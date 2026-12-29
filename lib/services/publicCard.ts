@@ -7,6 +7,7 @@ import { CHECK_KEYS } from '@/lib/contracts';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { asRecord, numeric, toTier } from '@/lib/services/readModel';
 import { signPracticePhoto } from '@/lib/services/photos';
+import { loadShareWeekForProof } from '@/lib/services/shareWeek';
 
 export const SHARE_CARD_ID_PATTERN = /^[A-Za-z0-9_-]{12,32}$/;
 
@@ -166,5 +167,12 @@ export async function getPublicShareCard(
   if (!privacyError) {
     includeReading = (privacy as { share_reading_public?: boolean } | null)?.share_reading_public === true;
   }
-  return mapShareCardRow(row, practicePhotoUrl, includeReading);
+  const mapped = mapShareCardRow(row, practicePhotoUrl, includeReading);
+  const week = await loadShareWeekForProof(admin, {
+    userId: row.user_id,
+    proofId: row.proof_id,
+    proofDate: row.proof_date,
+  });
+  if (week && week.length === 7) mapped.week = week;
+  return mapped;
 }

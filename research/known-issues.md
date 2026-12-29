@@ -663,3 +663,27 @@ User request: add the Elo rating strip to the main app cards too, and replace th
 - Production `b8d6999`: Vercel success. Headless Chrome 1440 x 900: landing hero front Guitar shows Mon +15 / Tue +25 / rest weekend, no overflow; Today shows Mon +14 / Tue +25, Elo tile 524.3 #1 +24.9; receipt shows Elo rating 524 +25 today with Mon +14 / Tue +25 / later open; share modal panel still 805 px tall at top 47 / bottom 853 with preview scroll 0; public share height exactly 900 px and strip reads Elo rating 465 +20 today, Mon miss, Tue miss, Wed +15, Thu +15, Fri +15, Sat +20, Sun ·. Downloaded PNG (`elo-proof-card-05 (9).png`) includes the Elo strip and QR.
 - README screenshots refreshed from production: `hero.png`, `web-today.png`, `proof-card-web.png`. Judge flow re-recorded on production `b8d6999`: `research/media/judge-run/judge-flow.mp4` (1:30.13, 9,623,382 B) + contact sheet (30 frames at 3.1 s). Temporary Day-5 share card created by the run removed afterwards.
 - Demo state: `bun scripts/verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos); Android app untouched per earlier instruction.
+
+---
+
+## W. Android parity: daily Elo strips + repo QR + APK rebuild (30 Dec 2026)
+
+User request: "EVEN IN THE APK", after the web daily Elo strips shipped.
+
+### Changed (`cab5ac9`)
+- **Mobile contracts** (`mobile/src/api/contracts.ts`): added `EloWeekState`, `EloWeekDay`, `EloCardSummary`; `eloWeek?: EloWeekDay[]` on `SkillSummary`; `elo?: EloCardSummary | null` on `ShareCardPreview` and `ReceiptResponse` (matching the production API).
+- **New mobile `EloWeekStrip`** (`mobile/src/components/proof/EloWeekStrip.tsx`): React Native version of the web strip. Card variant shows `Elo rating`, rounded rating, signed `+25 today` pill and Mon-Sun chips (leaf soft positive, vermilion soft negative, marigold today, dashed upcoming, dashed/neutral rest, `miss` on missed days); compact variant replaces the Today skill card's week status strip. Falls back to the old `WeekStatusStrip` when `eloWeek` is absent.
+- **Mobile Today** (`app/(tabs)/index.tsx`): skill cards now render `EloWeekStrip compact` with the skill's soft tint; the Elo tile also shows the latest delta (`+24.9`).
+- **Mobile Proof Card** (`app/receipt/[proofId].tsx`): `PaintedProofCard` accepts `elo` and renders the Elo rating + today pill + Mon-Sun deltas below the quote on both the receipt and compact share-sheet card. Footer barcode replaced with the scannable GitHub repo QR (`mobile/src/components/painted/RepoQr.tsx`, same version 2 QR path rendered through `react-native-svg`); added the `elo.` wordmark row inside the card (compact and full); removed the separate `elo-lyart-ten.vercel.app` watermark block under the share-sheet card so the card itself matches web.
+- **Mobile README** updated to mention daily Elo strips, repo QR and the wordmark.
+
+### APK build + release
+- Built on the `instabox` Debian VM (MacBook SSH was offline) with Expo prebuild + Gradle: Android SDK cmdline-tools, `platforms;android-36`, `build-tools;36.0.0`, `ndk;27.1.12297006`, `cmake;3.22.1`; `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon` -> **BUILD SUCCESSFUL in 5m 49s** (457 tasks).
+- Output: **`elo-mobile-cab5ac9.apk`**, 31,036,024 bytes, sha256 `888d1ee18716eaca6acebccc30a7bc08f449ebd2edb57ba2e52787abdeb99f6e`, package `app.elo.mobile` v1.0.0 (minSdk 24, targetSdk 36, arm64-v8a, debug-signed preview like previous builds).
+- GitHub release `mobile-v0.1.0-preview` updated: title "Elo for Android - preview APK (cab5ac9)", new asset `elo-mobile-cab5ac9.apk` uploaded, old `elo-mobile-a9edd3a.apk` removed, release body updated with daily Elo strips + QR footer notes.
+- Bundle checks: APK contains `assets/index.android.bundle` (3.85 MB Hermes) and arm64 `libhermesvm.so`; string scan shows `Daily Elo`, `formatEloDelta`, `receipt-elo-strip`, `today-elo-`, `RepoQr`.
+
+### Verification
+- Mobile: `tsc --noEmit` exit 0; `npx expo lint` exit 0; `expo export --platform android` exit 0 (4.5 MB Hermes bundle).
+- Web: unchanged since `b8d6999` (CI + Vercel green; 87 files / 747 tests / build).
+- Not exercised: on-device install/smoke of the new APK (no emulator/device attached; MacBook offline); behavior verified by TypeScript, Expo lint, production Android bundle export and Gradle build. Prior APK asset is gone from the release; README links the same tag.

@@ -43,7 +43,7 @@ import {
   ToggleRow,
   Txt,
 } from '@/components/ui';
-import { CheckIcon, ChevronRightIcon, OwlMark } from '@/components/icons';
+import { CheckIcon, ChevronRightIcon } from '@/components/icons';
 import { SkeletonPulse } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
 
@@ -522,20 +522,15 @@ export default function YouScreen() {
               }}
               disabled={contactSaving}
             />
-            <View style={styles.callStatus}>
-              <Badge
-                label={
-                  contact?.callable
-                    ? 'Ready for calls'
-                    : callConsent && callReminders && normalizePhone(phone)
-                      ? contact?.callable
-                        ? 'Ready for calls'
-                        : 'Save to enable calls'
-                      : 'Calls off'
-                }
-                tone={contact?.callable ? 'leaf' : 'neutral'}
-              />
-            </View>
+            {contact?.callable ? (
+              <View style={styles.callStatusSlot}>
+                <Badge label="Ready for calls" tone="leaf" />
+              </View>
+            ) : callConsent && callReminders && normalizePhone(phone) ? (
+              <View style={styles.callStatusSlot}>
+                <Badge label="Save to enable calls" tone="neutral" />
+              </View>
+            ) : null}
             <Btn
               testID="you-contact-save"
               label={contactSaving ? 'Saving…' : 'Save calls'}
@@ -660,10 +655,6 @@ export default function YouScreen() {
         </Pressable>
       </Card>
 
-      <View style={styles.footBrand}>
-        <OwlMark size={34} />
-      </View>
-
       {/* Language sheet */}
       <Sheet fit visible={langOpen} onClose={() => setLangOpen(false)} title="App language">
         {OLLIE_LANGS.map((lang) => {
@@ -787,7 +778,7 @@ const styles = StyleSheet.create({
   heroName: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 21, color: colors.inkSoft, marginTop: 2 },
   rowBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, minHeight: 44 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  callStatus: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginBottom: 2 },
+  callStatusSlot: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
 
   /* Loading skeletons that mirror the loaded cards (no layout jump) */
   skelLine: { height: 12, borderRadius: 6, backgroundColor: 'rgba(27,26,47,0.14)' },
@@ -806,7 +797,6 @@ const styles = StyleSheet.create({
   skelButton: { height: 46, borderRadius: 16, backgroundColor: 'rgba(27,26,47,0.12)', marginTop: 12 },
   inlineDivider: { height: 1.5, backgroundColor: 'rgba(27,26,47,0.10)', marginVertical: 2 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10 },
-  footBrand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: layout.sectionGap },
   langOption: {
     flexDirection: 'row',
     alignItems: 'center',

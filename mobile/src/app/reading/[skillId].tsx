@@ -20,6 +20,7 @@ import type {
 import { colors, fonts, layout } from '@/theme/tokens';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import {
+  BackButton,
   Badge,
   Btn,
   Card,
@@ -403,19 +404,14 @@ export default function ReadingScreen() {
   return (
     <Screen bottomPad={layout.pushedBottomPad}>
       <View style={styles.topRow}>
-        <Pressable
-          accessibilityRole="button"
+        <BackButton
           onPress={() => {
             if (router.canGoBack()) router.back();
             else router.replace('/skills' as never);
           }}
-          hitSlop={8}
-          style={styles.backPill}
-        >
-          <Txt variant="label">‹ Back</Txt>
-        </Pressable>
+        />
         <Txt variant="eyebrow">Books inside {skillName}</Txt>
-        <View style={{ width: 52 }} />
+        <View style={{ width: 40 }} />
       </View>
 
       <Txt variant="hero" style={{ marginTop: 12 }}>
@@ -904,8 +900,14 @@ export default function ReadingScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 },
-  backPill: { paddingVertical: 6, paddingHorizontal: 2, marginLeft: -2 },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 52,
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   statPill: {
     flexGrow: 1,

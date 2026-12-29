@@ -883,7 +883,7 @@ const styles = StyleSheet.create({
   leagueBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     backgroundColor: colors.cream,
     borderRadius: layout.cardRadius,
     borderWidth: 1.5,
@@ -899,6 +899,7 @@ const styles = StyleSheet.create({
   rankToken: {
     width: 32,
     height: 32,
+    flexShrink: 0,
     borderRadius: 16,
     borderWidth: 1.5,
     borderColor: colors.ink,
@@ -911,10 +912,15 @@ const styles = StyleSheet.create({
   leagueMedalSilver: { backgroundColor: colors.cream },
   leagueMedalBronze: { backgroundColor: colors.peach },
   leagueAvatarRing: {
+    width: 42,
+    height: 42,
+    flexShrink: 0,
     borderWidth: 1.5,
-    borderRadius: 23,
+    borderRadius: 21,
     padding: 1.5,
     backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   leagueNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   improvedPill: {
@@ -928,6 +934,7 @@ const styles = StyleSheet.create({
   improved: { fontFamily: fonts.bold, fontSize: 11.5, lineHeight: 15, color: colors.vermilionDeep, marginTop: 1 },
   scoreShield: {
     minWidth: 62,
+    flexShrink: 0,
     alignItems: 'center',
     borderRadius: 12,
     borderWidth: 1.5,
@@ -940,6 +947,7 @@ const styles = StyleSheet.create({
   scoreShieldText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 20, lineHeight: 23, color: colors.ink },
   scoreShieldLabel: { fontFamily: fonts.bold, fontSize: 9.5, lineHeight: 12, letterSpacing: 0.8, color: colors.inkSoft },
   unplacedPill: {
+    flexShrink: 0,
     borderRadius: 999,
     borderWidth: 1.5,
     borderColor: colors.ink,

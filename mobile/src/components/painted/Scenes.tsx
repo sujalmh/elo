@@ -46,11 +46,6 @@ export function FieldDecor({
           <LeafSprig size={34} />
         </View>
       ) : null}
-      {tone === 'leaf' ? (
-        <View style={styles.fdMarigold}>
-          <Marigold size={24} />
-        </View>
-      ) : null}
       <View style={[styles.fdDotA, { backgroundColor: softColor }]} />
       <View style={[styles.fdDotB, { backgroundColor: softColor }]} />
     </View>
@@ -423,7 +418,7 @@ const styles = StyleSheet.create({
   },
   streakBadgeMarigold: { backgroundColor: colors.marigoldSoft },
   streakBadgeText: { fontFamily: fonts.bold, fontSize: 10.5, lineHeight: 13.5, color: colors.ink },
-  fdKite: { position: 'absolute', top: 10, right: 16, opacity: 0.95 },
+  fdKite: { position: 'absolute', top: 68, right: 6, opacity: 0.9 },
   fdMarigold: { position: 'absolute', top: 214, left: 10, opacity: 0.95 },
   fdLeaf: { position: 'absolute', top: 20, left: 14, opacity: 0.85 },
   fdLeafDark: { position: 'absolute', top: 22, left: 14, opacity: 0.9 },

@@ -207,6 +207,26 @@ export function Screen({
   );
 }
 
+export function BackButton({
+  onPress,
+  accessibilityLabel = 'Back',
+}: {
+  onPress: () => void;
+  accessibilityLabel?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
+    >
+      <BackIcon size={22} color={colors.ink} />
+    </Pressable>
+  );
+}
+
 export function TopBar({
   title,
   eyebrow,
@@ -234,19 +254,7 @@ export function TopBar({
   };
   return (
     <View style={styles.topBar}>
-      {!hideBack ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          onPress={handleBack}
-          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
-          hitSlop={10}
-        >
-          <BackIcon size={22} color={colors.ink} />
-        </Pressable>
-      ) : (
-        <View style={styles.backSpacer} />
-      )}
+      {!hideBack ? <BackButton onPress={handleBack} /> : <View style={styles.backSpacer} />}
       <View style={styles.topBarCopy}>
         {eyebrow ? (
           <Txt variant="eyebrow" numberOfLines={1} color={light ? colors.marigoldLight : undefined}>

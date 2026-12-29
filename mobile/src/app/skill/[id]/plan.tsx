@@ -5,7 +5,7 @@ import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
 import { errorMessage } from '@/api/client';
 import { updatePlan } from '@/api/endpoints';
-import { colors, layout } from '@/theme/tokens';
+import { colors, fonts, layout } from '@/theme/tokens';
 import {
   Btn,
   Card,
@@ -17,8 +17,15 @@ import {
   TopBar,
   Txt,
 } from '@/components/ui';
+import { LeafCheck } from '@/components/icons';
 import { PlanEditorFields } from '@/components/PlanEditor';
-import { buildIfThenText, cleanPlan, formatScheduleSummary, type SkillPlan } from '@/lib/format';
+import {
+  buildIfThenText,
+  cleanPlan,
+  DAY_TOGGLES,
+  formatScheduleSummary,
+  type SkillPlan,
+} from '@/lib/format';
 
 export default function SkillPlanScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -112,7 +119,17 @@ export default function SkillPlanScreen() {
   }
 
   const skill = overview.skill;
-  const plan = bootstrap?.skills?.find((s) => s.id === skill.id)?.plan ?? overview.plan;
+  const shelfSkill = bootstrap?.skills?.find((s) => s.id === skill.id);
+  const rawPlan = shelfSkill?.plan ?? overview.plan;
+  const plan = cleanPlan(rawPlan);
+  const ifThen = rawPlan.ifThenText?.trim() || buildIfThenText(skill.name, plan);
+  const practiceDays = DAY_TOGGLES.filter((day) => plan.daysOfWeek[day.index] === true).length;
+  const isTodayFocus =
+    bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
+  const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
+  const twoMinTitle =
+    overview.twoMinPlan.minutes === 2 ? 'Two minutes' : `${overview.twoMinPlan.minutes} minutes`;
+  const twoMinLine = twoMinFocus ? `${twoMinTitle}: ${twoMinFocus}` : twoMinTitle;
 
   return (
     <Screen bottomPad={layout.pushedBottomPad}>
@@ -140,12 +157,70 @@ export default function SkillPlanScreen() {
             </Txt>
           </Pressable>
         </View>
-        {plan.ifThenText?.trim() ? (
+        {ifThen ? (
           <Txt variant="body" color={colors.inkSoft} style={{ marginTop: 10, fontStyle: 'italic' }}>
-            {plan.ifThenText.trim()}
+            {ifThen}
           </Txt>
         ) : null}
       </Card>
+
+      <View testID="skill-plan-week">
+        <Card tone="cream" style={{ marginTop: layout.cardGap }}>
+          <View style={styles.weekHead}>
+            <Txt variant="eyebrow">THIS WEEK</Txt>
+            <Txt variant="small">
+              {practiceDays} {practiceDays === 1 ? 'practice day' : 'practice days'}
+            </Txt>
+          </View>
+          <View style={styles.weekRow}>
+            {DAY_TOGGLES.map((day) => {
+              const on = plan.daysOfWeek[day.index] === true;
+              return (
+                <View
+                  key={day.index}
+                  testID={`skill-plan-day-${day.index}`}
+                  accessible
+                  accessibilityRole="text"
+                  accessibilityLabel={`${day.long}: ${on ? 'practice day' : 'rest day'}`}
+                  style={styles.dayCol}
+                >
+                  <Txt variant="tiny" style={[styles.dayLabel, on && styles.dayLabelOn]}>
+                    {day.short}
+                  </Txt>
+                  <View style={[styles.dayToken, on ? styles.dayTokenOn : styles.dayTokenOff]}>
+                    {on ? <View style={styles.dayDot} /> : <View style={styles.dayRestDash} />}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </Card>
+      </View>
+
+      <View testID="skill-plan-2min">
+        <Card tone="mintSoft" style={{ marginTop: layout.cardGap }}>
+          <View style={styles.twoMinRow}>
+            <LeafCheck size={20} />
+            <Txt variant="label" style={styles.flex}>
+              {twoMinLine}
+            </Txt>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push(
+                `/log?skillId=${encodeURIComponent(skill.id)}${isTodayFocus ? '&rescue=1' : ''}` as never,
+              )
+            }
+            style={styles.twoMinLink}
+            hitSlop={12}
+          >
+            <Txt variant="label" color={colors.indigoDeep} style={{ textDecorationLine: 'underline' }}>
+              Log 2-minute practice
+            </Txt>
+          </Pressable>
+        </Card>
+      </View>
 
       {/* Plan edit sheet */}
       <Sheet
@@ -181,4 +256,28 @@ const styles = StyleSheet.create({
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
   planHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   editLink: { paddingVertical: 2, paddingHorizontal: 2 },
+  weekHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  weekRow: { flexDirection: 'row', marginTop: 12 },
+  dayCol: { flex: 1, alignItems: 'center' },
+  dayLabel: { fontFamily: fonts.semibold, fontSize: 10.5, lineHeight: 14, color: colors.inkSoft },
+  dayLabelOn: { fontFamily: fonts.bold, color: colors.ink },
+  dayToken: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  dayTokenOn: {
+    backgroundColor: colors.butter,
+    borderColor: colors.ink,
+    boxShadow: '1.5px 1.5px 0px #272838',
+  },
+  dayTokenOff: { backgroundColor: colors.cream, borderColor: 'rgba(39,40,56,0.24)' },
+  dayDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.ink },
+  dayRestDash: { width: 8, height: 2, borderRadius: 1, backgroundColor: 'rgba(39,40,56,0.32)' },
+  twoMinRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  twoMinLink: { marginTop: 8, alignSelf: 'flex-start', paddingVertical: 2 },
 });

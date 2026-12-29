@@ -47,7 +47,7 @@ export type DeckPhase = 'rest' | 'drag' | 'wrap';
 /**
  * Visual role of a card for the current active index:
  * - front: offset 0, interactive front card.
- * - next: offset 1, scales up to front during drag.
+ * - next: offset 1, scales up to the open front pose during drag.
  * - back: offset count-1 when count === 3, moves layer2 -> layer1 during drag.
  * - preLayer1: offset 2 when count >= 4, rises hidden -> layer1 during drag so it is
  *   already at layer1 rest when the next card promotes.
@@ -145,13 +145,41 @@ export const DECK_POSES: Record<'front' | 'layer1' | 'layer2' | 'hidden', DeckPo
   hidden: { translateX: 0, translateY: 38, scale: 0.88, rotate: 0, opacity: 0, coverOpacity: 1 },
 };
 
-/** Phase 2 entry: off the right edge, slightly tilted, behind the deck. */
+/**
+ * Phase-1 end / phase-2 start pose for the arriving front card: slightly leaned and shifted
+ * left so the exposed right window (~10% of card width + 20pt gutter) reveals the wrapped
+ * card-back sliding in behind it. Phase-1 progress 1 equals phase-2 wrapProgress 0 exactly.
+ */
+export const DECK_OPEN_FRONT = {
+  translateXFactor: -0.1,
+  translateY: 0,
+  scale: 1,
+  rotate: -1.8,
+  opacity: 1,
+  coverOpacity: 0,
+} as const;
+
+export function deckOpenFrontPose(width: number): DeckPose {
+  return {
+    translateX: width * DECK_OPEN_FRONT.translateXFactor,
+    translateY: DECK_OPEN_FRONT.translateY,
+    scale: DECK_OPEN_FRONT.scale,
+    rotate: DECK_OPEN_FRONT.rotate,
+    opacity: DECK_OPEN_FRONT.opacity,
+    coverOpacity: DECK_OPEN_FRONT.coverOpacity,
+  };
+}
+
+/**
+ * Phase 2 entry: off the right edge, top-right corner well above the front card,
+ * rotated in behind the deck. Opacity stays 1 throughout the whole wrap.
+ */
 export const DECK_WRAP_ENTER = {
-  translateXFactor: 0.75,
-  translateY: -6,
+  translateXFactor: 0.78,
+  translateY: -28,
   scale: 0.94,
-  rotate: 9,
-  opacity: 0.9,
+  rotate: 11,
+  opacity: 1,
   coverOpacity: 1,
 } as const;
 
@@ -165,6 +193,40 @@ export function deckWrapEnterPose(width: number): DeckPose {
     coverOpacity: DECK_WRAP_ENTER.coverOpacity,
   };
 }
+
+/**
+ * Wrap waypoints: enter -> visible peek (right window, medallion clear of the front) ->
+ * short hold/slide while the front stays leaned -> tuck to the exact rest pose.
+ *
+ * On 3+ card decks the layer-1 next card rests at z3 above the wrapped card, so the wrapped
+ * card's exposed strip is the ~27pt right of layer 1. Peek/hold sit at ~0.52/0.51 width so
+ * the card-back border + medallion occupy that strip instead of hiding behind layer 1.
+ * Two-card decks only have the leaned front in front of the wrapped card (wider ~55pt strip).
+ */
+export const DECK_WRAP_PROGRESS_STOPS = [0, 0.28, 0.62, 1] as const;
+export const DECK_WRAP_PEEK = {
+  layer1XFactor: 0.48,
+  layer2XFactor: 0.52,
+  translateY: -18,
+  rotate: 8,
+} as const;
+export const DECK_WRAP_HOLD = {
+  layer1XFactor: 0.46,
+  layer2XFactor: 0.51,
+  translateY: -6,
+  rotate: 5,
+} as const;
+
+export function deckWrapPeekXFactor(layer: DeckLayer): number {
+  return layer === 1 ? DECK_WRAP_PEEK.layer1XFactor : DECK_WRAP_PEEK.layer2XFactor;
+}
+
+export function deckWrapHoldXFactor(layer: DeckLayer): number {
+  return layer === 1 ? DECK_WRAP_HOLD.layer1XFactor : DECK_WRAP_HOLD.layer2XFactor;
+}
+
+/** Front settles from the open pose to centered rest over the wrap duration. */
+export const DECK_FRONT_WRAP_PROGRESS_STOPS = [0, 0.62, 1] as const;
 
 export function deckRestPoseForLayer(layer: DeckLayer): DeckPose {
   if (layer === 0) return DECK_POSES.front;
@@ -185,11 +247,124 @@ export function deckInterpolatePose(from: DeckPose, to: DeckPose, t: number): De
   };
 }
 
+/** Next card's painted back stays fully opaque until the leaving card is well clear. */
+export const DECK_COVER_HOLD = 0.45;
+export const DECK_COVER_CLEAR = 0.58;
+
+export function deckCoverOpacityForProgress(progress: number): number {
+  const p = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  if (p <= DECK_COVER_HOLD) return 1;
+  if (p >= DECK_COVER_CLEAR) return 0;
+  return 1 - (p - DECK_COVER_HOLD) / (DECK_COVER_CLEAR - DECK_COVER_HOLD);
+}
+
+/** Numeric pose keyframes that both the Animated deck and pure tests sample. */
+export interface DeckPoseTrack {
+  progress: readonly number[];
+  translateX: readonly number[];
+  translateY: readonly number[];
+  scale: readonly number[];
+  rotate: readonly number[];
+  opacity: readonly number[];
+  coverOpacity: readonly number[];
+}
+
+export function deckWrapTrack(layer: DeckLayer, width: number): DeckPoseTrack {
+  const enter = deckWrapEnterPose(width);
+  const rest = deckRestPoseForLayer(layer);
+  return {
+    progress: DECK_WRAP_PROGRESS_STOPS,
+    translateX: [
+      enter.translateX,
+      width * deckWrapPeekXFactor(layer),
+      width * deckWrapHoldXFactor(layer),
+      rest.translateX,
+    ],
+    translateY: [
+      enter.translateY,
+      DECK_WRAP_PEEK.translateY,
+      DECK_WRAP_HOLD.translateY,
+      rest.translateY,
+    ],
+    scale: [enter.scale, enter.scale, rest.scale, rest.scale],
+    rotate: [
+      enter.rotate,
+      DECK_WRAP_PEEK.rotate,
+      DECK_WRAP_HOLD.rotate,
+      rest.rotate,
+    ],
+    opacity: [1, 1, 1, rest.opacity],
+    coverOpacity: [1, 1, 1, rest.coverOpacity],
+  };
+}
+
+export function deckFrontWrapTrack(width: number): DeckPoseTrack {
+  const open = deckOpenFrontPose(width);
+  const rest = DECK_POSES.front;
+  return {
+    progress: DECK_FRONT_WRAP_PROGRESS_STOPS,
+    translateX: [open.translateX, open.translateX * 0.9, rest.translateX],
+    translateY: [open.translateY, open.translateY, rest.translateY],
+    scale: [open.scale, open.scale, rest.scale],
+    rotate: [open.rotate, open.rotate + 0.2, rest.rotate],
+    opacity: [1, 1, 1],
+    coverOpacity: [0, 0, 0],
+  };
+}
+
+export function deckSamplePoseTrack(track: DeckPoseTrack, progress: number): DeckPose {
+  const t = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  const last = track.progress.length - 1;
+  if (t <= track.progress[0]) {
+    return {
+      translateX: track.translateX[0],
+      translateY: track.translateY[0],
+      scale: track.scale[0],
+      rotate: track.rotate[0],
+      opacity: track.opacity[0],
+      coverOpacity: track.coverOpacity[0],
+    };
+  }
+  if (t >= track.progress[last]) {
+    return {
+      translateX: track.translateX[last],
+      translateY: track.translateY[last],
+      scale: track.scale[last],
+      rotate: track.rotate[last],
+      opacity: track.opacity[last],
+      coverOpacity: track.coverOpacity[last],
+    };
+  }
+  let segment = 0;
+  while (segment < last - 1 && t > track.progress[segment + 1]) segment += 1;
+  const p0 = track.progress[segment];
+  const p1 = track.progress[segment + 1];
+  const local = p1 === p0 ? 0 : (t - p0) / (p1 - p0);
+  const lerp = (values: readonly number[]) =>
+    values[segment] + (values[segment + 1] - values[segment]) * local;
+  return {
+    translateX: lerp(track.translateX),
+    translateY: lerp(track.translateY),
+    scale: lerp(track.scale),
+    rotate: lerp(track.rotate),
+    opacity: lerp(track.opacity),
+    coverOpacity: lerp(track.coverOpacity),
+  };
+}
+
+export function deckWrapPose(layer: DeckLayer, width: number, wrapProgress: number): DeckPose {
+  return deckSamplePoseTrack(deckWrapTrack(layer, width), wrapProgress);
+}
+
+export function deckFrontWrapPose(width: number, wrapProgress: number): DeckPose {
+  return deckSamplePoseTrack(deckFrontWrapTrack(width), wrapProgress);
+}
+
 /** Progress endpoints for each non-front, non-wrapped role. */
-export function deckDragEndpoints(role: DeckRole): { from: DeckPose; to: DeckPose } {
+export function deckDragEndpoints(role: DeckRole, width = 0): { from: DeckPose; to: DeckPose } {
   switch (role) {
     case 'next':
-      return { from: DECK_POSES.layer1, to: DECK_POSES.front };
+      return { from: DECK_POSES.layer1, to: deckOpenFrontPose(width) };
     case 'preLayer1':
       return { from: DECK_POSES.hidden, to: DECK_POSES.layer1 };
     case 'back':
@@ -207,9 +382,9 @@ export function deckDragEndpoints(role: DeckRole): { from: DeckPose; to: DeckPos
 export interface DeckVisualOptions extends DeckRoleOptions {
   /** Drag/fling progress 0..1 for phase 0/1 (clamped). */
   progress?: number;
-  /** Wrap progress 0..1 for the wrapped card in phase 2 (clamped). */
+  /** Wrap progress 0..1 for phase 2 (clamped); drives the wrapped card and the new front. */
   wrapProgress?: number;
-  /** Card width used for the wrapped card's start translateX. */
+  /** Card width used for translateX poses (open lean, wrap entry, waypoints). */
   width?: number;
 }
 
@@ -219,8 +394,9 @@ export interface DeckCardVisual extends DeckCardRole {
 
 /**
  * Complete pure visual state for a card. `progress = 1` models the moment just before
- * promotion; `phase = 'wrap'` models the moment just after promotion (wrapped card starts
- * at wrapProgress 0; other cards sit at their new rest poses).
+ * promotion (next card at the open front pose); `phase = 'wrap'` models the moment just
+ * after promotion (wrapped card starts at wrapProgress 0; the new front starts at the same
+ * open pose; other cards sit at their new rest poses).
  */
 export function deckCardVisual(
   index: number,
@@ -229,23 +405,28 @@ export function deckCardVisual(
   options: DeckVisualOptions = {},
 ): DeckCardVisual {
   const state = deckRoleForIndex(index, activeIndex, count, options);
-  if (state.role === 'wrapped') {
-    const rest = deckRestPoseForLayer(state.layer);
-    const enter = deckWrapEnterPose(options.width ?? 0);
-    return {
-      ...state,
-      pose: deckInterpolatePose(enter, rest, options.wrapProgress ?? 0),
-    };
-  }
-  if ((options.phase ?? 'rest') === 'wrap') {
+  const width = options.width ?? 0;
+  const phase = options.phase ?? 'rest';
+  const progress = options.progress ?? 0;
+  const wrapProgress = options.wrapProgress ?? 0;
+
+  if (phase === 'wrap') {
+    if (state.role === 'wrapped') {
+      return { ...state, pose: deckWrapPose(state.layer, width, wrapProgress) };
+    }
+    if (state.role === 'front') {
+      return { ...state, pose: deckFrontWrapPose(width, wrapProgress) };
+    }
     return { ...state, pose: deckRestPoseForLayer(state.layer) };
   }
+
   if (state.role === 'front') {
     return { ...state, pose: DECK_POSES.front };
   }
-  const endpoints = deckDragEndpoints(state.role);
-  return {
-    ...state,
-    pose: deckInterpolatePose(endpoints.from, endpoints.to, options.progress ?? 0),
-  };
+  const endpoints = deckDragEndpoints(state.role, width);
+  const pose = deckInterpolatePose(endpoints.from, endpoints.to, progress);
+  if (state.role === 'next') {
+    pose.coverOpacity = deckCoverOpacityForProgress(progress);
+  }
+  return { ...state, pose };
 }

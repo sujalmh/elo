@@ -29,6 +29,7 @@ import { skillTheme, skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { DUR, EASE_IN_OUT, EASE_OUT } from '@/theme/motion';
 import {
+  BackButton,
   Badge,
   Btn,
   Card,
@@ -408,11 +409,7 @@ export default function SkillOverviewScreen() {
       <View style={styles.morphRoot} {...edgeSwipeProps}>
         <Screen bottomPad={layout.pushedBottomPad}>
           <View style={styles.topPad}>
-            <Pressable onPress={handleBack} hitSlop={12} accessibilityRole="button" style={styles.backPill}>
-              <Txt variant="label" color={colors.ink}>
-                ‹ Back
-              </Txt>
-            </Pressable>
+            <BackButton onPress={handleBack} />
           </View>
           <ErrorState
             title="We couldn't load this skill"
@@ -490,17 +487,7 @@ export default function SkillOverviewScreen() {
           {/* Hero */}
           <View style={styles.heroWrap}>
             <View style={styles.topPad}>
-              <Pressable
-                onPress={handleBack}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Back"
-                style={styles.backPill}
-              >
-                <Txt variant="label" color={colors.ink}>
-                  ‹ Back
-                </Txt>
-              </Pressable>
+              <BackButton onPress={handleBack} />
             </View>
 
             <Card padded={false} style={styles.heroCard}>
@@ -789,11 +776,7 @@ function SkillOverviewSkeleton({
     <View testID="skill-skeleton">
       <View style={styles.heroWrap}>
         <View style={styles.topPad}>
-          <Pressable onPress={onBack} hitSlop={12} accessibilityRole="button" style={styles.backPill}>
-            <Txt variant="label" color={colors.ink}>
-              ‹ Back
-            </Txt>
-          </Pressable>
+          <BackButton onPress={onBack} />
         </View>
         <Card padded={false} style={styles.heroCard}>
           <View
@@ -916,14 +899,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroBandHidden: { opacity: 0 },
-  topPad: { paddingTop: 0, paddingBottom: 0 },
-  /* Back is a quiet inline control, not a bordered pill; 13pt padding + 18pt label = 44pt tap height. */
-  backPill: {
-    alignSelf: 'flex-start',
-    paddingVertical: 13,
-    paddingHorizontal: 2,
-    marginLeft: -2,
-  },
+  topPad: { paddingTop: 4, paddingBottom: 8 },
   heroWrap: { marginHorizontal: -20, paddingHorizontal: 20 },
   heroCard: {
     overflow: 'hidden',

@@ -24,6 +24,7 @@ import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { isReadingSkillName } from '@/components/reading/readingTypes';
+import { useVoiceCapture } from '@/components/ollie/useVoiceCapture';
 import styles from './LogPracticeSheet.module.css';
 
 /** Which version of the log the opener asked for. */
@@ -36,6 +37,20 @@ const PRESETS = [5, 10, 15, 20, 30, 45, 60] as const;
 const MAX_NOTE = 120;
 const PHOTO_MAX_BYTES = 4 * 1024 * 1024;
 const PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+function formatNoteClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `0:${String(total).padStart(2, '0')}`;
+}
+
+/** Append a spoken note to whatever the learner typed, preserving their text. */
+function appendSpokenNote(previous: string, spoken: string): string {
+  if (!previous) return spoken.slice(0, MAX_NOTE);
+  const separator = /\s$/.test(previous) ? '' : ' ';
+  const room = MAX_NOTE - previous.length - separator.length;
+  if (room <= 0) return previous;
+  return `${previous}${separator}${spoken.slice(0, room)}`;
+}
 
 const TITLES: Record<LogPracticeMode, string> = {
   normal: 'Log what you did',
@@ -152,6 +167,31 @@ export function LogPracticeSheet({
   const latestRef = useRef({ today, skills, selectedSkillId, defaultMode });
   latestRef.current = { today, skills, selectedSkillId, defaultMode };
 
+  const voice = useVoiceCapture({
+    maxSeconds: 20,
+    unavailableMessage: 'Voice input is not ready here. You can type your note instead.',
+    onText: (text) => {
+      const spoken = text.trim();
+      if (!spoken) return;
+      setNote((previous) => appendSpokenNote(previous, spoken));
+    },
+  });
+  const noteRecording = voice.status === 'recording';
+  const noteRequesting = voice.status === 'requesting';
+  const noteTranscribing = voice.status === 'transcribing';
+  const noteListening = noteRecording || noteRequesting;
+
+  const handleNoteMic = () => {
+    if (submitting || noteTranscribing) return;
+    if (noteRecording) {
+      voice.stop();
+      return;
+    }
+    if (noteRequesting) return;
+    voice.clearError();
+    voice.start();
+  };
+
   const rescueMinutes = rescueMinutesOf(today);
   const selectedSkill =
     skillList.find((skill) => skill.id === chosenId) ??
@@ -195,6 +235,8 @@ export function LogPracticeSheet({
     setDone(null);
     setSubmitting(false);
     readingEntryIdRef.current = null;
+    voice.cancel();
+    voice.clearError();
     if (photoInputRef.current) photoInputRef.current.value = '';
   }
 
@@ -220,6 +262,8 @@ export function LogPracticeSheet({
       dialog.close();
       revokePreview();
       readingEntryIdRef.current = null;
+      voice.cancel();
+      voice.clearError();
       const target = restoreRef.current;
       restoreRef.current = null;
       target?.focus({ preventScroll: true });
@@ -631,21 +675,52 @@ export function LogPracticeSheet({
             </div>
 
             <div className={styles.noteField}>
-              <label htmlFor={noteId} className={styles.label}>
-                What did you work on?
-              </label>
+              <div className={styles.noteHead}>
+                <label htmlFor={noteId} className={styles.label}>
+                  What did you work on?
+                </label>
+                <button
+                  type="button"
+                  className={`${styles.noteMic} ${noteListening ? styles.noteMicLive : ''}`}
+                  onClick={handleNoteMic}
+                  disabled={submitting || noteTranscribing || noteRequesting}
+                  aria-label={
+                    noteTranscribing
+                      ? 'Writing your note'
+                      : noteListening
+                        ? 'Stop dictating note'
+                        : 'Dictate note'
+                  }
+                  data-testid={noteListening ? 'log-note-listening' : 'log-note-mic'}
+                >
+                  {noteTranscribing ? 'Writing…' : noteRecording ? 'Stop' : 'Dictate note'}
+                </button>
+              </div>
+              {noteRecording ? (
+                <p className={styles.noteVoiceStatus} role="status" aria-live="polite">
+                  Listening… tap to stop · {formatNoteClock(voice.elapsedMs)}
+                </p>
+              ) : null}
               <input
                 id={noteId}
                 className={styles.textInput}
                 type="text"
                 value={note}
-                onChange={(event) => setNote(event.target.value)}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                  if (voice.error) voice.clearError();
+                }}
                 maxLength={MAX_NOTE}
                 placeholder={`e.g. ${today.focusMilestone}`}
                 autoComplete="off"
                 disabled={submitting}
                 data-testid="log-note"
               />
+              {voice.error ? (
+                <p className={styles.fieldError} role="alert">
+                  {voice.error}
+                </p>
+              ) : null}
             </div>
 
             <div className={styles.photoField}>
@@ -697,7 +772,7 @@ export function LogPracticeSheet({
                 variant="primary"
                 size="lg"
                 full
-                disabled={submitting}
+                disabled={submitting || (noteTranscribing && !note.trim())}
                 data-testid="log-submit"
               >
                 {submitting ? 'Saving…' : SUBMIT_LABELS[mode]}

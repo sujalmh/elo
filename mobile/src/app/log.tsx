@@ -1,12 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
-import { createCheckin, getReadingOverview, uploadCheckinPhoto } from '@/api/endpoints';
+import { createCheckin, getReadingOverview, transcribeVoice, uploadCheckinPhoto } from '@/api/endpoints';
+import { useOllieMic, type OllieMicClip } from '@/components/ollie/useOllieMic';
 import { skillVisualFor, skillTheme, isReadingSkillName } from '@/theme/skillTheme';
 import { colors, layout, shadows } from '@/theme/tokens';
 import {
@@ -19,9 +28,11 @@ import {
   Txt,
   TopBar,
 } from '@/components/ui';
-import { CameraIcon, CheckIcon, LeafCheck } from '@/components/icons';
+import { CameraIcon, CheckIcon, LeafCheck, MicIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
+import { FluidBars } from '@/components/painted/Motion';
 import { LaunchScreen } from '@/components/LaunchScreen';
+import { useT } from '@/i18n/I18nProvider';
 import { formatMinutes } from '@/lib/format';
 
 type LogMode = 'normal' | 'rescue' | 'bonus';
@@ -38,6 +49,28 @@ const MIN_MINUTES = 5;
 const MAX_MINUTES = 120;
 const STEP_MINUTES = 5;
 const PHOTO_MAX_WIDTH = 1600;
+const NOTE_MAX_CHARS = 280;
+
+const NOTE_MIC_MESSAGES = {
+  denied: 'Microphone is blocked. Allow microphone access in Settings, or type your note instead.',
+  startFailed: 'Microphone could not start. Tap the mic again, or type your note instead.',
+  saveFailed: "That recording didn't save. Tap the mic and try again, or type your note instead.",
+  tooShort: 'That clip was too short. Tap the mic and speak your note, then tap again.',
+};
+
+function formatMicClock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `0:${String(total).padStart(2, '0')}`;
+}
+
+/** Append a spoken dictation to whatever the learner already typed, preserving their text. */
+function appendSpokenNote(previous: string, spoken: string): string {
+  if (!previous) return spoken.slice(0, NOTE_MAX_CHARS);
+  const separator = /\s$/.test(previous) ? '' : ' ';
+  const room = NOTE_MAX_CHARS - previous.length - separator.length;
+  if (room <= 0) return previous;
+  return `${previous}${separator}${spoken.slice(0, room)}`;
+}
 
 /**
  * Re-encode the picked library asset to a JPEG in the cache directory.
@@ -97,6 +130,10 @@ export default function LogPracticeScreen() {
     return initialSkill?.plan.minutesTarget ?? 20;
   });
   const [note, setNote] = useState('');
+  const [noteVoiceError, setNoteVoiceError] = useState<string | null>(null);
+  const [transcribingNote, setTranscribingNote] = useState(false);
+  const noteVoiceSeqRef = useRef(0);
+  const t = useT();
   const [photo, setPhoto] = useState<PickedPhoto | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [pickerBusy, setPickerBusy] = useState(false);
@@ -104,6 +141,44 @@ export default function LogPracticeScreen() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ minutes: number; skillName: string; photoWarning?: string | null } | null>(null);
   const [readingLookup, setReadingLookup] = useState<{ skillId: string; entryId: string | null } | null>(null);
+
+  const transcribeNoteClip = useCallback(async (clip: OllieMicClip) => {
+    const seq = noteVoiceSeqRef.current + 1;
+    noteVoiceSeqRef.current = seq;
+    setTranscribingNote(true);
+    setNoteVoiceError(null);
+    try {
+      const res = await transcribeVoice({ uri: clip.uri, durationMs: clip.durationMs });
+      if (noteVoiceSeqRef.current !== seq) return;
+      const text = (res.text ?? '').trim();
+      if (!text) {
+        setNoteVoiceError("Didn't catch that. Try again or type your note.");
+        return;
+      }
+      setNote((previous) => appendSpokenNote(previous, text));
+    } catch (err) {
+      if (noteVoiceSeqRef.current !== seq) return;
+      setNoteVoiceError(errorMessage(err));
+    } finally {
+      if (noteVoiceSeqRef.current === seq) setTranscribingNote(false);
+    }
+  }, []);
+
+  const handleNoteRecorded = useCallback(
+    (clip: OllieMicClip) => {
+      void transcribeNoteClip(clip);
+    },
+    [transcribeNoteClip],
+  );
+
+  const mic = useOllieMic({ onRecorded: handleNoteRecorded, messages: NOTE_MIC_MESSAGES });
+
+  useEffect(
+    () => () => {
+      noteVoiceSeqRef.current += 1;
+    },
+    [],
+  );
 
   const chosen = skills.find((s) => s.id === chosenId) ?? initialSkill;
   const readingKey = chosen?.id ?? '';
@@ -246,6 +321,24 @@ export default function LogPracticeScreen() {
       setError(errorMessage(err));
       setBusy(false);
     }
+  };
+
+  const noteListening = mic.phase === 'recording' || mic.phase === 'stopping';
+  const noteRequesting = mic.phase === 'requesting';
+  const noteMicNotice = mic.error ?? noteVoiceError;
+  const noteMicDisabled = busy || transcribingNote || noteRequesting || mic.phase === 'stopping';
+  const noteMicWorking = transcribingNote || noteRequesting || mic.phase === 'stopping';
+
+  const handleNoteMicPress = () => {
+    if (noteMicDisabled) return;
+    setNoteVoiceError(null);
+    if (mic.phase === 'recording') {
+      void mic.stop();
+      return;
+    }
+    if (mic.phase !== 'idle') return;
+    mic.clearError();
+    void mic.start();
   };
 
   if (done) {
@@ -409,17 +502,89 @@ export default function LogPracticeScreen() {
             )}
           </Card>
 
-          <Field
-            label="Note (optional)"
-            value={note}
-            onChangeText={setNote}
-            placeholder="What did you practise?"
-            multiline
-            maxLength={280}
-            editable={!busy}
-            style={{ marginTop: layout.cardGap }}
-            testID="log-note"
-          />
+          <View style={{ marginTop: layout.cardGap }}>
+            <View style={styles.noteLabelRow}>
+              <Txt variant="label" style={styles.flex}>
+                Note (optional)
+              </Txt>
+              <Pressable
+                testID={noteListening ? 'log-note-listening' : 'log-note-mic'}
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  transcribingNote
+                    ? 'Writing your note'
+                    : noteListening
+                      ? 'Stop dictating note'
+                      : 'Dictate note',
+                )}
+                accessibilityState={{ disabled: noteMicDisabled, busy: noteMicWorking }}
+                onPress={handleNoteMicPress}
+                disabled={noteMicDisabled}
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.noteMicBtn,
+                  noteListening && styles.noteMicBtnLive,
+                  noteMicDisabled && !noteListening && styles.noteMicBtnMuted,
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                {noteMicWorking ? (
+                  <ActivityIndicator size="small" color={noteListening ? colors.cream : colors.indigoDeep} />
+                ) : (
+                  <MicIcon size={16} color={noteListening ? colors.cream : colors.ink} />
+                )}
+                <Txt variant="label" color={noteListening ? colors.cream : colors.indigoDeep}>
+                  {transcribingNote ? 'Writing…' : noteListening ? 'Stop' : 'Dictate note'}
+                </Txt>
+              </Pressable>
+            </View>
+            <View style={styles.noteVoiceStatus}>
+              {mic.phase === 'recording' ? (
+                <>
+                  <View style={styles.noteRecDot} />
+                  <Txt variant="tiny" color={colors.inkSoft} style={styles.flex}>
+                    Listening… tap to stop
+                  </Txt>
+                  <Txt variant="tiny" color={colors.inkSoft}>
+                    {formatMicClock(mic.elapsedMs)} / 0:20
+                  </Txt>
+                  <FluidBars
+                    active
+                    level={mic.level}
+                    bars={10}
+                    height={16}
+                    barWidth={2}
+                    gap={2}
+                    color={colors.inkMuted}
+                    activeColor={colors.vermilion}
+                  />
+                </>
+              ) : null}
+            </View>
+            <Field
+              value={note}
+              onChangeText={(text) => {
+                setNote(text);
+                if (noteVoiceError) setNoteVoiceError(null);
+                if (mic.error) mic.clearError();
+              }}
+              placeholder="What did you practise?"
+              multiline
+              maxLength={NOTE_MAX_CHARS}
+              editable={!busy}
+              testID="log-note"
+            />
+            {noteMicNotice ? (
+              <Txt
+                variant="small"
+                color={colors.vermilionDeep}
+                style={{ marginTop: 6 }}
+                accessibilityRole="alert"
+              >
+                {noteMicNotice}
+              </Txt>
+            ) : null}
+          </View>
 
           <Txt variant="label" style={{ marginBottom: 8 }}>
             Photo (optional)
@@ -488,6 +653,7 @@ export default function LogPracticeScreen() {
             }
             onPress={() => void submit()}
             loading={busy}
+            disabled={transcribingNote && !note.trim()}
             style={{ marginTop: 16 }}
           />
         </ScrollView>
@@ -592,6 +758,38 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paper,
   },
   photoActions: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  noteLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  noteVoiceStatus: {
+    minHeight: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginTop: 2,
+    marginBottom: 4,
+  },
+  noteRecDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.vermilion,
+    borderWidth: 1,
+    borderColor: colors.ink,
+  },
+  noteMicBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    backgroundColor: colors.butterSoft,
+    ...shadows.cardSmall,
+  },
+  noteMicBtnLive: { backgroundColor: colors.vermilion },
+  noteMicBtnMuted: { opacity: 0.7 },
   doneSeal: {
     width: 58,
     height: 58,

@@ -320,6 +320,53 @@
   margin-top: 14px;
 }
 
+.noteHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.noteHead .label {
+  margin: 0;
+}
+
+.noteMic {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 999px;
+  background: var(--paper, #f3e4cb);
+  color: var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.2;
+  box-shadow: 1px 2px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.noteMicLive {
+  background: var(--vermilion-deep, #c7361c);
+  color: var(--cream, #fff7e8);
+}
+
+.noteMic:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.noteVoiceStatus {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft, #5a5872);
+}
+
 .textInput {
   width: 100%;
   min-height: 46px;

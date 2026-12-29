@@ -17,16 +17,41 @@ export interface OllieMicClip {
 const MAX_CLIP_MS = 20_000;
 const MIN_CLIP_MS = 500;
 
+export interface OllieMicMessages {
+  denied?: string;
+  startFailed?: string;
+  saveFailed?: string;
+  tooShort?: string;
+}
+
+const DEFAULT_MIC_MESSAGES: Required<OllieMicMessages> = {
+  denied: 'Microphone is blocked. Allow Expo Go to use the mic in Settings, or type to Ollie instead.',
+  startFailed: 'Microphone could not start. Tap the mic again, or type to Ollie instead.',
+  saveFailed: "That clip didn't save. Tap the mic and try again, or type to Ollie.",
+  tooShort: 'That clip was too short. Tap the mic and say your question, then tap again.',
+};
+
 /**
  * Short voice-note recorder for talking to Ollie (expo-audio -> AAC .m4a, auto-stop at 20s).
- * The clip is transcribed by Saaras via POST /api/voice/transcribe by the chat provider.
+ * The clip is transcribed by Saaras via POST /api/voice/transcribe by the caller.
+ * Optional `messages` lets other screens (e.g. practice note dictation) use their own copy.
  */
-export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) => void }) {
+export function useOllieMic({
+  onRecorded,
+  messages,
+}: {
+  onRecorded: (clip: OllieMicClip) => void;
+  messages?: OllieMicMessages;
+}) {
   const recorder = useAudioRecorder(METERED_RECORDING_OPTIONS);
   const recorderState = useAudioRecorderState(recorder, 80);
   const [phase, setPhase] = useState<OllieMicPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const phaseRef = useRef<OllieMicPhase>('idle');
+  const deniedMessage = messages?.denied ?? DEFAULT_MIC_MESSAGES.denied;
+  const startFailedMessage = messages?.startFailed ?? DEFAULT_MIC_MESSAGES.startFailed;
+  const saveFailedMessage = messages?.saveFailed ?? DEFAULT_MIC_MESSAGES.saveFailed;
+  const tooShortMessage = messages?.tooShort ?? DEFAULT_MIC_MESSAGES.tooShort;
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -55,7 +80,7 @@ export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) =
     try {
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        setError('Microphone is blocked. Allow Expo Go to use the mic in Settings, or type to Ollie instead.');
+        setError(deniedMessage);
         phaseRef.current = 'idle';
         setPhase('idle');
         return;
@@ -66,11 +91,11 @@ export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) =
       phaseRef.current = 'recording';
       setPhase('recording');
     } catch {
-      setError('Microphone could not start. Tap the mic again, or type to Ollie instead.');
+      setError(startFailedMessage);
       phaseRef.current = 'idle';
       setPhase('idle');
     }
-  }, [recorder]);
+  }, [deniedMessage, recorder, startFailedMessage]);
 
   const stop = useCallback(async () => {
     if (phaseRef.current !== 'recording') return;
@@ -86,20 +111,20 @@ export function useOllieMic({ onRecorded }: { onRecorded: (clip: OllieMicClip) =
       phaseRef.current = 'idle';
       setPhase('idle');
       if (!uri) {
-        setError("That clip didn't save. Tap the mic and try again, or type to Ollie.");
+        setError(saveFailedMessage);
         return;
       }
       if (elapsed < MIN_CLIP_MS) {
-        setError('That clip was too short. Tap the mic and say your question, then tap again.');
+        setError(tooShortMessage);
         return;
       }
       onRecorded({ uri, durationMs: elapsed });
     } catch {
       phaseRef.current = 'idle';
       setPhase('idle');
-      setError("That recording didn't save. Tap the mic and try again, or type to Ollie.");
+      setError(saveFailedMessage);
     }
-  }, [onRecorded, recorder, recorderState.durationMillis]);
+  }, [onRecorded, recorder, recorderState.durationMillis, saveFailedMessage, tooShortMessage]);
 
   const cancel = useCallback(async () => {
     if (phaseRef.current === 'recording') {

@@ -632,9 +632,15 @@ export default function YouScreen() {
           style={({ pressed }) => [styles.actionRow, pressed && { opacity: 0.8 }]}
         >
           <View style={styles.flex}>
-            <Txt variant="bodyMedium">{signOutBusy ? 'Signing out…' : 'Sign out'}</Txt>
+            <Txt variant="bodyMedium" color={colors.vermilionDeep}>
+              {signOutBusy ? 'Signing out…' : 'Sign out'}
+            </Txt>
           </View>
-          {signOutBusy ? <ActivityIndicator size="small" color={colors.indigo} /> : <ChevronRightIcon size={18} />}
+          {signOutBusy ? (
+            <ActivityIndicator size="small" color={colors.vermilionDeep} />
+          ) : (
+            <ChevronRightIcon size={18} color={colors.vermilionDeep} />
+          )}
         </Pressable>
         <View style={styles.inlineDivider} />
         <Pressable
@@ -651,7 +657,7 @@ export default function YouScreen() {
               Delete account
             </Txt>
           </View>
-          <ChevronRightIcon size={18} />
+          <ChevronRightIcon size={18} color={colors.vermilionDeep} />
         </Pressable>
       </Card>
 

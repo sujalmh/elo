@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { asRecord, numeric, toTier } from '@/lib/services/readModel';
 import { signPracticePhoto } from '@/lib/services/photos';
 import { loadShareWeekForProof } from '@/lib/services/shareWeek';
+import { loadEloCardSummary } from '@/lib/services/eloWeek';
 
 export const SHARE_CARD_ID_PATTERN = /^[A-Za-z0-9_-]{12,32}$/;
 
@@ -174,5 +175,11 @@ export async function getPublicShareCard(
     proofDate: row.proof_date,
   });
   if (week && week.length === 7) mapped.week = week;
+  const elo = await loadEloCardSummary(admin, {
+    userId: row.user_id,
+    proofId: row.proof_id,
+    proofDate: row.proof_date,
+  });
+  if (elo && elo.week.length === 7) mapped.elo = elo;
   return mapped;
 }

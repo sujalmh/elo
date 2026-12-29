@@ -7,6 +7,7 @@ import {
   PAGES,
   type CheckKey,
   type CheckResult,
+  type EloCardSummary,
   type EventType,
   type NotebookStatus,
   type ProofGrid,
@@ -30,6 +31,7 @@ import { signPracticePhoto } from '@/lib/services/photos';
 import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import { loadStreakSummaryForUser } from '@/lib/services/streakView';
 import { loadShareWeek } from '@/lib/services/shareWeek';
+import { loadEloCardSummary } from '@/lib/services/eloWeek';
 import { fallbackFeedback } from '@/lib/services/feedback';
 import { cutoffAt, seasonDayFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { deriveGrowthTiles } from '@/lib/scoring/growth';
@@ -258,6 +260,7 @@ function shareCardFromRow(
   row: ShareCardLite,
   appUrl: string,
   week?: ShareCardWeekDay[] | null,
+  elo?: EloCardSummary | null,
 ): ShareCardResponse {
   const gridRaw = asRecord(row.grid_json);
   const grid: ProofGrid = {
@@ -298,6 +301,7 @@ function shareCardFromRow(
     url,
     text,
     ...(week && week.length === 7 ? { week } : {}),
+    ...(elo && elo.week.length === 7 ? { elo } : {}),
   };
   return { cardId: row.id, url, text, preview };
 }
@@ -437,6 +441,11 @@ export async function buildReceipt(
     proofDate: row.proof_date,
     daysOfWeek: plan?.daysOfWeek ?? null,
   });
+  const elo = await loadEloCardSummary(admin, {
+    userId,
+    proofId: row.id,
+    proofDate: row.proof_date,
+  });
 
   const { data: cardData } = await admin
     .from('share_cards')
@@ -444,7 +453,7 @@ export async function buildReceipt(
     .eq('proof_id', row.id)
     .maybeSingle();
   const card = cardData
-    ? shareCardFromRow(cardData as ShareCardLite, getEnv().appUrl, week)
+    ? shareCardFromRow(cardData as ShareCardLite, getEnv().appUrl, week, elo)
     : null;
 
   return {
@@ -462,6 +471,7 @@ export async function buildReceipt(
     practicePhotoUrl,
     checkinNote: checkin?.log_note ?? null,
     ...(week && week.length === 7 ? { week } : {}),
+    ...(elo && elo.week.length === 7 ? { elo } : {}),
     next: {
       todayPath: PAGES.today,
       ...(card ? { shareCardPath: PAGES.share(card.cardId) } : {}),

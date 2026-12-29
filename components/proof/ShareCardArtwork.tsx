@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { ProofGrid, UncertainFlags } from '@/lib/contracts';
+import type { EloCardSummary, ProofGrid, UncertainFlags } from '@/lib/contracts';
 import { Owl } from '@/components/brand/Owl';
 import { RepoQr } from '@/components/brand/RepoQr';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Ribbon } from '@/components/ui/Ribbon';
 import { Seal } from '@/components/ui/Seal';
 import { ProofFive } from './ProofFive';
+import { EloWeekStrip } from './EloWeekStrip';
 import {
   ShareCardWeekStrip,
   type ShareCardWeekDay,
@@ -33,6 +34,8 @@ export interface ShareCardArtworkProps {
   url: string | null;
   /** Mon to Sun day-status strip; hidden when the receipt has no week data yet. */
   week?: ShareCardWeekDay[] | null;
+  /** Elo rating + daily changes; preferred over the status strip when available. */
+  elo?: EloCardSummary | null;
   /** Cream capture frame around the card; turn off when embedding the card on a page. */
   framed?: boolean;
   className?: string;
@@ -64,6 +67,7 @@ export function ShareCardArtwork({
   dayNo,
   photoUrl,
   week = null,
+  elo = null,
   framed = true,
   className,
 }: ShareCardArtworkProps) {
@@ -156,7 +160,18 @@ export function ShareCardArtwork({
           </blockquote>
         ) : null}
 
-        <ShareCardWeekStrip week={week} className={styles.weekStrip} label="This week" />
+        {elo && elo.week.length === 7 ? (
+          <EloWeekStrip
+            week={elo.week}
+            rating={elo.rating}
+            todayDelta={elo.todayDelta}
+            label="Daily Elo"
+            className={styles.weekStrip}
+            testId="share-elo-strip"
+          />
+        ) : (
+          <ShareCardWeekStrip week={week} className={styles.weekStrip} label="This week" />
+        )}
 
         <div className={styles.foot}>
           <span className={styles.stamp} aria-hidden="true">

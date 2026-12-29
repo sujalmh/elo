@@ -11,6 +11,7 @@ import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
 import { PracticeArch } from '@/components/brand/PracticeArch';
 import { ProofFive } from '@/components/proof/ProofFive';
 import { ShareCardWeekStrip } from '@/components/proof/ShareCardWeekStrip';
+import { EloWeekStrip } from '@/components/proof/EloWeekStrip';
 import { Seal } from '@/components/ui/Seal';
 import { Ribbon } from '@/components/ui/Ribbon';
 import { ButtonLink } from '@/components/ui/Button';
@@ -247,7 +248,18 @@ function CardScreen({ card }: { card: ShareCardData }) {
                 </div>
               ) : null}
 
-              <ShareCardWeekStrip week={card.week} className={styles.cardWeekStrip} label="This week" />
+              {card.elo && card.elo.week.length === 7 ? (
+                <EloWeekStrip
+                  week={card.elo.week}
+                  rating={card.elo.rating}
+                  todayDelta={card.elo.todayDelta}
+                  label="Daily Elo"
+                  className={styles.cardWeekStrip}
+                  testId="public-elo-strip"
+                />
+              ) : (
+                <ShareCardWeekStrip week={card.week} className={styles.cardWeekStrip} label="This week" />
+              )}
 
               <div className={styles.factRow}>
                 <span className={styles.fact}>{streakLabel}</span>

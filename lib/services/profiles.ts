@@ -18,6 +18,7 @@ import type {
   AddSkillResponse,
   AvatarColor,
   DeclaredLevel,
+  EloWeekDay,
   HabitPlan,
   Ladder,
   OllieLang,
@@ -45,6 +46,8 @@ import { generateLadder, isPlaceholderLadder } from '@/lib/ai/ladder';
 import { signPracticePhotos } from '@/lib/services/photos';
 import { catalogueIdForNewSkill, ensureSkillCatalogueForSkill } from '@/lib/services/skillCatalogue';
 import { getSkillElosForCatalogueIds, UNRATED_SKILL_ELO } from '@/lib/services/skillRatings';
+import { buildEloWeek, loadProofEloRows } from '@/lib/services/eloWeek';
+import { weekRangeForProofDate } from '@/lib/services/shareWeek';
 
 export const MAX_SKILLS_PER_USER = 5;
 
@@ -551,6 +554,7 @@ function assembleSkillSummaries(
   catalogueIds: Array<string | null>,
   eloByCatalogue: Map<string, import('@/lib/contracts').SkillElo>,
   photoUrlByPath: Map<string, string>,
+  eloWeekBySkill: Map<string, EloWeekDay[]>,
 ): SkillSummary[] {
   const selected = pickSelected(shelf, profile.activeSkillId);
   const selectedId = selected?.skill.id ?? null;
@@ -615,6 +619,7 @@ function assembleSkillSummaries(
       todayHasProof,
       photoUrl: latestPhotoPath ? photoUrlByPath.get(latestPhotoPath) ?? null : null,
       elo: (catalogueId ? eloByCatalogue.get(catalogueId) : null) ?? { ...UNRATED_SKILL_ELO },
+      ...(eloWeekBySkill.get(skill.id) ? { eloWeek: eloWeekBySkill.get(skill.id) } : {}),
     };
   });
 }
@@ -681,15 +686,67 @@ export async function buildSkillSummaries(
     ),
   );
   const photoUrlByPath = await signPracticePhotos(admin, latestPhotoPaths);
+
+  /* Daily Elo deltas for the shelf cards: ledger rows for this week's rated proofs. */
+  const proofRows = (proofsResult.data ?? []) as SkillSummaryProofRow[];
+  const weekRange = weekRangeForProofDate(proofDate);
+  const skillIds = shelf.map((entry) => entry.skill.id);
+  const checkinById = new Map(checkinRows.map((row) => [row.id, row]));
+  const catalogueBySkill = new Map<string, string | null>(
+    shelf.map((entry, index) => [entry.skill.id, shelfElos.catalogueIds[index] ?? null]),
+  );
+  const ratedWeekEntries: Array<{ proofId: string; proofDate: string; skillId: string; catalogueId: string }> = [];
+  if (weekRange) {
+    for (const proof of proofRows) {
+      if (proof.status !== 'scored' || proof.is_bonus === true) continue;
+      const checkin = checkinById.get(proof.checkin_id);
+      if (!checkin) continue;
+      if (checkin.proof_date < weekRange.start || checkin.proof_date > weekRange.end) continue;
+      const catalogueId = catalogueBySkill.get(checkin.skill_id);
+      if (!catalogueId) continue;
+      ratedWeekEntries.push({
+        proofId: proof.id,
+        proofDate: checkin.proof_date,
+        skillId: checkin.skill_id,
+        catalogueId,
+      });
+    }
+  }
+  const ledger = await loadProofEloRows(
+    admin,
+    userId,
+    ratedWeekEntries.map((entry) => entry.proofId),
+  );
+  const deltasBySkill = new Map<string, Record<string, number>>();
+  for (const entry of ratedWeekEntries) {
+    const row = ledger.get(entry.proofId);
+    if (!row) continue;
+    if (row.catalogueId && row.catalogueId !== entry.catalogueId) continue;
+    const map = deltasBySkill.get(entry.skillId) ?? {};
+    map[entry.proofDate] = (map[entry.proofDate] ?? 0) + row.delta;
+    deltasBySkill.set(entry.skillId, map);
+  }
+  const eloWeekBySkill = new Map<string, EloWeekDay[]>();
+  for (const entry of shelf) {
+    const skillId = entry.skill.id;
+    const catalogueId = catalogueBySkill.get(skillId) ?? null;
+    if (!catalogueId || !skillIds.includes(skillId)) continue;
+    const week = buildEloWeek(proofDate, entry.plan.daysOfWeek, deltasBySkill.get(skillId) ?? {}, {
+      markToday: true,
+    });
+    if (week) eloWeekBySkill.set(skillId, week);
+  }
+
   return assembleSkillSummaries(
     profile,
     shelf,
     now,
     checkinRows,
-    (proofsResult.data ?? []) as SkillSummaryProofRow[],
+    proofRows,
     shelfElos.catalogueIds,
     shelfElos.eloByCatalogue,
     photoUrlByPath,
+    eloWeekBySkill,
   );
 }
 

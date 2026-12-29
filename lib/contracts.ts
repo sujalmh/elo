@@ -692,6 +692,8 @@ export interface SkillSummary {
   photoUrl?: string | null;
   /** Elo-style rating + global rank; unrated skills expose the 400 starting rating. */
   elo?: SkillElo | null;
+  /** Calendar week Mon to Sun with each rated proof's Elo delta (or day status). */
+  eloWeek?: EloWeekDay[];
 }
 
 /** POST /api/skills — add another skill to the shelf. */
@@ -1193,6 +1195,26 @@ export interface ShareCardWeekDay {
   state: ShareCardWeekState;
 }
 
+/** One day of the daily Elo strip: signed rating change for scored proof days. */
+export type EloWeekState = 'rated' | 'flat' | 'today' | 'missed' | 'rest' | 'upcoming';
+
+export interface EloWeekDay {
+  /** 0 = Monday ... 6 = Sunday for the calendar week. */
+  dayIndex: number;
+  state: EloWeekState;
+  /** Raw Elo delta for this day (null when no rated proof landed that day). */
+  delta: number | null;
+  /** True for the proof/today cell highlighted in marigold. */
+  today?: boolean;
+}
+
+/** Skill Elo summary on Proof Cards: rating, today's change and the Mon to Sun deltas. */
+export interface EloCardSummary {
+  rating: number;
+  todayDelta: number | null;
+  week: EloWeekDay[];
+}
+
 export interface ShareCardPreview {
   issueNo: number;
   event: EventType;
@@ -1209,6 +1231,8 @@ export interface ShareCardPreview {
   beat: { k: number; of: number } | null;
   /** Mon to Sun statuses for the Proof Day's week, when available. */
   week?: ShareCardWeekDay[];
+  /** Elo rating + daily changes for the Proof Day's week, when available. */
+  elo?: EloCardSummary | null;
   url: string;
   text: string;
 }
@@ -1249,6 +1273,8 @@ export interface ReceiptResponse {
   checkinNote?: string | null;
   /** Mon to Sun statuses for the Proof Day's week on this skill. */
   week?: ShareCardWeekDay[];
+  /** Elo rating + daily changes for the Proof Day's week. */
+  elo?: EloCardSummary | null;
   next: { todayPath: string; shareCardPath?: string };
 }
 
@@ -1335,6 +1361,8 @@ export interface ShareCardData {
   beat: { k: number; of: number } | null;
   /** Mon to Sun statuses for the Proof Day's week, when available. */
   week?: ShareCardWeekDay[];
+  /** Elo rating + daily changes for the Proof Day's week, when available. */
+  elo?: EloCardSummary | null;
   /** P0: always null (painted placeholder shown). Opt-in real photo later. */
   practicePhotoUrl: string | null;
   /** Reading context, present ONLY when the author opted in (`shareReadingPublic`). */

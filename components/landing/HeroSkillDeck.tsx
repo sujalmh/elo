@@ -3,8 +3,8 @@
 import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
-import { WeekStatusStrip } from '@/components/today/WeekStatusStrip';
-import type { HabitPlan, SkillIconKey, SkillThemeKey } from '@/lib/contracts';
+import { EloWeekStrip } from '@/components/proof/EloWeekStrip';
+import type { EloWeekDay, SkillIconKey, SkillThemeKey } from '@/lib/contracts';
 import styles from './HeroSkillDeck.module.css';
 
 type HeroTone = 'leaf' | 'marigold' | 'neutral';
@@ -19,29 +19,24 @@ interface HeroSkill {
   streak: number;
   eloRating: number;
   eloRank: number | null;
+  eloDelta: string;
   ctaLabel: string;
-  plan: HabitPlan;
-  weekMinutes: number[];
-  todayCheckinId: string | null;
-  todayHasProof: boolean;
+  eloWeek: EloWeekDay[];
 }
 
-/** Tuesday 29 Dec 2026: the sample week strip reads Mon done, Tue today, later open. */
-const PROOF_DATE = '2026-12-29';
-
-function makePlan(id: string, daysOfWeek: boolean[]): HabitPlan {
-  return {
-    id,
-    daysOfWeek,
-    minutesTarget: 20,
-    preferredTime: '19:30',
-    ifThenText: '',
-    cueAfter: '',
-    cuePlace: '',
-  };
+function eloWeek(
+  cells: Array<{ state?: EloWeekDay['state']; delta?: number; today?: boolean }>,
+): EloWeekDay[] {
+  return cells.map((cell, dayIndex) => ({
+    dayIndex,
+    state: cell.state ?? (cell.delta != null ? 'rated' : 'upcoming'),
+    delta: cell.delta ?? null,
+    ...(cell.today ? { today: true } : {}),
+  }));
 }
 
-/* Same Today deck order as the mobile app: Guitar, Reading, Stretching, Singing. */
+/* Same Today deck order as the mobile app: Guitar, Reading, Stretching, Singing.
+   Sample week for Tuesday 29 Dec 2026 with real signs for positive and negative Elo days. */
 const HERO_SKILLS: HeroSkill[] = [
   {
     id: 'guitar',
@@ -53,11 +48,17 @@ const HERO_SKILLS: HeroSkill[] = [
     streak: 7,
     eloRating: 524,
     eloRank: 1,
+    eloDelta: '+25',
     ctaLabel: "See today's card",
-    plan: makePlan('hero-guitar', [false, true, true, true, true, true, false]),
-    weekMinutes: [0, 0, 0, 0, 0, 30, 25],
-    todayCheckinId: 'hero-guitar-today',
-    todayHasProof: true,
+    eloWeek: eloWeek([
+      { delta: 15 },
+      { delta: 25, today: true },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+      { state: 'rest' },
+      { state: 'rest' },
+    ]),
   },
   {
     id: 'reading',
@@ -69,11 +70,17 @@ const HERO_SKILLS: HeroSkill[] = [
     streak: 12,
     eloRating: 480,
     eloRank: 2,
+    eloDelta: '+18',
     ctaLabel: 'Log practice',
-    plan: makePlan('hero-reading', [true, true, true, true, true, true, true]),
-    weekMinutes: [0, 0, 0, 0, 0, 20, 0],
-    todayCheckinId: null,
-    todayHasProof: false,
+    eloWeek: eloWeek([
+      { delta: 18 },
+      { state: 'today', today: true },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+      { state: 'upcoming' },
+    ]),
   },
   {
     id: 'stretching',
@@ -85,11 +92,17 @@ const HERO_SKILLS: HeroSkill[] = [
     streak: 4,
     eloRating: 430,
     eloRank: 6,
+    eloDelta: '+10',
     ctaLabel: 'Log practice',
-    plan: makePlan('hero-stretching', [false, true, true, false, true, false, true]),
-    weekMinutes: [0, 0, 0, 0, 0, 10, 20],
-    todayCheckinId: 'hero-stretching-today',
-    todayHasProof: false,
+    eloWeek: eloWeek([
+      { delta: 12 },
+      { delta: 10, today: true },
+      { state: 'rest' },
+      { state: 'upcoming' },
+      { state: 'rest' },
+      { state: 'upcoming' },
+      { state: 'rest' },
+    ]),
   },
   {
     id: 'singing',
@@ -101,11 +114,17 @@ const HERO_SKILLS: HeroSkill[] = [
     streak: 2,
     eloRating: 400,
     eloRank: null,
+    eloDelta: '+8',
     ctaLabel: 'Log bonus practice',
-    plan: makePlan('hero-singing', [false, true, false, true, false, true, false]),
-    weekMinutes: [0, 0, 0, 0, 0, 10, 0],
-    todayCheckinId: null,
-    todayHasProof: false,
+    eloWeek: eloWeek([
+      { delta: 8 },
+      { state: 'rest' },
+      { state: 'upcoming' },
+      { state: 'rest' },
+      { state: 'upcoming' },
+      { state: 'rest' },
+      { state: 'rest' },
+    ]),
   },
 ];
 
@@ -198,11 +217,12 @@ export function HeroSkillDeck() {
                 </svg>
               </div>
 
-              <WeekStatusStrip
-                skill={skill}
-                proofDate={PROOF_DATE}
+              <EloWeekStrip
+                week={skill.eloWeek}
+                label={`${skill.name} daily Elo`}
                 tint={visual.soft}
-                testIdPrefix="hero-week"
+                compact
+                testId={`hero-elo-${skill.id}`}
               />
 
               <div className={styles.body}>
@@ -229,6 +249,12 @@ export function HeroSkillDeck() {
                     <div className={styles.miniValRow}>
                       <span className={styles.miniValue}>{skill.eloRating}</span>
                       <span className={styles.miniUnit}>{rankText}</span>
+                      <span
+                        className={styles.miniDelta}
+                        data-up={skill.eloDelta.startsWith('+') ? 'true' : 'false'}
+                      >
+                        {skill.eloDelta}
+                      </span>
                     </div>
                   </div>
                 </div>

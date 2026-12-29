@@ -731,12 +731,12 @@
 
   .topBar {
     max-width: 1120px;
-    padding: 12px 32px 0;
+    padding: 8px 32px 0;
   }
 
   .main {
     max-width: 1120px;
-    padding: 6px 32px 12px;
+    padding: 4px 32px 6px;
     display: grid;
     grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
     column-gap: clamp(36px, 5vw, 72px);

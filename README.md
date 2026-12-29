@@ -24,7 +24,7 @@ Onboarding, practice, a voice proof, the Proof Card, Crew and Ollie in under 90 
 
 ## On the web
 
-The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark, a Mon to Sun week strip and a QR code to the GitHub repo. The landing hero is an interactive deck of Today skill cards: swipe left, tap a card or use the arrows and the top card moves to the bottom of the deck. The landing page also plays a 16-second silent phone demo of onboarding, Today, Crew and Ollie chat.
+The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, daily Elo strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark, the Elo rating with daily changes and a QR code to the GitHub repo. The landing hero is an interactive deck of Today skill cards: swipe left, tap a card or use the arrows and the top card moves to the bottom of the deck. The landing page also plays a 16-second silent phone demo of onboarding, Today, Crew and Ollie chat.
 
 ![Elo landing page: phone demo section](design/assets/elo/readme/web-demo.png)
 
@@ -52,7 +52,7 @@ Open [elo-lyart-ten.vercel.app](https://elo-lyart-ten.vercel.app) and sign in wi
 
 All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin), `aisha.demo@elo.app`, `rohan.demo@elo.app`, `tanvi.demo@elo.app`, `kabir.demo@elo.app`, `meera.demo@elo.app`, `arjun.demo@elo.app` and `isha.demo@elo.app`.
 
-1. Open **Today** for Riya's skill card, week strip, streak and Elo, then **See today's card** for the Proof Card.
+1. Open **Today** for Riya's skill card, daily Elo strip, streak and Elo rating, then **See today's card** for the Proof Card.
 2. Open **Crew** for stories, Crew updates, Crewmates, group activities and the Season League. Tanvi's proof for 29 December is waiting for a Vouch so you can try that flow.
 3. Open **Skills** for the shelf, practice log, weekly chart, practice photo and Elo rating. Open **Ollie** to ask about a skill by text or voice.
 4. Open the public Proof Cards for [Riya (Guitar)](https://elo-lyart-ten.vercel.app/share/YGemxMNcR18I7McZ) and [Aisha (Python)](https://elo-lyart-ten.vercel.app/share/F3BTK_Vaw4tWzGMe).
@@ -63,7 +63,7 @@ All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin)
 - **Onboarding with Ollie.** Say what you want to learn and when. Ollie builds a shelf of 1 to 5 skills, each with its own days, time and minutes, and a five-level ladder for every skill.
 - **Practice logs in seconds.** Log minutes, a short note typed or dictated, and an optional practice photo. Ollie can also log a session from chat, and the log appears on Today, the Skill page and the Crew feed.
 - **Voice proofs.** Each day has a prompt: Practice update, Tricky bit, From memory, Try it another way or Then and now. Record a short voice proof or type it. Ollie asks one follow-up, then scores Evidence, Explain and Struggle.
-- **Proof Cards.** Every scored proof becomes a receipt and a public Proof Card with the score, five tiles, a quote, your practice photo, the elo wordmark and a Mon to Sun practice strip. Share or download the card as a PNG from the web.
+- **Proof Cards.** Every scored proof becomes a receipt and a public Proof Card with the score, five tiles, a quote, your practice photo, the elo wordmark and a Mon to Sun daily Elo strip. Share or download the card as a PNG from the web.
 - **Crews and a fair Season League.** Crews hold 2 to 8 members. Each five-day Season combines Proof Quality (55%), Consistency (40%) and Growth Index (5%). Cheer a proof, vouch for a Crewmate when Ollie asks for a second look, or flag something that looks off.
 - **Ollie chat that acts.** Ask Ollie to change your plan, switch today's skill, update your focus, add a skill or log practice. Ollie confirms only after the action is saved.
 - **Reading extras.** A Reading or Books skill adds a bookshelf, Open Library search, reading pace and optional Crew visibility.
@@ -80,7 +80,7 @@ All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin)
 
 ## Proof Cards
 
-Every scored proof becomes a public card at `/share/<code>`, with your practice photo, Proof Score, five tiles, the quoted line, your streak and a Mon to Sun week strip. Practised days show +, missed and rest days show ×, and later days stay open. The elo wordmark sits inside the card, and a footer QR code opens the GitHub repo. Share it with your Crew, send the link anywhere, or download it as a PNG from the web.
+Every scored proof becomes a public card at `/share/<code>`, with your practice photo, Proof Score, five tiles, the quoted line, your streak, your Elo rating and a Mon to Sun strip of daily Elo changes. Rated days show signed changes (+ or −) from the Elo ledger, missed scheduled days show miss, and rest or upcoming days stay open. The elo wordmark sits inside the card, and a footer QR code opens the GitHub repo. Share it with your Crew, send the link anywhere, or download it as a PNG from the web.
 
 ![Elo public Proof Card](design/assets/elo/readme/proof-card-web.png)
 
@@ -89,7 +89,7 @@ Every scored proof becomes a public card at `/share/<code>`, with your practice 
 - **Proof Score:** `10 * (Evidence + Explain + Struggle) / 6`. Each check is 0, 1 or 2, so scores are 0.0, 1.7, 3.3, 5.0, 6.7, 8.3 or 10.0. Rescue proofs (the 2-minute version) are capped at 6.0.
 - **Proof 5:** Show Up, Evidence, Explain, Struggle and Growth. Growth is feedback only and never enters the score.
 - **Season League:** 55% Proof Quality, 40% Consistency and 5% Growth Index over a five-day Season. A Baseline is your first full proof of the Season. Ranked scores need a Baseline and at least one full proof; Most Improved needs two ranked proofs after the Baseline.
-- **Skill Elo:** new skills start at 400. Each scored proof moves the rating with K=32 and a 100 floor against a par-1000 anchor.
+- **Skill Elo:** new skills start at 400. Each scored proof moves the rating with K=32 and a 100 floor against a par-1000 anchor. Proof Cards and Today skill cards show the latest Elo rating and a Mon to Sun strip of daily rating changes (positive or negative, rounded for display).
 
 In Hostel Crew, Aisha tops the seeded Season at 85.3 and takes Most Improved. All eight members have seven days of proofs and practice photos. Once 29 December closes and Tanvi's proof is vouched, the full table reads: Aisha 85.3, Rohan 78.5, Tanvi 75.3, Riya 69.5, Kabir 66.9, Meera 66.4, Arjun 65.0 and Isha 61.9. While the day is still open, the live Crew tab counts only ended days for Consistency, so a few scores show provisionally higher.
 

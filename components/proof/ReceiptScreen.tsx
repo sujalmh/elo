@@ -23,6 +23,7 @@ import {
 import { ProofFive } from './ProofFive';
 import { ShareCardModal, padIssue } from './ShareCardModal';
 import { ShareCardWeekStrip } from './ShareCardWeekStrip';
+import { EloWeekStrip } from './EloWeekStrip';
 import styles from './Receipt.module.css';
 
 export interface ReceiptScreenProps {
@@ -440,7 +441,18 @@ export function ReceiptScreen({
               <p className={styles.crewmateLine}>One Crew-mate can confirm this proof.</p>
             </div>
             <ProofFive pending animate={false} className={styles.cardFive} />
-            <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
+            {receipt.elo && receipt.elo.week.length === 7 ? (
+              <EloWeekStrip
+                week={receipt.elo.week}
+                rating={receipt.elo.rating}
+                todayDelta={receipt.elo.todayDelta}
+                label="Daily Elo"
+                className={styles.cardWeekStrip}
+                testId="receipt-elo-strip"
+              />
+            ) : (
+              <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
+            )}
             <div className={styles.crewmateFoot}>
               <span className={styles.issuedNo}>No. {padIssue(proof.issueNo)}</span>
               <RepoQr className={styles.qr} />
@@ -594,7 +606,18 @@ export function ReceiptScreen({
             </div>
           ) : null}
 
-          <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
+          {receipt.elo && receipt.elo.week.length === 7 ? (
+            <EloWeekStrip
+              week={receipt.elo.week}
+              rating={receipt.elo.rating}
+              todayDelta={receipt.elo.todayDelta}
+              label="Daily Elo"
+              className={styles.cardWeekStrip}
+              testId="receipt-elo-strip"
+            />
+          ) : (
+            <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
+          )}
 
           <CardFooter profileName={profileName} issueNo={proof.issueNo} />
         </CardShell>

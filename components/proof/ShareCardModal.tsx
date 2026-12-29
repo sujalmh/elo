@@ -152,6 +152,7 @@ export function ShareCardModal({
   const uncertain = proof.uncertain ?? null;
   const existingCard = receipt.share.card;
   const receiptWeek = receipt.week ?? null;
+  const receiptElo = receipt.elo ?? null;
 
   const savedQuote = existingCard?.preview?.quote?.trim() ?? '';
   const initial = useMemo(() => {
@@ -241,6 +242,7 @@ export function ShareCardModal({
   const beat = savedPreview?.beat ?? null;
   const previewWeek = savedPreview?.week ?? null;
   const week = previewWeek ?? receiptWeek;
+  const elo = savedPreview?.elo ?? receiptElo;
 
   /* Save the card (real mode) whenever the modal is open and the selection changes. */
   useEffect(() => {
@@ -664,7 +666,8 @@ export function ShareCardModal({
             dayNo={receipt.tracker.seasonDay ?? null}
             photoUrl={omitPhoto ? null : (receipt.practicePhotoUrl ?? null)}
             url={savedPreview?.url ?? (hasCardUrl ? cardUrl : null)}
-              week={week}
+            week={week}
+            elo={elo}
             />
             </div>
           </div>

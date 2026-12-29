@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { PAGES, type ProofGrid, type ShareCardWeekDay } from '@/lib/contracts';
+import { PAGES, type EloCardSummary, type ProofGrid, type ShareCardWeekDay } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button } from '@/components/ui/Button';
 import { ShareCardArtwork } from '@/components/proof/ShareCardArtwork';
@@ -22,14 +22,29 @@ const SAMPLE_GRID: ProofGrid = {
 };
 
 const SAMPLE_WEEK: ShareCardWeekDay[] = [
-  { dayIndex: 0, state: 'missed' },
-  { dayIndex: 1, state: 'missed' },
+  { dayIndex: 0, state: 'practised' },
+  { dayIndex: 1, state: 'practised' },
   { dayIndex: 2, state: 'practised' },
   { dayIndex: 3, state: 'practised' },
   { dayIndex: 4, state: 'practised' },
-  { dayIndex: 5, state: 'practised' },
+  { dayIndex: 5, state: 'rest' },
   { dayIndex: 6, state: 'upcoming' },
 ];
+
+/* Sample ago: positive and negative daily Elo deltas, with Friday's proof as today. */
+const SAMPLE_ELO: EloCardSummary = {
+  rating: 1035,
+  todayDelta: 16,
+  week: [
+    { dayIndex: 0, state: 'rated', delta: 11 },
+    { dayIndex: 1, state: 'rated', delta: 1 },
+    { dayIndex: 2, state: 'rated', delta: -5 },
+    { dayIndex: 3, state: 'rated', delta: -10 },
+    { dayIndex: 4, state: 'rated', delta: 16, today: true },
+    { dayIndex: 5, state: 'rest', delta: null },
+    { dayIndex: 6, state: 'upcoming', delta: null },
+  ],
+};
 
 const PROOF_FIVE = [
   { label: 'Show Up', value: 2 as const },
@@ -174,6 +189,7 @@ function SampleProofCard({ compact = false }: { compact?: boolean }) {
       photoUrl="/art/practice-placeholder.jpg"
       url="https://elo-lyart-ten.vercel.app/share/sample"
       week={SAMPLE_WEEK}
+      elo={SAMPLE_ELO}
       framed={false}
       className={compact ? styles.showcaseCard : styles.heroCard}
     />

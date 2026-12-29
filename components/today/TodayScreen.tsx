@@ -44,6 +44,7 @@ import {
 import { OllieDailyBrief } from './OllieDailyBrief';
 import { parseRescueLogQuery } from './todayLogQuery';
 import { WeekStatusStrip } from './WeekStatusStrip';
+import { EloWeekStrip } from '@/components/proof/EloWeekStrip';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
   formatPreferredTime,
@@ -987,12 +988,22 @@ export function TodayScreen({
           </svg>
         </button>
 
-        <WeekStatusStrip
-          skill={skill}
-          proofDate={today.proofDate}
-          tint={cardVisual.soft}
-          testIdPrefix="today-week"
-        />
+        {skill.eloWeek && skill.eloWeek.length === 7 ? (
+          <EloWeekStrip
+            week={skill.eloWeek}
+            label={`${skill.name} daily Elo`}
+            tint={cardVisual.soft}
+            compact
+            testId={`today-elo-${skill.id}`}
+          />
+        ) : (
+          <WeekStatusStrip
+            skill={skill}
+            proofDate={today.proofDate}
+            tint={cardVisual.soft}
+            testIdPrefix="today-week"
+          />
+        )}
 
         <div className={styles.skillBody}>
           <div className={styles.miniRow}>
@@ -1024,6 +1035,15 @@ export function TodayScreen({
               <div className={styles.miniValRow}>
                 <span className={styles.miniValue}>{ratingNum}</span>
                 <span className={styles.miniUnit}>{rankText}</span>
+                {cardElo?.delta ? (
+                  <span
+                    className={styles.miniDelta}
+                    data-up={cardElo.up ? 'true' : 'false'}
+                    data-testid={`shelf-elo-delta-${skill.id}`}
+                  >
+                    {cardElo.delta}
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>

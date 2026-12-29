@@ -246,6 +246,21 @@
   white-space: nowrap;
 }
 
+.miniDelta {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #145c3d;
+  font-variant-numeric: tabular-nums;
+}
+
+.miniDelta[data-up='false'] {
+  color: var(--vermilion-deep, #c7361c);
+}
+
 .cardCta {
   display: flex;
   align-items: center;

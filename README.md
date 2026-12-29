@@ -7,9 +7,7 @@
 
   Pick a skill, log what you practised, tell Ollie about it in your own voice, and get a rated Proof Card to share with your Crew.
 
-  [Live app](https://elo-lyart-ten.vercel.app) · [Android APK](https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview) · [How it works](https://elo-lyart-ten.vercel.app/how-it-works) · [Proof Card](https://elo-lyart-ten.vercel.app/share/YGemxMNcR18I7McZ)
-
-  **Demo video:** _link added before final submission_
+  [Live app](https://elo-lyart-ten.vercel.app) · [Demo video](https://youtu.be/Ht_jIOx7erQ) · [Android APK](https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview) · [How it works](https://elo-lyart-ten.vercel.app/how-it-works) · [Proof Card](https://elo-lyart-ten.vercel.app/share/YGemxMNcR18I7McZ)
 
   <img src="design/assets/elo/readme/hero.png" alt="Elo landing hero with the interactive Today skill deck" width="100%" />
 </div>
@@ -17,6 +15,12 @@
 Elo turns practice into a daily proof. Name a skill, spend a few minutes on it, tell Ollie what you did, and get a rated Proof Card. Small friend groups compete in a five-day Season League that rewards steady practice and honest explanation, not one loud day.
 
 Built for the **Sarvam AI Year-End Hackathon 2026**, Track T4: Learn a New Skill.
+
+## Watch the demo
+
+[![Watch the Elo demo video on YouTube](design/assets/elo/readme/video-thumbnail.png)](https://youtu.be/Ht_jIOx7erQ)
+
+Onboarding, practice, a voice proof, the Proof Card, Crew and Ollie in under 90 seconds.
 
 ## On the web
 

@@ -123,11 +123,11 @@ export default function LogPracticeScreen() {
   const [chosenId, setChosenId] = useState<string>(initialSkill?.id ?? '');
   const [minutesTouched, setMinutesTouched] = useState(false);
   const [minutes, setMinutes] = useState<number>(() => {
+    if (params.rescue === '1') return Math.max(2, today?.twoMinPlan.minutes ?? 2);
     const initialScheduled = initialSkill
       ? isScheduledToday(initialSkill, today?.skillId, today?.isScheduled ?? true)
       : true;
     if (!initialScheduled) return initialSkill?.plan.minutesTarget ?? 20;
-    if (params.rescue === '1') return Math.max(2, today?.twoMinPlan.minutes ?? 2);
     return initialSkill?.plan.minutesTarget ?? 20;
   });
   const [note, setNote] = useState('');
@@ -180,6 +180,7 @@ export default function LogPracticeScreen() {
     },
     [],
   );
+  const noteSaveBlocked = transcribingNote || mic.phase !== 'idle';
 
   const chosen = skills.find((s) => s.id === chosenId) ?? initialSkill;
   const readingKey = chosen?.id ?? '';
@@ -277,7 +278,7 @@ export default function LogPracticeScreen() {
   };
 
   const submit = async () => {
-    if (busy) return;
+    if (busy || noteSaveBlocked) return;
     setError(null);
     const finalMinutes = mode === 'rescue' ? rescueMinutes : minutes;
     setBusy(true);
@@ -307,8 +308,13 @@ export default function LogPracticeScreen() {
           photoWarning = `Saved, but the photo didn’t upload (${errorMessage(err)}).`;
         }
       }
+      /* Include the signed practice photo in the refreshed Crew practice feed. */
+      invalidateCrewOverview();
       const skillName = res.skillName?.trim() || chosen.name;
       if (res.isExtraPractice) {
+        noteVoiceSeqRef.current += 1;
+        void mic.cancel();
+        setTranscribingNote(false);
         setDone({ minutes: finalMinutes, skillName, photoWarning });
         setBusy(false);
         return;
@@ -655,7 +661,7 @@ export default function LogPracticeScreen() {
             }
             onPress={() => void submit()}
             loading={busy}
-            disabled={transcribingNote && !note.trim()}
+            disabled={noteSaveBlocked}
             style={{ marginTop: 16 }}
           />
         </ScrollView>

@@ -1260,7 +1260,7 @@
   "OLLIE IS SPEAKING…": "Ollie বলছে…",
   "PROOF SCORE": "প্রুফ স্কোর",
   "YOUR SKILL": "আপনার দক্ষতা",
-  "{0} of {1} this week": "{1} মিনিটের মধ্যে {0} এই সপ্তাহে",
+  "{0} of {1} this week": "এই সপ্তাহে: {0} / {1}",
   "Planned at {0} · {1} min": "নির্ধারিত: {0} · {1} মিনিট",
   "{0} min before": "{0} মিনিট আগে",
   "practice day": "অনুশীলন দিন",

@@ -55,7 +55,9 @@ export function defaultProposal(): OnboardingProposal {
 export function sanitizeProposalPlan(
   raw: unknown,
   fallback: OnboardingProposal['plan'] = DEFAULT_ONBOARDING_PLAN,
+  options: { inheritCues?: boolean } = {},
 ): OnboardingProposal['plan'] {
+  const inheritCues = options.inheritCues !== false;
   const data = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const rawMinutes = typeof data.minutesTarget === 'number' ? data.minutesTarget : Number.NaN;
   const minutesTarget =
@@ -73,9 +75,9 @@ export function sanitizeProposalPlan(
       : fallback.preferredTime;
   const plan: OnboardingProposal['plan'] = { minutesTarget, daysOfWeek, preferredTime };
   if (typeof data.cueAfter === 'string' && data.cueAfter.trim() !== '') plan.cueAfter = data.cueAfter.slice(0, 80);
-  else if (fallback.cueAfter) plan.cueAfter = fallback.cueAfter;
+  else if (inheritCues && fallback.cueAfter) plan.cueAfter = fallback.cueAfter;
   if (typeof data.cuePlace === 'string' && data.cuePlace.trim() !== '') plan.cuePlace = data.cuePlace.slice(0, 80);
-  else if (fallback.cuePlace) plan.cuePlace = fallback.cuePlace;
+  else if (inheritCues && fallback.cuePlace) plan.cuePlace = fallback.cuePlace;
   return plan;
 }
 
@@ -97,7 +99,7 @@ export function normalizeProposal(raw: unknown): OnboardingProposal | null {
         typeof item.focus === 'string' && item.focus.trim() !== '' ? item.focus.trim().slice(0, 300) : null;
       skills.push(
         item.plan && typeof item.plan === 'object'
-          ? { name, declaredLevel, focus, plan: sanitizeProposalPlan(item.plan, plan) }
+          ? { name, declaredLevel, focus, plan: sanitizeProposalPlan(item.plan, plan, { inheritCues: false }) }
           : { name, declaredLevel, focus },
       );
       if (skills.length >= MAX_SKILLS) break;
@@ -118,20 +120,20 @@ export function mergeProposal(
 ): OnboardingProposal {
   const base = current ?? defaultProposal();
   if (!incoming) return base;
-  const plan = sanitizeProposalPlan(incoming.plan, base.plan);
+  const plan = sanitizeProposalPlan(incoming.plan, base.plan, { inheritCues: false });
   if (incoming.skills.length > 0) {
     const priorByName = new Map(base.skills.map((skill) => [skill.name.toLowerCase(), skill]));
     const skills = incoming.skills.slice(0, MAX_SKILLS).map((skill) => {
       const priorPlan = priorByName.get(skill.name.toLowerCase())?.plan;
-      const incomingPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan) : null;
-      const nextPlan = incomingPlan ?? (priorPlan ? sanitizeProposalPlan(priorPlan, plan) : null);
+      const incomingPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan, { inheritCues: false }) : null;
+      const nextPlan = incomingPlan ?? (priorPlan ? sanitizeProposalPlan(priorPlan, plan, { inheritCues: false }) : null);
       return nextPlan ? { ...skill, plan: nextPlan } : skill;
     });
     return { skills, plan };
   }
   return {
     skills: base.skills.map((skill) => {
-      const ownPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan) : null;
+      const ownPlan = skill.plan ? sanitizeProposalPlan(skill.plan, plan, { inheritCues: false }) : null;
       return ownPlan ? { ...skill, plan: ownPlan } : skill;
     }),
     plan,
@@ -365,7 +367,7 @@ export function extractProposalLocally(current: OnboardingProposal | null, text:
   const plan = sanitizeProposalPlan(base.plan, DEFAULT_ONBOARDING_PLAN);
   const proposal: OnboardingProposal = {
     skills: skills.map((skill) => {
-      if (skill.plan) return { ...skill, plan: sanitizeProposalPlan(skill.plan, plan) };
+      if (skill.plan) return { ...skill, plan: sanitizeProposalPlan(skill.plan, plan, { inheritCues: false }) };
       return { ...skill, plan: { ...plan, daysOfWeek: [...plan.daysOfWeek] } };
     }),
     plan,

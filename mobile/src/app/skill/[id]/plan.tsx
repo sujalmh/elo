@@ -126,8 +126,6 @@ export default function SkillPlanScreen() {
   const plan = cleanPlan(rawPlan);
   const ifThen = rawPlan.ifThenText?.trim() || buildIfThenText(skill.name, plan);
   const practiceDays = DAY_TOGGLES.filter((day) => plan.daysOfWeek[day.index] === true).length;
-  const isTodayFocus =
-    bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
   const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
   const twoMinTitle =
     overview.twoMinPlan.minutes === 2
@@ -211,11 +209,7 @@ export default function SkillPlanScreen() {
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() =>
-              router.push(
-                `/log?skillId=${encodeURIComponent(skill.id)}${isTodayFocus ? '&rescue=1' : ''}` as never,
-              )
-            }
+            onPress={() => router.push(`/log?skillId=${encodeURIComponent(skill.id)}&rescue=1` as never)}
             style={styles.twoMinLink}
             hitSlop={12}
           >

@@ -451,8 +451,6 @@ export default function SkillOverviewScreen() {
       ? 'marigold'
       : 'neutral';
   const focusMilestone = skill.focusMilestone.trim();
-  const isTodayFocus =
-    bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
   const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
   const twoMinTitle =
     overview.twoMinPlan.minutes === 2
@@ -626,9 +624,7 @@ export default function SkillOverviewScreen() {
                 testID="skill-overview-2min"
                 accessibilityRole="button"
                 onPress={() =>
-                  router.push(
-                    `/log?skillId=${encodeURIComponent(skill.id)}${isTodayFocus ? '&rescue=1' : ''}` as never,
-                  )
+                  router.push(`/log?skillId=${encodeURIComponent(skill.id)}&rescue=1` as never)
                 }
                 style={styles.twoMinLink}
                 hitSlop={12}

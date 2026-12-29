@@ -674,7 +674,16 @@ export default function YouScreen() {
                 setOllieLang(lang);
                 setLanguage(lang);
                 setProfileNotice(null);
+                setProfileError(null);
                 setLangOpen(false);
+                if (lang !== profile.ollieLang) {
+                  /* Persist immediately so the choice survives an app restart even without Save profile. */
+                  void updateProfile({ ollieLang: lang })
+                    .then(() => refreshBootstrap())
+                    .catch((err) => {
+                      setProfileError(errorMessage(err));
+                    });
+                }
               }}
               style={[styles.langOption, selected && styles.langOptionOn]}
             >

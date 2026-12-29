@@ -94,6 +94,8 @@ function slugify(name: string): string {
 function plansEqual(a: SkillPlan, b: SkillPlan): boolean {
   if (a.minutesTarget !== b.minutesTarget) return false;
   if (a.preferredTime !== b.preferredTime) return false;
+  if ((a.cueAfter ?? '').trim() !== (b.cueAfter ?? '').trim()) return false;
+  if ((a.cuePlace ?? '').trim() !== (b.cuePlace ?? '').trim()) return false;
   for (let i = 0; i < 7; i += 1) {
     if (Boolean(a.daysOfWeek[i]) !== Boolean(b.daysOfWeek[i])) return false;
   }
@@ -168,6 +170,7 @@ function PlanSkillRow({
   plan,
   reducedMotion,
   exiting = false,
+  disabled = false,
   onPress,
 }: {
   skill: OnboardingProposal['skills'][number];
@@ -175,6 +178,7 @@ function PlanSkillRow({
   plan: SkillPlan;
   reducedMotion: boolean;
   exiting?: boolean;
+  disabled?: boolean;
   onPress: () => void;
 }) {
   const t = useT();
@@ -257,9 +261,15 @@ function PlanSkillRow({
   const visual = skillVisualFor(skill.name);
   const slug = slugify(skill.name);
   const summary = formatScheduleSummary(plan, t);
+  /* Collapse clipping applies only to exiting rows, so live rows never clip shadows or large text. */
   const rowWrapStyle = {
-    maxHeight: exit.interpolate({ inputRange: [0, 1], outputRange: [140, 0] }),
-    marginBottom: exit.interpolate({ inputRange: [0, 1], outputRange: [layout.cardGap, 0] }),
+    ...(exiting
+      ? {
+          maxHeight: exit.interpolate({ inputRange: [0, 1], outputRange: [160, 0] }),
+          marginBottom: exit.interpolate({ inputRange: [0, 1], outputRange: [layout.cardGap, 0] }),
+          overflow: 'hidden' as const,
+        }
+      : { marginBottom: layout.cardGap }),
     opacity: enter,
     transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
   };
@@ -271,7 +281,7 @@ function PlanSkillRow({
         accessibilityRole="button"
         accessibilityLabel={`${t('Edit')} ${skill.name} — ${summary}`}
         onPress={onPress}
-        disabled={exiting}
+        disabled={exiting || disabled}
         style={({ pressed }) => [
           styles.skillRow,
           { backgroundColor: visual.soft },
@@ -924,6 +934,7 @@ export default function OnboardingScreen() {
                     index={index}
                     plan={planFor(skill.name)}
                     reducedMotion={reducedMotion}
+                    disabled={sending || transcribing}
                     onPress={() => openSchedule(skill.name, skill.declaredLevel)}
                   />
                 ))}
@@ -1219,7 +1230,7 @@ const styles = StyleSheet.create({
   planHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
   planKicker: { fontFamily: fonts.bold, fontSize: 10.5, letterSpacing: 1.2, color: colors.vermilionDeep },
   planTitle: { fontFamily: fonts.display, fontWeight: '700', fontSize: 19, lineHeight: 23, color: colors.ink, marginTop: 1 },
-  skillRowWrap: { overflow: 'hidden' },
+  skillRowWrap: {},
   skillRow: {
     flexDirection: 'row',
     alignItems: 'center',

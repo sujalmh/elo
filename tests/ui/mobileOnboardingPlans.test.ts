@@ -59,6 +59,31 @@ describe('mobile onboarding per-skill plans', () => {
     expect(merged.skills.find((s) => s.name === 'Workout')?.plan?.minutesTarget).toBe(40);
   });
 
+  it('does not resurrect cues cleared on a per-skill or shared plan', () => {
+    const parsed = normalizeProposal({
+      plan: { ...sharedPlan, cueAfter: 'after dinner', cuePlace: 'my desk' },
+      skills: [
+        { name: 'Python', declaredLevel: 'some', plan: pythonPlan },
+        { name: 'Workout', declaredLevel: 'new', plan: { ...workoutPlan, cueAfter: 'after lunch' } },
+      ],
+    });
+    expect(parsed?.skills[0]?.plan?.cueAfter).toBeUndefined();
+    expect(parsed?.skills[0]?.plan?.cuePlace).toBeUndefined();
+    expect(parsed?.skills[1]?.plan?.cueAfter).toBe('after lunch');
+    const incoming = normalizeProposal({
+      plan: sharedPlan,
+      skills: [
+        { name: 'Python', declaredLevel: 'some' },
+        { name: 'Workout', declaredLevel: 'new', plan: workoutPlan },
+      ],
+    });
+    const merged = mergeProposal(parsed, incoming);
+    expect(merged.plan.cueAfter).toBeUndefined();
+    expect(merged.plan.cuePlace).toBeUndefined();
+    expect(merged.skills.find((s) => s.name === 'Workout')?.plan?.cueAfter).toBeUndefined();
+    expect(merged.skills.find((s) => s.name === 'Python')?.plan).toEqual(pythonPlan);
+  });
+
   it('local fallback extractor gives new skills the shared plan and keeps existing plans', () => {
     const current = normalizeProposal({
       plan: sharedPlan,

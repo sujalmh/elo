@@ -69,8 +69,9 @@ export function memberDayStatus(
       word: 'Rescue',
     };
   }
+  /* Bonus practice on a rest day is still a rest day here (matches web's "Resting today"). */
   const loggedPractice = (practiceFeed ?? []).some(
-    (item) => item.userId === userId && (!proofDate || item.proofDate === proofDate),
+    (item) => item.userId === userId && !item.isBonus && (!proofDate || item.proofDate === proofDate),
   );
   if (loggedPractice) {
     return { badge: 'Logged', tone: 'indigo', ringColor: colors.butter, word: 'Logged' };

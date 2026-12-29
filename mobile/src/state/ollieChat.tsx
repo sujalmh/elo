@@ -116,13 +116,16 @@ const ACTION_COPY: Record<string, { working: string; done: string }> = {
 
 function describeAction(action: OllieActionSummary): OllieChatActionState {
   const detail = typeof action.detail === 'string' && action.detail.trim() ? action.detail.trim() : '';
-  const copy = ACTION_COPY[action.type] ?? { working: 'Applying', done: 'Applied' };
+  const alreadyLogged = action.type === 'log_practice' && /^Already logged\b/i.test(detail);
+  const copy = alreadyLogged
+    ? { working: 'Already logged', done: 'Already logged' }
+    : ACTION_COPY[action.type] ?? { working: 'Applying', done: 'Applied' };
   const failed = action.type === 'error';
   return {
     type: action.type,
-    label: failed ? copy.done : copy.working,
+    label: failed || alreadyLogged ? copy.done : copy.working,
     detail: detail || copy.done,
-    state: failed ? 'done' : 'working',
+    state: failed || alreadyLogged ? 'done' : 'working',
     ...(failed ? { error: true } : {}),
   };
 }

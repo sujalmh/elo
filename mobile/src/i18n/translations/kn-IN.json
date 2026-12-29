@@ -1260,7 +1260,7 @@
   "OLLIE IS SPEAKING…": "Ollie ಮಾತನಾಡುತ್ತಿದ್ದಾನೆ…",
   "PROOF SCORE": "ಪ್ರೂಫ್ ಸ್ಕೋರ್",
   "YOUR SKILL": "ನಿಮ್ಮ ಕೌಶಲ್ಯ",
-  "{0} of {1} this week": "{1} ನಿಮಿಷಗಳಲ್ಲಿ {0} ಈ ವಾರ",
+  "{0} of {1} this week": "ಈ ವಾರ: {0} / {1}",
   "Planned at {0} · {1} min": "ನಿಗದಿತ: {0} · {1} ನಿಮಿಷ",
   "{0} min before": "{0} ನಿಮಿಷ ಮೊದಲು",
   "practice day": "ಅಭ್ಯಾಸ ದಿನ",

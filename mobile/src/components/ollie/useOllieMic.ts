@@ -48,6 +48,8 @@ export function useOllieMic({
   const [phase, setPhase] = useState<OllieMicPhase>('idle');
   const [error, setError] = useState<string | null>(null);
   const phaseRef = useRef<OllieMicPhase>('idle');
+  /** False once the component unmounts, so in-flight permission/prepare/stop never touch a dead mic. */
+  const aliveRef = useRef(true);
   const deniedMessage = messages?.denied ?? DEFAULT_MIC_MESSAGES.denied;
   const startFailedMessage = messages?.startFailed ?? DEFAULT_MIC_MESSAGES.startFailed;
   const saveFailedMessage = messages?.saveFailed ?? DEFAULT_MIC_MESSAGES.saveFailed;
@@ -55,9 +57,11 @@ export function useOllieMic({
 
   const clearError = useCallback(() => setError(null), []);
 
-  // Release the microphone when the sheet closes / unmounts.
-  useEffect(
-    () => () => {
+  // Release the microphone when the sheet closes / unmounts (including while still requesting).
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
       try {
         if (phaseRef.current === 'recording' || phaseRef.current === 'stopping') {
           void recorder.stop().catch(() => {});
@@ -65,10 +69,10 @@ export function useOllieMic({
       } catch {
         // recorder may not be prepared
       }
+      phaseRef.current = 'idle';
       void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
-    },
-    [recorder],
-  );
+    };
+  }, [recorder]);
 
   const start = useCallback(async () => {
     if (phaseRef.current === 'requesting' || phaseRef.current === 'recording' || phaseRef.current === 'stopping') {
@@ -79,6 +83,10 @@ export function useOllieMic({
     setPhase('requesting');
     try {
       const perm = await requestRecordingPermissionsAsync();
+      if (!aliveRef.current) {
+        phaseRef.current = 'idle';
+        return;
+      }
       if (!perm.granted) {
         setError(deniedMessage);
         phaseRef.current = 'idle';
@@ -86,14 +94,32 @@ export function useOllieMic({
         return;
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (!aliveRef.current) {
+        phaseRef.current = 'idle';
+        void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+        return;
+      }
       await recorder.prepareToRecordAsync();
+      if (!aliveRef.current) {
+        phaseRef.current = 'idle';
+        void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+        return;
+      }
       recorder.record();
+      if (!aliveRef.current) {
+        // Unmounted in the tiny window between prepare and record: stop immediately.
+        void recorder.stop().catch(() => {});
+        phaseRef.current = 'idle';
+        return;
+      }
       phaseRef.current = 'recording';
       setPhase('recording');
     } catch {
-      setError(startFailedMessage);
       phaseRef.current = 'idle';
-      setPhase('idle');
+      if (aliveRef.current) {
+        setError(startFailedMessage);
+        setPhase('idle');
+      }
     }
   }, [deniedMessage, recorder, startFailedMessage]);
 
@@ -109,6 +135,7 @@ export function useOllieMic({
       void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
       const uri = recorder.uri;
       phaseRef.current = 'idle';
+      if (!aliveRef.current) return;
       setPhase('idle');
       if (!uri) {
         setError(saveFailedMessage);
@@ -121,13 +148,17 @@ export function useOllieMic({
       onRecorded({ uri, durationMs: elapsed });
     } catch {
       phaseRef.current = 'idle';
-      setPhase('idle');
-      setError(saveFailedMessage);
+      if (aliveRef.current) {
+        setPhase('idle');
+        setError(saveFailedMessage);
+      }
     }
   }, [onRecorded, recorder, recorderState.durationMillis, saveFailedMessage, tooShortMessage]);
 
   const cancel = useCallback(async () => {
-    if (phaseRef.current === 'recording') {
+    const wasActive = phaseRef.current === 'recording' || phaseRef.current === 'stopping';
+    phaseRef.current = 'idle';
+    if (wasActive) {
       try {
         await recorder.stop();
       } catch {
@@ -135,9 +166,10 @@ export function useOllieMic({
       }
       void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
     }
-    phaseRef.current = 'idle';
-    setPhase('idle');
-    setError(null);
+    if (aliveRef.current) {
+      setPhase('idle');
+      setError(null);
+    }
   }, [recorder]);
 
   // Auto-stop at the maximum clip length.

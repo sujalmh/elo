@@ -7,6 +7,7 @@ import { Ribbon } from '@/components/ui/Ribbon';
 import { Seal } from '@/components/ui/Seal';
 import { Owl } from '@/components/brand/Owl';
 import { PracticeArch } from '@/components/brand/PracticeArch';
+import { RepoQr } from '@/components/brand/RepoQr';
 import { Wordmark } from '@/components/brand/Wordmark';
 import {
   API,
@@ -20,7 +21,7 @@ import {
   type ReceiptResponse,
 } from '@/lib/contracts';
 import { ProofFive } from './ProofFive';
-import { Barcode, ShareCardModal, padIssue } from './ShareCardModal';
+import { ShareCardModal, padIssue } from './ShareCardModal';
 import { ShareCardWeekStrip } from './ShareCardWeekStrip';
 import styles from './Receipt.module.css';
 
@@ -328,7 +329,7 @@ function CardFooter({
             <span className={styles.issuedNo}>No. {padIssue(issueNo)}</span>
           </div>
         </div>
-        <Barcode className={styles.barcode} />
+        <RepoQr className={styles.qr} />
       </div>
       <div className={styles.cardBrandRow}>
         <Wordmark tone="ink" className={styles.cardBrandWordmark} />
@@ -442,7 +443,7 @@ export function ReceiptScreen({
             <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
             <div className={styles.crewmateFoot}>
               <span className={styles.issuedNo}>No. {padIssue(proof.issueNo)}</span>
-              <Barcode className={styles.barcode} />
+              <RepoQr className={styles.qr} />
             </div>
           </CardShell>
 

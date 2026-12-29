@@ -375,18 +375,9 @@
   color: #4f4a66;
 }
 
-.barcode {
-  display: block;
-  flex-shrink: 0;
-  width: 52px;
-  height: 24px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--ink, #1b1a2f) 0 2px,
-    transparent 2px 4px,
-    var(--ink, #1b1a2f) 4px 5px,
-    transparent 5px 8px
-  );
+.qr {
+  width: 48px;
+  height: 48px;
 }
 
 .streakFoot {

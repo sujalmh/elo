@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ProofGrid, UncertainFlags } from '@/lib/contracts';
 import { Owl } from '@/components/brand/Owl';
+import { RepoQr } from '@/components/brand/RepoQr';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Ribbon } from '@/components/ui/Ribbon';
 import { Seal } from '@/components/ui/Seal';
@@ -173,7 +174,7 @@ export function ShareCardArtwork({
               ) : null}
             </span>
           </div>
-          <span className={styles.barcode} aria-hidden="true" />
+          <RepoQr className={styles.qr} />
         </div>
 
         <div className={styles.streakFoot}>

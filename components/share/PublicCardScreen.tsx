@@ -6,6 +6,7 @@ import {
   type ShareCardData,
 } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { RepoQr } from '@/components/brand/RepoQr';
 import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
 import { PracticeArch } from '@/components/brand/PracticeArch';
 import { ProofFive } from '@/components/proof/ProofFive';
@@ -35,34 +36,6 @@ function formatProofDate(proofDate: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(date);
-}
-
-/** Decorative barcode — same sketch-board footer feel as the Marked Card. */
-function CardBarcode({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      width="68"
-      height="32"
-      viewBox="0 0 68 32"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect x="2" y="2" width="3" height="28" fill="#1B1A2F" />
-      <rect x="7" y="2" width="1.5" height="28" fill="#1B1A2F" />
-      <rect x="11" y="2" width="4" height="26" fill="#1B1A2F" />
-      <rect x="18" y="2" width="2" height="28" fill="#1B1A2F" />
-      <rect x="22" y="2" width="1.5" height="25" fill="#1B1A2F" />
-      <rect x="26" y="2" width="3.5" height="28" fill="#1B1A2F" />
-      <rect x="32" y="2" width="2" height="27" fill="#1B1A2F" />
-      <rect x="36" y="2" width="4.5" height="28" fill="#1B1A2F" />
-      <rect x="43" y="2" width="1.5" height="26" fill="#1B1A2F" />
-      <rect x="47" y="2" width="3" height="28" fill="#1B1A2F" />
-      <rect x="52" y="2" width="2" height="27" fill="#1B1A2F" />
-      <rect x="56" y="2" width="4" height="28" fill="#1B1A2F" />
-      <rect x="63" y="2" width="2.5" height="28" fill="#1B1A2F" />
-    </svg>
-  );
 }
 
 function CornerFlourish({ className }: { className?: string }) {
@@ -290,7 +263,7 @@ function CardScreen({ card }: { card: ShareCardData }) {
                   <span className={styles.issuedMain}>Issued to {card.sharerName}</span>
                   <span className={styles.issuedNo}>Proof Day {dateLabel}</span>
                 </div>
-                <CardBarcode className={styles.barcode} />
+                <RepoQr className={styles.qr} />
               </div>
               <div className={styles.cardBrandRow}>
                 <Wordmark tone="ink" className={styles.cardBrandWordmark} />

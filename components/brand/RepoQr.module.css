@@ -1,0 +1,30 @@
+.link {
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #fffdf7;
+  box-shadow: 0 0 0 1.5px rgba(27, 26, 47, 0.22);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.link:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1.5px rgba(27, 26, 47, 0.4),
+    0 2px 0 rgba(27, 26, 47, 0.35);
+}
+
+.link:focus-visible {
+  outline: 2.5px solid var(--marigold, #f6a723);
+  outline-offset: 2px;
+}
+
+.link svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

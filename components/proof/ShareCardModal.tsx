@@ -72,34 +72,6 @@ export function padIssue(issueNo: number): string {
   return String(Math.max(0, Math.round(issueNo))).padStart(2, '0');
 }
 
-/** Hand-drawn barcode (decorative) — matches the sketch-board card footer. */
-export function Barcode({ className }: { className?: string }) {
-  return (
-    <svg
-      className={className}
-      width="68"
-      height="32"
-      viewBox="0 0 68 32"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect x="2" y="2" width="3" height="28" fill="#1B1A2F" />
-      <rect x="7" y="2" width="1.5" height="28" fill="#1B1A2F" />
-      <rect x="11" y="2" width="4" height="26" fill="#1B1A2F" />
-      <rect x="18" y="2" width="2" height="28" fill="#1B1A2F" />
-      <rect x="22" y="2" width="1.5" height="25" fill="#1B1A2F" />
-      <rect x="26" y="2" width="3.5" height="28" fill="#1B1A2F" />
-      <rect x="32" y="2" width="2" height="27" fill="#1B1A2F" />
-      <rect x="36" y="2" width="4.5" height="28" fill="#1B1A2F" />
-      <rect x="43" y="2" width="1.5" height="26" fill="#1B1A2F" />
-      <rect x="47" y="2" width="3" height="28" fill="#1B1A2F" />
-      <rect x="52" y="2" width="2" height="27" fill="#1B1A2F" />
-      <rect x="56" y="2" width="4" height="28" fill="#1B1A2F" />
-      <rect x="63" y="2" width="2.5" height="28" fill="#1B1A2F" />
-    </svg>
-  );
-}
-
 function copyWithFallback(value: string): Promise<boolean> {
   return (async () => {
     try {

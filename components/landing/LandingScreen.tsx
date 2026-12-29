@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PAGES, type ProofGrid, type ShareCardWeekDay } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
@@ -82,6 +82,13 @@ const STACK = [
     role: 'Speaks',
     copy: 'Reads Ollie\'s prompts, replies and Proof Card notes aloud.',
   },
+];
+
+const MOBILE_DEMO_POINTS = [
+  'Ollie turns what you want to learn into a shelf of skills, days and times.',
+  'Today swipes between skills, with one tap to log practice.',
+  'Crew updates, cheers and the Season League stay in the same app.',
+  'Ask Ollie for a new practice time and the plan updates in chat.',
 ];
 
 const LANGUAGES = [
@@ -174,6 +181,46 @@ function SampleProofCard({ compact = false }: { compact?: boolean }) {
 
 export function LandingScreen() {
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [demoPaused, setDemoPaused] = useState(false);
+  const demoVideoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = demoVideoRef.current;
+    if (!video) return undefined;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncPaused = () => setDemoPaused(video.paused);
+    const applyMotionPreference = () => {
+      if (reducedMotion.matches) {
+        video.pause();
+        setDemoPaused(true);
+      } else {
+        void video.play().catch(() => setDemoPaused(true));
+      }
+    };
+    applyMotionPreference();
+    video.addEventListener('play', syncPaused);
+    video.addEventListener('pause', syncPaused);
+    reducedMotion.addEventListener('change', applyMotionPreference);
+    return () => {
+      video.removeEventListener('play', syncPaused);
+      video.removeEventListener('pause', syncPaused);
+      reducedMotion.removeEventListener('change', applyMotionPreference);
+    };
+  }, []);
+
+  const toggleDemo = () => {
+    const video = demoVideoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      void video
+        .play()
+        .then(() => setDemoPaused(false))
+        .catch(() => setDemoPaused(true));
+    } else {
+      video.pause();
+      setDemoPaused(true);
+    }
+  };
 
   return (
     <div className={styles.page}>
@@ -189,6 +236,9 @@ export function LandingScreen() {
             </a>
             <a href="#proof-card" className={styles.navLink}>
               Proof Card
+            </a>
+            <a href="#demo" className={styles.navLink}>
+              Demo
             </a>
             <a href="#android" className={styles.navLink}>
               Android
@@ -302,6 +352,71 @@ export function LandingScreen() {
             <div className={styles.showcaseArt}>
               <div className={styles.showcaseFrame}>
                 <SampleProofCard compact />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="demo" className={styles.sectionDemo} aria-labelledby="demo-title">
+        <div className={styles.sectionInner}>
+          <div className={styles.demoGrid}>
+            <div className={styles.demoCopy}>
+              <p className={styles.kickerLight}>Demo</p>
+              <h2 id="demo-title" className={styles.demoTitle}>
+                See the loop in motion
+              </h2>
+              <p className={styles.demoLead}>
+                A quick look at Elo on a phone. Ollie builds your shelf, Today keeps the
+                practice one tap away, Crew cheers the work and Ollie updates your plan in chat.
+              </p>
+              <ul className={styles.demoList}>
+                {MOBILE_DEMO_POINTS.map((point) => (
+                  <li key={point}>{point}</li>
+                ))}
+              </ul>
+              <div className={styles.demoCtas}>
+                <Button variant="primary" size="md" onClick={() => setAuthMode('signup')}>
+                  Start practising
+                </Button>
+                <a
+                  href={ANDROID_PREVIEW_URL}
+                  className={styles.demoLink}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Download Android APK
+                </a>
+              </div>
+            </div>
+
+            <div className={styles.demoStage}>
+              <div className={styles.phone}>
+                <video
+                  ref={demoVideoRef}
+                  className={styles.phoneVideo}
+                  muted
+                  loop
+                  playsInline
+                  autoPlay
+                  preload="metadata"
+                  poster="/media/elo-mobile-demo-poster.jpg"
+                  aria-label="Silent loop of the Elo mobile app: Ollie builds a skill plan, Today swipes between skills, Crew shows updates, and Ollie updates a practice time in chat."
+                >
+                  <source src="/media/elo-mobile-demo.mp4" type="video/mp4" />
+                </video>
+              </div>
+              <div className={styles.demoMeta}>
+                <span className={styles.demoMetaDot} aria-hidden="true" />
+                <span>Android app · 16 s silent loop</span>
+                <button
+                  type="button"
+                  className={styles.demoToggle}
+                  onClick={toggleDemo}
+                  aria-pressed={!demoPaused}
+                >
+                  {demoPaused ? 'Play demo' : 'Pause demo'}
+                </button>
               </div>
             </div>
           </div>

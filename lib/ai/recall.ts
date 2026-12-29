@@ -1,15 +1,15 @@
 // Server-only Cold Recall question generator.
 //
-// With ≥2 earlier scored proofs in the Season, ask the fallback LLM (DeepSeek primary, 105B
-// fallback) for 2 questions + expected facts grounded in those proofs (one strict repair per
-// model). With <2 earlier proofs (or any failure), use deterministic ladder warm-up questions.
-// Never throws on provider failure (guard errors propagate via client).
+// With ≥2 earlier scored proofs in the Season, ask the DeepSeek-only structured helper for 2
+// questions + expected facts grounded in those proofs (max 2 HTTP calls, bounded deadline).
+// With <2 earlier proofs (or any failure, including AI_DISABLED / budget guards), use
+// deterministic ladder warm-up questions so Cold Recall never blocks the daily proof flow.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Ladder } from '@/lib/contracts';
 import type { EventType, OllieLang } from '@/lib/domain/types';
 import { requireSarvamEnv } from '@/lib/env';
-import { callChatJson, chatModelSpecs, isGuardAppError, type ChatValidation } from '@/lib/sarvam/client';
+import { callChatJson, chatModelSpecs, type ChatValidation } from '@/lib/sarvam/client';
 import {
   PROMPTS_VERSION,
   RECALL_SCHEMA,
@@ -215,7 +215,8 @@ export async function generateRecallQuestions(
       schema: RECALL_SCHEMA,
       maxTokens: 900,
       temperature: 0.2,
-      timeoutMs: 8000,
+      timeoutMs: 7000,
+      deadlineMs: 15_000,
       validate: validateRawRecall,
     });
 
@@ -261,9 +262,8 @@ export async function generateRecallQuestions(
       promptVersion: PROMPTS_VERSION,
     };
   } catch (error) {
-    // Guard errors (ai_disabled / budget_guard / credits_exhausted) must reach the caller.
-    if (isGuardAppError(error)) throw error;
-    // Other failures (env missing, provider errors): serve the static ladder warm-up.
+    // Standardized guard semantics: Cold Recall degrades to the static ladder warm-up for
+    // AI_DISABLED / budget / quota / credits and provider failures alike.
     console.error('[ai/recall] fallback to ladder warm-up', {
       code: error instanceof Error && 'code' in error ? String((error as { code?: unknown }).code) : 'error',
     });

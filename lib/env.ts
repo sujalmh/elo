@@ -15,6 +15,7 @@ export type EnvVarName =
   | 'SUPABASE_SERVICE_ROLE_KEY'
   | 'SARVAM_API_KEY'
   | 'SARVAM_STT_MODEL'
+  | 'SARVAM_STRUCTURED_MODEL'
   | 'SARVAM_CHAT_MODEL'
   | 'SARVAM_FALLBACK_MODEL'
   | 'SARVAM_PRISM_MODEL'
@@ -24,6 +25,8 @@ export type EnvVarName =
   | 'CRON_SECRET'
   | 'AI_DISABLED'
   | 'DAILY_AI_BUDGET_INR'
+  | 'AI_USER_DAILY_BUDGET_INR'
+  | 'AI_USER_DAILY_REQUEST_LIMIT'
   | 'PRISM_VERIFY_THRESHOLD'
   | 'DEMO_SEED_ENABLED'
   | 'NEXT_PUBLIC_FIREBASE_API_KEY'
@@ -50,6 +53,8 @@ export interface Env {
   supabaseServiceRoleKey?: string;
   sarvamApiKey?: string;
   sarvamSttModel: string;
+  /** Optional DeepSeek-only structured chat override. */
+  sarvamStructuredModel?: string;
   sarvamChatModel: string;
   sarvamFallbackModel: string;
   sarvamPrismModel: string;
@@ -60,6 +65,9 @@ export interface Env {
   cronSecret?: string;
   aiDisabled: boolean;
   dailyAiBudgetInr: number;
+  /** Per-user Proof-Day AI budget (INR) and logical AI request cap. */
+  aiUserDailyBudgetInr: number;
+  aiUserDailyRequestLimit: number;
   prismVerifyThreshold: number;
   demoSeedEnabled: boolean;
   /** Public Firebase web config (the UI reads these directly; the server only needs the project id). */
@@ -130,6 +138,7 @@ const rawSchema = z.object({
   supabaseServiceRoleKey: z.string().min(1).optional(),
   sarvamApiKey: z.string().min(1).optional(),
   sarvamSttModel: z.string().min(1),
+  sarvamStructuredModel: z.string().min(1).optional(),
   sarvamChatModel: z.string().min(1),
   sarvamFallbackModel: z.string().min(1),
   sarvamPrismModel: z.string().min(1),
@@ -139,6 +148,8 @@ const rawSchema = z.object({
   cronSecret: z.string().optional(),
   aiDisabled: flagSchema,
   dailyAiBudgetInr: z.coerce.number().min(0),
+  aiUserDailyBudgetInr: z.coerce.number().min(0),
+  aiUserDailyRequestLimit: z.coerce.number().int().min(0),
   prismVerifyThreshold: z.coerce.number().min(0).max(1),
   demoSeedEnabled: flagSchema,
   nextPublicFirebaseApiKey: z.string().min(1).optional(),
@@ -155,6 +166,7 @@ const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
   supabaseServiceRoleKey: 'SUPABASE_SERVICE_ROLE_KEY',
   sarvamApiKey: 'SARVAM_API_KEY',
   sarvamSttModel: 'SARVAM_STT_MODEL',
+  sarvamStructuredModel: 'SARVAM_STRUCTURED_MODEL',
   sarvamChatModel: 'SARVAM_CHAT_MODEL',
   sarvamFallbackModel: 'SARVAM_FALLBACK_MODEL',
   sarvamPrismModel: 'SARVAM_PRISM_MODEL',
@@ -164,6 +176,8 @@ const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
   cronSecret: 'CRON_SECRET',
   aiDisabled: 'AI_DISABLED',
   dailyAiBudgetInr: 'DAILY_AI_BUDGET_INR',
+  aiUserDailyBudgetInr: 'AI_USER_DAILY_BUDGET_INR',
+  aiUserDailyRequestLimit: 'AI_USER_DAILY_REQUEST_LIMIT',
   prismVerifyThreshold: 'PRISM_VERIFY_THRESHOLD',
   demoSeedEnabled: 'DEMO_SEED_ENABLED',
   nextPublicFirebaseApiKey: 'NEXT_PUBLIC_FIREBASE_API_KEY',
@@ -181,7 +195,8 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     supabaseServiceRoleKey: text(source.SUPABASE_SERVICE_ROLE_KEY),
     sarvamApiKey: text(source.SARVAM_API_KEY),
     sarvamSttModel: text(source.SARVAM_STT_MODEL) ?? 'saaras:v4',
-    sarvamChatModel: text(source.SARVAM_CHAT_MODEL) ?? 'sarvam-105b',
+    sarvamStructuredModel: text(source.SARVAM_STRUCTURED_MODEL),
+    sarvamChatModel: text(source.SARVAM_CHAT_MODEL) ?? 'deepseekv4.1-flash-1214',
     sarvamFallbackModel: text(source.SARVAM_FALLBACK_MODEL) ?? 'deepseekv4.1-flash-1214',
     sarvamPrismModel: text(source.SARVAM_PRISM_MODEL) ?? 'sarvam-prism',
     sarvamTtsModel: text(source.SARVAM_TTS_MODEL) ?? 'bulbul:v4-flash',
@@ -190,6 +205,8 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     cronSecret: text(source.CRON_SECRET),
     aiDisabled: text(source.AI_DISABLED) ?? '0',
     dailyAiBudgetInr: text(source.DAILY_AI_BUDGET_INR) ?? '150',
+    aiUserDailyBudgetInr: text(source.AI_USER_DAILY_BUDGET_INR) ?? '25',
+    aiUserDailyRequestLimit: text(source.AI_USER_DAILY_REQUEST_LIMIT) ?? '120',
     prismVerifyThreshold: text(source.PRISM_VERIFY_THRESHOLD) ?? '0.70',
     demoSeedEnabled: text(source.DEMO_SEED_ENABLED) ?? '0',
     nextPublicFirebaseApiKey: text(source.NEXT_PUBLIC_FIREBASE_API_KEY),
@@ -214,6 +231,7 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     supabaseServiceRoleKey: v.supabaseServiceRoleKey,
     sarvamApiKey: v.sarvamApiKey,
     sarvamSttModel: v.sarvamSttModel,
+    sarvamStructuredModel: v.sarvamStructuredModel,
     sarvamChatModel: v.sarvamChatModel,
     sarvamFallbackModel: v.sarvamFallbackModel,
     sarvamPrismModel: v.sarvamPrismModel,
@@ -223,6 +241,8 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     cronSecret: v.cronSecret,
     aiDisabled: v.aiDisabled,
     dailyAiBudgetInr: v.dailyAiBudgetInr,
+    aiUserDailyBudgetInr: v.aiUserDailyBudgetInr,
+    aiUserDailyRequestLimit: v.aiUserDailyRequestLimit,
     prismVerifyThreshold: v.prismVerifyThreshold,
     demoSeedEnabled: v.demoSeedEnabled,
     firebaseApiKey: v.nextPublicFirebaseApiKey,
@@ -303,6 +323,7 @@ export function requireSupabaseAdminEnv(): { url: string; serviceRoleKey: string
 export interface SarvamEnv {
   apiKey: string;
   sttModel: string;
+  structuredModel?: string;
   chatModel: string;
   fallbackModel: string;
   prismModel: string;
@@ -310,6 +331,8 @@ export interface SarvamEnv {
   ttsSpeakersJson?: string;
   aiDisabled: boolean;
   dailyAiBudgetInr: number;
+  aiUserDailyBudgetInr: number;
+  aiUserDailyRequestLimit: number;
   prismVerifyThreshold: number;
 }
 
@@ -320,6 +343,7 @@ export function requireSarvamEnv(): SarvamEnv {
   return {
     apiKey: env.sarvamApiKey as string,
     sttModel: env.sarvamSttModel,
+    structuredModel: env.sarvamStructuredModel,
     chatModel: env.sarvamChatModel,
     fallbackModel: env.sarvamFallbackModel,
     prismModel: env.sarvamPrismModel,
@@ -327,6 +351,8 @@ export function requireSarvamEnv(): SarvamEnv {
     ttsSpeakersJson: env.sarvamTtsSpeakersJson,
     aiDisabled: env.aiDisabled,
     dailyAiBudgetInr: env.dailyAiBudgetInr,
+    aiUserDailyBudgetInr: env.aiUserDailyBudgetInr,
+    aiUserDailyRequestLimit: env.aiUserDailyRequestLimit,
     prismVerifyThreshold: env.prismVerifyThreshold,
   };
 }

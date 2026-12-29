@@ -339,6 +339,8 @@ export type ApiErrorCode =
   | 'quote_blocked'
   | 'credits_exhausted'
   | 'budget_guard'
+  | 'user_budget_guard'
+  | 'user_quota_guard'
   | 'ai_disabled'
   | 'ai_unavailable'
   | 'vouch_unavailable'

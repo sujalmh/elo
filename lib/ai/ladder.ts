@@ -1,8 +1,9 @@
 // Server-only onboarding ladder generator.
 //
-// 105B primary (reasoning off), DeepSeek fallback; strict schema, one repair attempt per model,
-// 12s timeout. Any failure (or all 4 attempts) → deterministic template ladder (`source:'template'`),
-// so onboarding never breaks. Cached in-memory by normalized skill|level|minutes|language.
+// DeepSeek-only structured JSON (reasoning_effort "none"), strict schema, max 2 HTTP calls
+// (initial + one repair), bounded by the route deadline. Any failure → deterministic template
+// ladder (`source:'template'`), so onboarding never breaks. Only real AI ladders are cached;
+// deterministic templates are never cached (cheap to rebuild and never stale).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DeclaredLevel, Ladder, LadderLevel } from '@/lib/contracts';
@@ -25,8 +26,14 @@ export interface GenerateLadderInput {
   admin: SupabaseClient;
   userId: string;
   route: string;
+  /** Absolute epoch ms deadline for the AI call (shared by onboarding ladder waves). */
+  deadlineAt?: number;
+  /** Optional explicit per-attempt timeout override (ms). */
+  timeoutMs?: number;
 }
 
+export const LADDER_TIMEOUT_MS = 12_000;
+export const LADDER_DEADLINE_MS = 26_000;
 const MAX_CACHE_ENTRIES = 200;
 const ladderCache = new Map<string, Ladder>();
 
@@ -334,9 +341,14 @@ export async function generateLadder(input: GenerateLadderInput): Promise<Ladder
     minutes: input.minutes,
     language: input.language,
   };
+  const deadlineAt = input.deadlineAt ?? Date.now() + LADDER_DEADLINE_MS;
 
   try {
+    if (deadlineAt - Date.now() < 1000) {
+      return buildTemplateLadder(templateInput);
+    }
     const env = requireSarvamEnv();
+    const remaining = deadlineAt - Date.now();
     const outcome = await callChatJson<RawLadder>({
       ctx: {
         admin: input.admin,
@@ -357,7 +369,8 @@ export async function generateLadder(input: GenerateLadderInput): Promise<Ladder
       schema: LADDER_SCHEMA,
       maxTokens: 1600,
       temperature: 0.4,
-      timeoutMs: 12000,
+      timeoutMs: input.timeoutMs ?? LADDER_TIMEOUT_MS,
+      deadlineMs: Math.max(1000, Math.min(remaining, LADDER_DEADLINE_MS)),
       validate: (parsed) => validateRawLadder(parsed, input.language),
     });
 
@@ -369,14 +382,13 @@ export async function generateLadder(input: GenerateLadderInput): Promise<Ladder
       }
     }
   } catch (error) {
-    // Guard errors (ai_disabled, budget_guard, credits_exhausted) still degrade to the template:
+    // Guard errors (ai_disabled / budget / quota / credits) still degrade to the template:
     // onboarding must never fail because AI did. Log only the code.
     console.error('[ai/ladder] fallback to template', {
       code: error instanceof Error && 'code' in error ? String((error as { code?: unknown }).code) : 'error',
     });
   }
 
-  const template = buildTemplateLadder(templateInput);
-  rememberLadder(key, template);
-  return template;
+  // Deterministic template fallbacks are intentionally NOT cached (no stale placeholders).
+  return buildTemplateLadder(templateInput);
 }

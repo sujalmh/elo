@@ -19,7 +19,6 @@ import { proofDateFor, seasonProofDatesFor } from '@/lib/scoring/calendar';
 import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
 import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
 import {
-  isGuardAppError,
   removeTtsAudio,
   signTtsAudio,
   storeTtsAudio,
@@ -121,13 +120,15 @@ async function synthesizeQuestionAudio(params: {
       text,
       languageCode: language,
       speaker,
-      timeoutMs: 6000,
+      timeoutMs: 5000,
+      deadlineMs: 10_500,
     });
     if (!outcome.ok || !outcome.audio) return null;
     const stored = await storeTtsAudio(params.admin, path, outcome.audio);
     return stored ? path : null;
-  } catch (error) {
-    if (isGuardAppError(error)) throw error;
+  } catch {
+    // Standardized guard semantics: question audio is optional, so AI_DISABLED/budget/quota
+    // and provider failures all degrade to text-only recall questions.
     return null;
   }
 }

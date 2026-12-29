@@ -1,10 +1,12 @@
-// Tiny in-memory fixed-window rate limiter for public abuse guards (signup, login, events).
+// Fixed-window rate limiter.
 //
-// CAVEAT: serverless/edge instances are isolated and ephemeral, so these limits are per warm
-// instance, not global. That is enough to blunt naive brute-force bursts on Day 1; move to the
-// shared `rate_limits` table (or another central store) if global limits are needed.
+// Preferred path: the shared `rate_limits` table via `check_rate_limit` RPC (migration 0010),
+// so limits hold across serverless instances. If that RPC/table is unavailable (deploy before
+// migration, transient DB error) we fail open to the in-memory per-instance limiter below.
 
 import { createHash } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { AppError } from '@/lib/domain/errors';
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -69,6 +71,80 @@ export function checkRateLimit(key: string, limit: number, windowMs: number, now
 /** Test seam. */
 export function resetRateLimits(): void {
   buckets.clear();
+}
+
+function asBool(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+function asFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+/**
+ * Shared DB-backed rate limit with an in-memory fallback.
+ * The RPC call is best-effort: missing migration / DB errors fall back per instance instead of
+ * failing the request. A valid `allowed: false` result is always enforced.
+ */
+export async function checkRateLimitDb(
+  admin: SupabaseClient | null | undefined,
+  key: string,
+  limit: number,
+  windowMs: number,
+  now: number = Date.now(),
+): Promise<RateLimitResult> {
+  const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+  if (admin && typeof (admin as { rpc?: unknown }).rpc === 'function') {
+    try {
+      const { data, error } = await admin.rpc('check_rate_limit', {
+        p_key: key,
+        p_limit: limit,
+        p_window_seconds: windowSeconds,
+        p_now: new Date(now).toISOString(),
+      });
+      if (error) {
+        console.error('[rateLimit] db check failed, using in-memory fallback', { code: error.code });
+      } else {
+        const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
+        const allowed = asBool(row?.allowed);
+        const remaining = asFiniteNumber(row?.remaining);
+        const retryAfterSec = asFiniteNumber(row?.retry_after_sec);
+        const limitValue = asFiniteNumber(row?.limit_value);
+        if (allowed !== null && remaining !== null && retryAfterSec !== null && limitValue !== null) {
+          return {
+            allowed,
+            retryAfterSec: Math.max(0, Math.ceil(retryAfterSec)),
+            remaining: Math.max(0, Math.floor(remaining)),
+            limit: Math.max(0, Math.floor(limitValue)),
+          };
+        }
+        console.error('[rateLimit] db check returned an unexpected shape, using in-memory fallback');
+      }
+    } catch (error) {
+      console.error('[rateLimit] db check threw, using in-memory fallback', {
+        code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  return checkRateLimit(key, limit, windowMs, now);
+}
+
+/** Check a shared rate limit and throw a retryable 429 when exhausted. */
+export async function enforceRateLimit(
+  admin: SupabaseClient | null | undefined,
+  key: string,
+  limit: number,
+  windowMs: number,
+  message = 'Too many requests. Please wait a moment and try again.',
+  now: number = Date.now(),
+): Promise<RateLimitResult> {
+  const result = await checkRateLimitDb(admin, key, limit, windowMs, now);
+  if (!result.allowed) {
+    throw new AppError('rate_limited', message, { retryable: true });
+  }
+  return result;
 }
 
 /** Stable short hash for using emails/identifiers as limiter keys or logs without storing them. */

@@ -3,6 +3,7 @@
 
 import type { RecallQuestionsRequest, RecallQuestionsResponse } from '@/lib/contracts';
 import { json, withRoute } from '@/lib/http';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { getRecallQuestions, recallQuestionsSchema } from '@/lib/services/recall';
 
 export const runtime = 'nodejs';
@@ -10,6 +11,7 @@ export const runtime = 'nodejs';
 export const POST = withRoute(
   { auth: 'user', schema: recallQuestionsSchema },
   async ({ user, body, getAdmin }) => {
+    await enforceRateLimit(getAdmin(), `recall:questions:${user.id}`, 10, 60_000);
     const result = await getRecallQuestions(
       user.id,
       body as RecallQuestionsRequest,

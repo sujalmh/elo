@@ -4,6 +4,7 @@
 
 import type { OnboardingCompleteResponse } from '@/lib/contracts';
 import { json, withRoute } from '@/lib/http';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { completeOnboarding, onboardingCompleteSchema } from '@/lib/services/profiles';
 
 export const runtime = 'nodejs';
@@ -11,7 +12,8 @@ export const maxDuration = 45;
 
 export const POST = withRoute(
   { auth: 'user', schema: onboardingCompleteSchema },
-  async ({ user, body }) => {
+  async ({ user, body, getAdmin }) => {
+    await enforceRateLimit(getAdmin(), `onboarding:complete:${user.id}`, 6, 10 * 60_000);
     const result = await completeOnboarding(user.id, body);
     return json<OnboardingCompleteResponse>(result);
   },

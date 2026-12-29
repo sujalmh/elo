@@ -59,6 +59,7 @@ export async function transcribeAudio(input: TranscribeAudioInput): Promise<Tran
     languageHint: input.languageHint ?? null,
     audioSeconds,
     timeoutMs: 8000,
+    deadlineMs: 16_500,
   });
 
   if (!outcome.ok || outcome.transcript === null) {

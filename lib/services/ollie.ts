@@ -104,7 +104,8 @@ async function synthesizeReplyAudio(params: {
       languageCode: params.language,
       speaker: ttsSpeakerFor(params.language, env.ttsSpeakersJson),
       path: `${params.pathPrefix}/${randomUUID()}.mp3`,
-      timeoutMs: 6000,
+      timeoutMs: 3000,
+      deadlineMs: 6500,
     });
     return outcome.audioUrl ?? null;
   } catch (error) {
@@ -158,7 +159,8 @@ async function handleOnboardingChat(params: {
       schema: ONBOARDING_SCHEMA,
       maxTokens: 500,
       temperature: 0.4,
-      timeoutMs: 10000,
+      timeoutMs: 10_000,
+      deadlineMs: 21_000,
       validate: validateOnboardingOutput,
     });
 
@@ -509,7 +511,8 @@ async function handleCoachChat(params: {
       schema: COACH_SCHEMA,
       maxTokens: 500,
       temperature: 0.4,
-      timeoutMs: 10000,
+      timeoutMs: 10_000,
+      deadlineMs: 21_000,
       validate: validateCoachOutput,
     });
 

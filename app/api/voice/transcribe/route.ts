@@ -4,17 +4,14 @@
 import type { VoiceTranscribeResponse } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
 import { json, withRoute } from '@/lib/http';
-import { checkRateLimit } from '@/lib/rateLimit';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { transcribeVoice } from '@/lib/services/ollie';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
 export const POST = withRoute({ auth: 'user' }, async ({ request, user, getAdmin }) => {
-  const limit = checkRateLimit(`voice:${user.id}`, 30, 60_000);
-  if (!limit.allowed) {
-    throw new AppError('rate_limited', 'Too many requests. Please wait a moment and try again.', { retryable: true });
-  }
+  await enforceRateLimit(getAdmin(), `voice:${user.id}`, 30, 60_000);
 
   let form: FormData;
   try {

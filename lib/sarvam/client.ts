@@ -1,10 +1,13 @@
 // Server-only Sarvam AI transport layer (architecture §7).
 //
 // One place for:
-//   - config guards (AI_DISABLED, daily AI budget, API key),
-//   - raw HTTP calls with AbortController timeouts + one retry on network/429/5xx,
+//   - config guards (AI_DISABLED, atomic budget/quota holds, API key),
+//   - raw HTTP calls with AbortController timeouts, one transport retry on network/5xx only,
+//     and per-route deadline budgets (429 is never retried),
 //   - best-effort `api_usage` logging (one row per HTTP attempt; never transcript/audio/email/key),
 //   - cost estimation from Sarvam PAYG rates.
+//
+// Structured chat is DeepSeek-only (reasoning_effort "none"); sar-105b is retired from active duty.
 //
 // Never import from client components. Never log request bodies, transcripts, audio, or secrets.
 // Never add Sarvam's paid translation API here: UI strings are static JSON dictionaries under
@@ -24,7 +27,7 @@ export const TTS_BUCKET = 'tts-audio';
 /* Cost model (PAYG rates, product-spec §7.4)                          */
 /* ------------------------------------------------------------------ */
 
-/** Chat models: ₹10 per 1M input tokens, ₹25 per 1M output tokens (105B and the DeepSeek fallback). */
+/** Structured chat model (DeepSeek only): ₹10 per 1M input tokens, ₹25 per 1M output tokens. */
 export const CHAT_INPUT_INR_PER_MILLION = 10;
 export const CHAT_OUTPUT_INR_PER_MILLION = 25;
 /** Saaras v4 STT: ₹0.49 per audio minute. */
@@ -76,51 +79,54 @@ function optionalUuid(value: string | null | undefined): string | null {
   return UUID_PATTERN.test(value) ? value : null;
 }
 
+export type AiCallKind = 'chat' | 'prism' | 'stt' | 'tts' | 'voice_call' | 'other';
+
+/** Conservative per-call reservation amounts (INR) for atomic budget holds. */
+export const AI_BUDGET_HOLD_AMOUNTS_INR: Record<AiCallKind, number> = {
+  chat: 0.35,
+  prism: 0.05,
+  stt: 0.25,
+  tts: 0.1,
+  voice_call: 1.0,
+  other: 0.1,
+};
+
 export interface AiCallContext {
   admin: SupabaseClient;
   userId: string | null;
   proofId?: string | null;
   route: string;
+  kind?: AiCallKind;
+  holdAmountInr?: number;
 }
 
-/**
- * Enforce the AI kill switch + daily budget before any Sarvam HTTP attempt.
- * Order: AI_DISABLED (503 ai_disabled) → today's IST Proof-Day spend (503 budget_guard) → key check.
- */
-export async function assertAiAllowed(ctx: AiCallContext, now: Date = new Date()): Promise<SarvamEnv> {
-  const settings = getEnv();
-  if (settings.aiDisabled) {
-    throw new AppError('ai_disabled', 'Ollie is off. Try again later.', {
+export interface AiGuard extends SarvamEnv {
+  /** Present when the atomic budget RPC created a hold (null when RPC missing/failed/open). */
+  holdId: string | null;
+  /** Release the hold (idempotent, never throws). Call from a finally block. */
+  release: () => Promise<void>;
+}
+
+function guardErrorForReason(reason: unknown): AppError | null {
+  if (reason === 'user_quota_guard') {
+    return new AppError('user_quota_guard', "You've reached today's Ollie request limit. Try again tomorrow.", {
+      status: 429,
+      retryable: false,
+    });
+  }
+  if (reason === 'user_budget_guard') {
+    return new AppError('user_budget_guard', "You've reached today's Ollie limit. Try again tomorrow.", {
+      status: 429,
+      retryable: false,
+    });
+  }
+  if (reason === 'budget_guard') {
+    return new AppError('budget_guard', 'Ollie is resting for today. Try again tomorrow.', {
       status: 503,
       retryable: false,
     });
   }
-
-  const proofDate = proofDateFor(now);
-  const windowStart = proofDayStartAt(proofDate);
-  const { data, error } = await ctx.admin
-    .from('api_usage')
-    .select('estimated_cost_inr')
-    .gte('created_at', windowStart.toISOString());
-
-  if (error) {
-    // Fail open on the budget read: a transient DB error must not take Ollie offline.
-    console.error('[sarvam] budget guard read failed', { code: error.code });
-  } else if (Array.isArray(data)) {
-    let total = 0;
-    for (const row of data as Array<{ estimated_cost_inr: number | string | null }>) {
-      const value = typeof row.estimated_cost_inr === 'string' ? Number(row.estimated_cost_inr) : row.estimated_cost_inr;
-      if (typeof value === 'number' && Number.isFinite(value)) total += value;
-    }
-    if (total >= settings.dailyAiBudgetInr) {
-      throw new AppError('budget_guard', "Ollie is resting for today. Try again tomorrow.", {
-        status: 503,
-        retryable: false,
-      });
-    }
-  }
-  // API key presence is checked last so AI_DISABLED works even without a key configured.
-  return requireSarvamEnv();
+  return null;
 }
 
 export function creditsExhaustedError(cause?: unknown): AppError {
@@ -135,13 +141,164 @@ export function creditsExhaustedError(cause?: unknown): AppError {
 export function isGuardAppError(error: unknown): error is AppError {
   return (
     error instanceof AppError &&
-    (error.code === 'ai_disabled' || error.code === 'budget_guard' || error.code === 'credits_exhausted')
+    (error.code === 'ai_disabled' ||
+      error.code === 'budget_guard' ||
+      error.code === 'user_budget_guard' ||
+      error.code === 'user_quota_guard' ||
+      error.code === 'credits_exhausted')
   );
+}
+
+async function releaseBudgetHold(
+  admin: SupabaseClient,
+  holdId: string | null,
+  now: Date = new Date(),
+): Promise<void> {
+  if (!holdId) return;
+  try {
+    if (typeof (admin as { rpc?: unknown }).rpc !== 'function') return;
+    const { error } = await admin.rpc('release_ai_budget_hold', {
+      p_hold_id: holdId,
+      p_now: now.toISOString(),
+    });
+    if (error) console.error('[sarvam] budget hold release failed', { code: error.code });
+  } catch (error) {
+    console.error('[sarvam] budget hold release threw', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
+/**
+ * Reserve a temporary Proof-Day budget/quota hold via the atomic RPC.
+ * Fail-open when the RPC/table is missing or errors (deploy-safe before migration 0010).
+ */
+export async function reserveAiBudget(
+  ctx: AiCallContext,
+  now: Date = new Date(),
+  options: { kind?: AiCallKind; amountInr?: number } = {},
+): Promise<{ holdId: string | null; release: () => Promise<void> }> {
+  const settings = getEnv();
+  const kind = options.kind ?? ctx.kind ?? 'other';
+  const amount = options.amountInr ?? ctx.holdAmountInr ?? AI_BUDGET_HOLD_AMOUNTS_INR[kind];
+  if (typeof (ctx.admin as { rpc?: unknown }).rpc !== 'function') {
+    return { holdId: null, release: async () => {} };
+  }
+  try {
+    const proofDate = proofDateFor(now);
+    const windowStart = proofDayStartAt(proofDate);
+    const { data, error } = await ctx.admin.rpc('ai_budget_reserve', {
+      p_user_id: optionalUuid(ctx.userId),
+      p_kind: kind,
+      p_amount_inr: amount,
+      p_daily_budget_inr: settings.aiUserDailyBudgetInr,
+      p_global_budget_inr: settings.dailyAiBudgetInr,
+      p_daily_request_limit: settings.aiUserDailyRequestLimit,
+      p_route: ctx.route,
+      p_window_start: windowStart.toISOString(),
+      p_now: now.toISOString(),
+    });
+    if (error) {
+      console.error('[sarvam] budget reserve failed (failing open)', { code: error.code });
+      return { holdId: null, release: async () => {} };
+    }
+    const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
+    if (!row || typeof row.allowed !== 'boolean') {
+      console.error('[sarvam] budget reserve returned an unexpected shape (failing open)');
+      return { holdId: null, release: async () => {} };
+    }
+    if (row.allowed === false) {
+      throw guardErrorForReason(row.reason) ?? new AppError('budget_guard', 'Ollie is resting for today. Try again tomorrow.', { status: 503, retryable: false });
+    }
+    const holdId = typeof row.hold_id === 'string' && row.hold_id ? row.hold_id : null;
+    let released = false;
+    return {
+      holdId,
+      release: async () => {
+        if (released) return;
+        released = true;
+        await releaseBudgetHold(ctx.admin, holdId, now);
+      },
+    };
+  } catch (error) {
+    if (isGuardAppError(error)) throw error;
+    console.error('[sarvam] budget reserve threw (failing open)', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+    return { holdId: null, release: async () => {} };
+  }
+}
+
+/**
+ * Enforce the AI kill switch + atomic per-user/global budget/quota before any Sarvam HTTP attempt.
+ * Order: AI_DISABLED (503 ai_disabled) → budget RPC (fail-open if missing/error) → key check.
+ */
+export async function assertAiAllowed(
+  ctx: AiCallContext,
+  now: Date = new Date(),
+  options: { kind?: AiCallKind; amountInr?: number } = {},
+): Promise<AiGuard> {
+  const settings = getEnv();
+  if (settings.aiDisabled) {
+    throw new AppError('ai_disabled', 'Ollie is off. Try again later.', {
+      status: 503,
+      retryable: false,
+    });
+  }
+
+  const hold = await reserveAiBudget(ctx, now, options);
+  try {
+    // API key presence is checked last so AI_DISABLED works even without a key configured.
+    const env = requireSarvamEnv();
+    return { ...env, holdId: hold.holdId, release: hold.release };
+  } catch (error) {
+    await hold.release();
+    throw error;
+  }
 }
 
 /* ------------------------------------------------------------------ */
 /* Usage logging                                                       */
 /* ------------------------------------------------------------------ */
+
+export const USAGE_META_ALLOWED_KEYS = [
+  'attempt',
+  'repair',
+  'schema_valid',
+  'model_role',
+  'cache',
+  'cached',
+  'phase',
+  'kind',
+  'voice_status',
+] as const;
+
+export type UsageMeta = Record<string, string | number | boolean | null | undefined>;
+
+/** Keep only small whitelisted primitives in `api_usage.meta`; never strings. */
+export function sanitizeUsageMeta(meta: UsageMeta | null | undefined): Record<string, string | number | boolean> | null {
+  if (!meta || typeof meta !== 'object') return null;
+  const out: Record<string, string | number | boolean> = {};
+  let count = 0;
+  for (const key of USAGE_META_ALLOWED_KEYS) {
+    if (!(key in meta)) continue;
+    const value = meta[key];
+    if (value === null || value === undefined) continue;
+    if (typeof value === 'boolean') {
+      out[key] = value;
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      out[key] = Math.round(value * 1000) / 1000;
+    } else if (typeof value === 'string') {
+      const trimmed = value.replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (trimmed) out[key] = trimmed;
+    } else {
+      continue;
+    }
+    count += 1;
+    if (count >= 8) break;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 export interface UsageRowInput {
   requestId?: string | null;
@@ -158,12 +315,13 @@ export interface UsageRowInput {
   status: 'ok' | 'error';
   httpStatus?: number | null;
   errorCode?: string | null;
+  meta?: UsageMeta | null;
 }
 
 /** Best-effort insert into `api_usage`. Never throws and never logs content or secrets. */
 export async function logUsage(admin: SupabaseClient, row: UsageRowInput): Promise<void> {
   try {
-    const payload = {
+    const payload: Record<string, unknown> = {
       request_id: row.requestId ?? null,
       user_id: optionalUuid(row.userId),
       proof_id: optionalUuid(row.proofId),
@@ -183,8 +341,27 @@ export async function logUsage(admin: SupabaseClient, row: UsageRowInput): Promi
       http_status: typeof row.httpStatus === 'number' && row.httpStatus > 0 ? row.httpStatus : null,
       error_code: row.errorCode ? row.errorCode.slice(0, 80) : null,
     };
+    const meta = sanitizeUsageMeta(row.meta);
+    if (meta) payload.meta = meta;
     const { error } = await admin.from('api_usage').insert(payload);
-    if (error) console.error('[sarvam] usage log failed', { code: error.code });
+    if (error) {
+      if (meta) {
+        // Deploy-safe before migration 0010: retry without the additive `meta` column.
+        const fallback = { ...payload };
+        delete fallback.meta;
+        try {
+          const retry = await admin.from('api_usage').insert(fallback);
+          if (retry.error) console.error('[sarvam] usage log failed', { code: retry.error.code });
+          return;
+        } catch (retryError) {
+          console.error('[sarvam] usage log failed', {
+            code: retryError instanceof Error ? retryError.name : 'unknown',
+          });
+          return;
+        }
+      }
+      console.error('[sarvam] usage log failed', { code: error.code });
+    }
   } catch (error) {
     console.error('[sarvam] usage log failed', { code: error instanceof Error ? error.name : 'unknown' });
   }
@@ -209,9 +386,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Only network/timeout (0) and 5xx are transport-retryable; 429 is never retried. */
 function isTransientStatus(status: number): boolean {
-  return status === 429 || status >= 500;
+  return status === 0 || status >= 500;
 }
+
 
 function retryDelayMs(attempt: number, headers?: Headers | null): number {
   const header = headers?.get('retry-after');
@@ -290,43 +469,17 @@ function providerErrorMessage(json: any, text: string): string {
   return text.slice(0, 200);
 }
 
-/** POST JSON with one retry on network/429/5xx; 402 becomes AppError credits_exhausted. */
-async function postJsonWithRetry(
-  url: string,
-  payload: unknown,
-  headers: Record<string, string>,
-  timeoutMs: number,
-  onAttempt: (res: RawResponse) => Promise<void>,
-): Promise<RawResponse> {
-  let last: RawResponse | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await rawRequest(
-      url,
-      {
-        method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      },
-      timeoutMs,
-      'json',
-    );
-    await onAttempt(res);
-    last = res;
-    if (res.status === 402) throw creditsExhaustedError();
-    const transient = res.status === 0 || isTransientStatus(res.status);
-    if (res.ok || !transient || attempt === 1) break;
-    await sleep(retryDelayMs(attempt));
-  }
-  return last as RawResponse;
-}
-
 /* ------------------------------------------------------------------ */
 /* Structured chat JSON (/v2/chat/completions)                         */
 /* ------------------------------------------------------------------ */
 
+export const DEFAULT_STRUCTURED_CHAT_MODEL = 'deepseekv4.1-flash-1214';
+export const DEFAULT_CHAT_TIMEOUT_MS = 8000;
+export const DEFAULT_CHAT_DEADLINE_MS = 20_000;
+
 export interface ChatModelSpec {
   model: string;
-  /** null = reasoning off (105B); "none" = fallback model reasoning off. */
+  /** "none" = reasoning off (DeepSeek structured calls). */
   reasoningEffort: string | null;
 }
 
@@ -346,6 +499,8 @@ export interface ChatJsonParams<T> {
   maxTokens: number;
   temperature: number;
   timeoutMs?: number;
+  /** Total budget for all HTTP attempts of this call (initial + at most one retry/repair). */
+  deadlineMs?: number;
   /** Structural validation of the parsed JSON. Returning violations triggers the one repair attempt. */
   validate: (parsed: unknown) => ChatValidation<T>;
 }
@@ -378,32 +533,61 @@ const FRESH_REPAIR_SUFFIX =
 const CLEAN_REPAIR_SUFFIX =
   'Return ONLY a complete, corrected JSON object matching the schema that fixes every problem. Rules reminder: quotes.evidence, quotes.struggle and every share quote must be exact character-for-character substrings of transcript; if not 100% certain about a struggle substring (outside Show the Struggle / tricky_bit), set quotes.struggle to null; each share_quotes entry must be a short complete clause of 20-70 characters (hard max 80, never cut a word or paraphrase); comparison_note at most 15 words and null unless before_and_after; followup.text_en at most 25 words. Be concise and never repeat text or emit anything after the closing brace.';
 
+function isRetiredChatModel(model: unknown): boolean {
+  return typeof model !== 'string' || !model.trim() || model.trim().toLowerCase() === 'sarvam-105b';
+}
+
+export function chatModelSpecs(env: Pick<SarvamEnv, 'structuredModel' | 'chatModel' | 'fallbackModel'>): ChatModelSpec[] {
+  const candidates = [env.structuredModel, env.chatModel, env.fallbackModel];
+  const model =
+    candidates.find((candidate): candidate is string => typeof candidate === 'string' && !isRetiredChatModel(candidate))?.trim() ??
+    DEFAULT_STRUCTURED_CHAT_MODEL;
+  return [{ model, reasoningEffort: 'none' }];
+}
+
+/** Ladders use the same DeepSeek-only structured chat policy. */
+export function ladderModelSpecs(env: Pick<SarvamEnv, 'structuredModel' | 'chatModel' | 'fallbackModel'>): ChatModelSpec[] {
+  return chatModelSpecs(env);
+}
+
 /**
- * Call `/v2/chat/completions` with strict JSON Schema. For each model: max 2 attempts
- * (first try + one strict repair). A repaired output is fed back only when the previous
- * output parsed as clean JSON; truncated/degenerate output gets a fresh instruction.
+ * Call `/v2/chat/completions` with strict JSON Schema on one DeepSeek model.
+ * Max 2 HTTP calls total: the initial call plus at most one strict schema repair OR one
+ * transport retry (only network/timeout/5xx). 429 is never retried and there is no fallback
+ * model. Every HTTP attempt is logged after validation when possible with whitelisted meta.
  */
 export async function callChatJson<T>(params: ChatJsonParams<T>): Promise<ChatJsonOutcome<T>> {
-  const env = await assertAiAllowed(params.ctx);
-  const timeoutMs = params.timeoutMs ?? 8000;
+  const guard = await assertAiAllowed(params.ctx, new Date(), { kind: 'chat' });
+  const env = guard;
+  const timeoutMs = params.timeoutMs ?? DEFAULT_CHAT_TIMEOUT_MS;
+  const deadlineMs = params.deadlineMs ?? DEFAULT_CHAT_DEADLINE_MS;
+  const deadlineAt = Date.now() + deadlineMs;
+  const spec: ChatModelSpec = params.models[0] ?? chatModelSpecs(env)[0];
   const modelIds: string[] = [];
   const requestIds: string[] = [];
   let lastViolations: string[] = ['no model response'];
+  let transportRetryUsed = false;
+  let isRepairCall = false;
+  let previousContent: string | null = null;
+  let previousCleanJson = false;
+  let previousViolations: string[] = [];
+  let previousTruncated = false;
 
   const baseMessages = [
     { role: 'system', content: params.system },
     { role: 'user', content: JSON.stringify(params.state) },
   ];
 
-  for (const spec of params.models) {
-    let previousContent: string | null = null;
-    let previousCleanJson = false;
-    let previousViolations: string[] = [];
-    let previousTruncated = false;
+  try {
+    for (let callNo = 0; callNo < 2; callNo++) {
+      const remainingBefore = deadlineAt - Date.now();
+      if (remainingBefore < 250) {
+        lastViolations = ['AI deadline exceeded'];
+        break;
+      }
 
-    for (let attempt = 0; attempt < 2; attempt++) {
       let messages: Array<{ role: string; content: string }>;
-      if (attempt === 0) {
+      if (!isRepairCall) {
         messages = baseMessages;
       } else if (previousCleanJson && previousContent && !previousTruncated && !looksDegenerate(previousContent)) {
         messages = [
@@ -432,118 +616,160 @@ export async function callChatJson<T>(params: ChatJsonParams<T>): Promise<ChatJs
           json_schema: { name: params.schemaName, strict: true, schema: params.schema },
         },
         reasoning_effort: spec.reasoningEffort,
-        temperature: attempt === 0 ? params.temperature : 0.1,
+        temperature: isRepairCall ? 0.1 : params.temperature,
         max_tokens: params.maxTokens,
       };
 
-      const res = await postJsonWithRetry(
+      const effectiveTimeout = Math.max(250, Math.min(timeoutMs, remainingBefore));
+      const res = await rawRequest(
         `${SARVAM_BASE_URL}/v2/chat/completions`,
-        body,
-        { 'api-subscription-key': env.apiKey },
-        timeoutMs,
-        async (attemptRes) => {
-          modelIds.push(spec.model);
-          const inputTokens = attemptRes.json?.usage?.prompt_tokens;
-          const outputTokens = attemptRes.json?.usage?.completion_tokens;
-          const requestId =
-            (typeof attemptRes.json?.id === 'string' ? attemptRes.json.id : null) ?? attemptRes.requestId ?? null;
-          if (requestId) requestIds.push(requestId);
-          await logUsage(params.ctx.admin, {
-            requestId,
-            userId: params.ctx.userId,
-            proofId: params.ctx.proofId,
-            route: params.ctx.route,
-            model: spec.model,
-            inputTokens: typeof inputTokens === 'number' ? inputTokens : null,
-            outputTokens: typeof outputTokens === 'number' ? outputTokens : null,
-            latencyMs: attemptRes.latencyMs,
-            estimatedCostInr: estimateChatCostInr(inputTokens, outputTokens),
-            status: attemptRes.ok ? 'ok' : 'error',
-            httpStatus: attemptRes.status || null,
-            errorCode: attemptRes.ok
-              ? null
-              : attemptRes.status === 0
-                ? attemptRes.networkError ?? 'network_error'
-                : providerErrorCode(attemptRes.json, `http_${attemptRes.status}`),
-          });
+        {
+          method: 'POST',
+          headers: { 'api-subscription-key': env.apiKey, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
         },
+        effectiveTimeout,
+        'json',
       );
+      modelIds.push(spec.model);
+      const inputTokens = res.json?.usage?.prompt_tokens;
+      const outputTokens = res.json?.usage?.completion_tokens;
+      const requestId =
+        (typeof res.json?.id === 'string' ? res.json.id : null) ?? res.requestId ?? null;
+      if (requestId) requestIds.push(requestId);
+
+      const baseUsage = {
+        requestId,
+        userId: params.ctx.userId,
+        proofId: params.ctx.proofId,
+        route: params.ctx.route,
+        model: spec.model,
+        inputTokens: typeof inputTokens === 'number' ? inputTokens : null,
+        outputTokens: typeof outputTokens === 'number' ? outputTokens : null,
+        latencyMs: res.latencyMs,
+        estimatedCostInr: estimateChatCostInr(inputTokens, outputTokens),
+      };
 
       if (!res.ok) {
+        await logUsage(params.ctx.admin, {
+          ...baseUsage,
+          status: 'error',
+          httpStatus: res.status || null,
+          errorCode:
+            res.status === 0
+              ? res.networkError ?? 'network_error'
+              : providerErrorCode(res.json, `http_${res.status}`),
+          meta: {
+            attempt: callNo + 1,
+            repair: isRepairCall,
+            schema_valid: false,
+            model_role: 'structured',
+          },
+        });
+        if (res.status === 402) throw creditsExhaustedError();
         lastViolations = [
           res.status === 0
             ? `network error: ${res.networkError ?? 'unknown'}`
             : `HTTP ${res.status}: ${providerErrorMessage(res.json, res.text)}`,
         ];
-        // HTTP failure: no schema repair on the same model; try the fallback model.
-        break;
+        // Never retry 429. Only the initial call may use the single transport retry.
+        const canTransportRetry =
+          callNo === 0 && !transportRetryUsed && !isRepairCall && isTransientStatus(res.status);
+        if (!canTransportRetry) break;
+        const delay = Math.min(retryDelayMs(0), Math.max(0, deadlineAt - Date.now() - 250));
+        if (deadlineAt - Date.now() - delay < 250) break;
+        await sleep(delay);
+        transportRetryUsed = true;
+        continue;
       }
 
       const content = res.json?.choices?.[0]?.message?.content;
       const finishReason = res.json?.choices?.[0]?.finish_reason;
       previousTruncated = finishReason === 'length';
+      let schemaValid = false;
+      let parsed: unknown = null;
+      let violations: string[] = [];
+
       if (typeof content !== 'string' || !content.trim()) {
         previousContent = null;
         previousCleanJson = false;
-        previousViolations = ['choices[0].message.content was empty or missing'];
-        lastViolations = previousViolations;
-        continue;
+        violations = ['choices[0].message.content was empty or missing'];
+      } else {
+        try {
+          parsed = JSON.parse(content);
+          previousContent = content;
+          previousCleanJson = true;
+          let validation: ChatValidation<T>;
+          try {
+            validation = params.validate(parsed);
+          } catch {
+            validation = { ok: false, violations: ['validator threw on parsed output'] };
+          }
+          if (validation.ok) {
+            schemaValid = true;
+            await logUsage(params.ctx.admin, {
+              ...baseUsage,
+              status: 'ok',
+              httpStatus: res.status || null,
+              errorCode: null,
+              meta: {
+                attempt: callNo + 1,
+                repair: isRepairCall,
+                schema_valid: true,
+                model_role: 'structured',
+              },
+            });
+            return { ok: true, value: validation.value as T, violations: [], modelIds, requestIds };
+          }
+          violations = validation.violations ?? ['output did not match the schema'];
+        } catch (error) {
+          previousContent = content;
+          previousCleanJson = false;
+          violations = [
+            `content is not valid JSON: ${error instanceof Error ? error.message : 'parse failed'}`,
+          ];
+        }
       }
 
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(content);
-      } catch (error) {
-        previousContent = content;
-        previousCleanJson = false;
-        previousViolations = [
-          `content is not valid JSON: ${error instanceof Error ? error.message : 'parse failed'}`,
-        ];
-        lastViolations = previousViolations;
-        continue;
-      }
+      await logUsage(params.ctx.admin, {
+        ...baseUsage,
+        status: 'ok',
+        httpStatus: res.status || null,
+        errorCode: null,
+        meta: {
+          attempt: callNo + 1,
+          repair: isRepairCall,
+          schema_valid: schemaValid,
+          model_role: 'structured',
+        },
+      });
 
-      previousContent = content;
-      previousCleanJson = true;
-      const validation = params.validate(parsed);
-      if (validation.ok) {
-        return { ok: true, value: validation.value as T, violations: [], modelIds, requestIds };
+      previousViolations = violations;
+      lastViolations = violations;
+      if (callNo === 0 && !transportRetryUsed) {
+        // The second and final HTTP call is the strict schema repair.
+        isRepairCall = true;
       }
-      previousViolations = validation.violations ?? ['output did not match the schema'];
-      lastViolations = previousViolations;
     }
+    return { ok: false, value: null, violations: lastViolations, modelIds, requestIds };
+  } finally {
+    await guard.release();
   }
-
-  return { ok: false, value: null, violations: lastViolations, modelIds, requestIds };
-}
-
-export function chatModelSpecs(env: SarvamEnv): ChatModelSpec[] {
-  // Structured-JSON primary: fallback model (DeepSeek, reasoning "none"); fallback: 105B (reasoning null).
-  const specs: ChatModelSpec[] = [
-    { model: env.fallbackModel, reasoningEffort: 'none' },
-    { model: env.chatModel, reasoningEffort: null },
-  ];
-  return specs.filter((spec, index) => specs.findIndex((s) => s.model === spec.model) === index);
-}
-
-export function ladderModelSpecs(env: SarvamEnv): ChatModelSpec[] {
-  // Ladders: 105B primary (reasoning null), fallback DeepSeek (reasoning "none").
-  const specs: ChatModelSpec[] = [
-    { model: env.chatModel, reasoningEffort: null },
-    { model: env.fallbackModel, reasoningEffort: 'none' },
-  ];
-  return specs.filter((spec, index) => specs.findIndex((s) => s.model === spec.model) === index);
 }
 
 /* ------------------------------------------------------------------ */
 /* Prism (/v2/systemone via SDK decisions.create)                      */
 /* ------------------------------------------------------------------ */
 
+export const DEFAULT_PRISM_TIMEOUT_MS = 6000;
+export const DEFAULT_PRISM_DEADLINE_MS = 12_000;
+
 export interface PrismParams {
   ctx: AiCallContext;
   state: Record<string, unknown>;
   questions: Record<string, unknown>;
   timeoutMs?: number;
+  deadlineMs?: number;
 }
 
 export interface PrismOutcome {
@@ -562,10 +788,16 @@ function sdkErrorInfo(error: unknown): { status: number; code: string | null } {
   return { status, code };
 }
 
-/** One batched Prism call (all questions for a state in one request). Returns null body on failure. */
+/**
+ * One batched Prism call (all questions for a state in one request). Returns null body on failure.
+ * At most one retry, only for network/timeout/5xx (never 429), bounded by the deadline budget.
+ */
 export async function callPrism(params: PrismParams): Promise<PrismOutcome> {
-  const env = await assertAiAllowed(params.ctx);
-  const timeoutMs = params.timeoutMs ?? 6000;
+  const guard = await assertAiAllowed(params.ctx, new Date(), { kind: 'prism' });
+  const env = guard;
+  const timeoutMs = params.timeoutMs ?? DEFAULT_PRISM_TIMEOUT_MS;
+  const deadlineMs = params.deadlineMs ?? DEFAULT_PRISM_DEADLINE_MS;
+  const deadlineAt = Date.now() + deadlineMs;
   const modelIds: string[] = [];
   const requestIds: string[] = [];
   const serializedChars =
@@ -577,60 +809,78 @@ export async function callPrism(params: PrismParams): Promise<PrismOutcome> {
     timeoutInSeconds: Math.max(1, Math.ceil(timeoutMs / 1000)),
   });
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const started = performance.now();
-    modelIds.push(env.prismModel);
-    try {
-      const body: any = await (client as any).decisions.create(
-        { model: env.prismModel, state: params.state, questions: params.questions },
-        { timeoutInSeconds: Math.max(1, Math.ceil(timeoutMs / 1000)) },
-      );
-      const latencyMs = Math.round(performance.now() - started);
-      const rawTokens = body?.usage?.input_tokens;
-      const inputTokens =
-        typeof rawTokens === 'number' && rawTokens > 0 ? rawTokens : estimateTokensFromChars(serializedChars);
-      await logUsage(params.ctx.admin, {
-        requestId: typeof body?.request_id === 'string' ? body.request_id : null,
-        userId: params.ctx.userId,
-        proofId: params.ctx.proofId,
-        route: params.ctx.route,
-        model: env.prismModel,
-        inputTokens,
-        outputTokens: typeof body?.usage?.output_tokens === 'number' ? body.usage.output_tokens : 0,
-        latencyMs,
-        estimatedCostInr: estimatePrismCostInr(inputTokens),
-        status: 'ok',
-        httpStatus: 200,
-        errorCode: null,
-      });
-      return { ok: true, body, modelIds, requestIds };
-    } catch (error) {
-      const latencyMs = Math.round(performance.now() - started);
-      const { status, code } = sdkErrorInfo(error);
-      await logUsage(params.ctx.admin, {
-        requestId: null,
-        userId: params.ctx.userId,
-        proofId: params.ctx.proofId,
-        route: params.ctx.route,
-        model: env.prismModel,
-        inputTokens: null,
-        outputTokens: null,
-        latencyMs,
-        estimatedCostInr: 0,
-        status: 'error',
-        httpStatus: status || null,
-        errorCode: code ?? (status ? `http_${status}` : 'network_error'),
-      });
-      if (status === 402) throw creditsExhaustedError(error);
-      const transient = status === 0 || isTransientStatus(status);
-      if (transient && attempt === 0) {
-        await sleep(retryDelayMs(attempt));
-        continue;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadlineAt - Date.now();
+      if (remaining < 1000) break;
+      const timeoutInSeconds = Math.max(1, Math.ceil(Math.min(timeoutMs, remaining) / 1000));
+      const started = performance.now();
+      modelIds.push(env.prismModel);
+      try {
+        const body: any = await (client as any).decisions.create(
+          { model: env.prismModel, state: params.state, questions: params.questions },
+          { timeoutInSeconds },
+        );
+        const latencyMs = Math.round(performance.now() - started);
+        const rawTokens = body?.usage?.input_tokens;
+        const inputTokens =
+          typeof rawTokens === 'number' && rawTokens > 0 ? rawTokens : estimateTokensFromChars(serializedChars);
+        const requestId =
+          typeof body?.request_id === 'string'
+            ? body.request_id
+            : typeof body?.requestId === 'string'
+              ? body.requestId
+              : null;
+        if (requestId) requestIds.push(requestId);
+        await logUsage(params.ctx.admin, {
+          requestId,
+          userId: params.ctx.userId,
+          proofId: params.ctx.proofId,
+          route: params.ctx.route,
+          model: env.prismModel,
+          inputTokens,
+          outputTokens: typeof body?.usage?.output_tokens === 'number' ? body.usage.output_tokens : 0,
+          latencyMs,
+          estimatedCostInr: estimatePrismCostInr(inputTokens),
+          status: 'ok',
+          httpStatus: 200,
+          errorCode: null,
+          meta: { attempt: attempt + 1, model_role: 'prism', schema_valid: true },
+        });
+        return { ok: true, body, modelIds, requestIds };
+      } catch (error) {
+        const latencyMs = Math.round(performance.now() - started);
+        const { status, code } = sdkErrorInfo(error);
+        await logUsage(params.ctx.admin, {
+          requestId: null,
+          userId: params.ctx.userId,
+          proofId: params.ctx.proofId,
+          route: params.ctx.route,
+          model: env.prismModel,
+          inputTokens: null,
+          outputTokens: null,
+          latencyMs,
+          estimatedCostInr: 0,
+          status: 'error',
+          httpStatus: status || null,
+          errorCode: code ?? (status ? `http_${status}` : 'network_error'),
+          meta: { attempt: attempt + 1, model_role: 'prism' },
+        });
+        if (status === 402) throw creditsExhaustedError(error);
+        const transient = isTransientStatus(status);
+        if (transient && attempt === 0) {
+          const delay = retryDelayMs(attempt);
+          if (deadlineAt - Date.now() - delay < 1000) break;
+          await sleep(delay);
+          continue;
+        }
+        return { ok: false, body: null, modelIds, requestIds };
       }
-      return { ok: false, body: null, modelIds, requestIds };
     }
+    return { ok: false, body: null, modelIds, requestIds };
+  } finally {
+    await guard.release();
   }
-  return { ok: false, body: null, modelIds, requestIds };
 }
 
 /* ------------------------------------------------------------------ */
@@ -647,6 +897,7 @@ export interface SttParams {
   model?: string;
   audioSeconds?: number | null;
   timeoutMs?: number;
+  deadlineMs?: number;
 }
 
 export interface SttOutcome {
@@ -672,9 +923,12 @@ function filenameForMime(mime: string, filename?: string): string {
 
 /** POST /speech-to-text with multipart form data. Never throws except guard / 402 failures. */
 export async function transcribeWithSarvam(params: SttParams): Promise<SttOutcome> {
-  const env = await assertAiAllowed(params.ctx);
+  const guard = await assertAiAllowed(params.ctx, new Date(), { kind: 'stt' });
+  const env = guard;
   const model = params.model ?? env.sttModel;
   const timeoutMs = params.timeoutMs ?? 8000;
+  const deadlineMs = params.deadlineMs ?? 18_000;
+  const deadlineAt = Date.now() + deadlineMs;
   const requestIds: string[] = [];
 
   const form = new FormData();
@@ -688,74 +942,93 @@ export async function transcribeWithSarvam(params: SttParams): Promise<SttOutcom
   if (params.languageHint) form.append('language_code', params.languageHint);
   if (params.keyterms && params.keyterms.length > 0) form.append('keyterms', JSON.stringify(params.keyterms));
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await rawRequest(
-      `${SARVAM_BASE_URL}/speech-to-text`,
-      { method: 'POST', headers: { 'api-subscription-key': env.apiKey }, body: form },
-      timeoutMs,
-      'json',
-    );
-    const requestId =
-      (typeof res.json?.request_id === 'string' ? res.json.request_id : null) ?? res.requestId ?? null;
-    if (requestId) requestIds.push(requestId);
-    const errorCode = res.ok
-      ? null
-      : res.status === 0
-        ? res.networkError ?? 'network_error'
-        : providerErrorCode(res.json, `http_${res.status}`);
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadlineAt - Date.now();
+      if (remaining < 250) break;
+      const res = await rawRequest(
+        `${SARVAM_BASE_URL}/speech-to-text`,
+        { method: 'POST', headers: { 'api-subscription-key': env.apiKey }, body: form },
+        Math.max(250, Math.min(timeoutMs, remaining)),
+        'json',
+      );
+      const requestId =
+        (typeof res.json?.request_id === 'string' ? res.json.request_id : null) ?? res.requestId ?? null;
+      if (requestId) requestIds.push(requestId);
+      const errorCode = res.ok
+        ? null
+        : res.status === 0
+          ? res.networkError ?? 'network_error'
+          : providerErrorCode(res.json, `http_${res.status}`);
 
-    await logUsage(params.ctx.admin, {
-      requestId,
-      userId: params.ctx.userId,
-      proofId: params.ctx.proofId,
-      route: params.ctx.route,
-      model,
-      audioSeconds: params.audioSeconds ?? null,
-      latencyMs: res.latencyMs,
-      estimatedCostInr: estimateSttCostInr(params.audioSeconds),
-      status: res.ok ? 'ok' : 'error',
-      httpStatus: res.status || null,
-      errorCode,
-    });
+      await logUsage(params.ctx.admin, {
+        requestId,
+        userId: params.ctx.userId,
+        proofId: params.ctx.proofId,
+        route: params.ctx.route,
+        model,
+        audioSeconds: params.audioSeconds ?? null,
+        latencyMs: res.latencyMs,
+        estimatedCostInr: estimateSttCostInr(params.audioSeconds),
+        status: res.ok ? 'ok' : 'error',
+        httpStatus: res.status || null,
+        errorCode,
+        meta: { attempt: attempt + 1, model_role: 'stt', schema_valid: res.ok },
+      });
 
-    if (res.status === 402) throw creditsExhaustedError();
-    if (res.ok) {
-      const transcript = typeof res.json?.transcript === 'string' ? res.json.transcript.trim() : null;
-      const languageCode = typeof res.json?.language_code === 'string' ? res.json.language_code : null;
+      if (res.status === 402) throw creditsExhaustedError();
+      if (res.ok) {
+        const transcript = typeof res.json?.transcript === 'string' ? res.json.transcript.trim() : null;
+        const languageCode = typeof res.json?.language_code === 'string' ? res.json.language_code : null;
+        return {
+          ok: transcript !== null,
+          transcript,
+          languageCode,
+          modelId: model,
+          status: res.status,
+          errorCode: transcript === null ? 'invalid_response' : null,
+          requestIds,
+        };
+      }
+      const transient = isTransientStatus(res.status);
+      if (transient && attempt === 0) {
+        const delay = retryDelayMs(attempt);
+        if (deadlineAt - Date.now() - delay < 250) {
+          return {
+            ok: false,
+            transcript: null,
+            languageCode: null,
+            modelId: model,
+            status: res.status,
+            errorCode,
+            requestIds,
+          };
+        }
+        await sleep(delay);
+        continue;
+      }
       return {
-        ok: transcript !== null,
-        transcript,
-        languageCode,
+        ok: false,
+        transcript: null,
+        languageCode: null,
         modelId: model,
         status: res.status,
-        errorCode: transcript === null ? 'invalid_response' : null,
+        errorCode,
         requestIds,
       };
-    }
-    const transient = res.status === 0 || isTransientStatus(res.status);
-    if (transient && attempt === 0) {
-      await sleep(retryDelayMs(attempt));
-      continue;
     }
     return {
       ok: false,
       transcript: null,
       languageCode: null,
       modelId: model,
-      status: res.status,
-      errorCode,
+      status: 0,
+      errorCode: 'network_error',
       requestIds,
     };
+  } finally {
+    await guard.release();
   }
-  return {
-    ok: false,
-    transcript: null,
-    languageCode: null,
-    modelId: model,
-    status: 0,
-    errorCode: 'network_error',
-    requestIds,
-  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -798,6 +1071,7 @@ export interface TtsParams {
   languageCode: OllieLang;
   speaker: string;
   timeoutMs?: number;
+  deadlineMs?: number;
 }
 
 export interface TtsOutcome {
@@ -824,8 +1098,11 @@ export interface TtsSpeakOutcome {
 
 /** POST /text-to-speech/stream → MP3 bytes. Returns ok=false on any failure (except guard/402). */
 export async function synthesizeSpeech(params: TtsParams): Promise<TtsOutcome> {
-  const env = await assertAiAllowed(params.ctx);
+  const guard = await assertAiAllowed(params.ctx, new Date(), { kind: 'tts' });
+  const env = guard;
   const timeoutMs = params.timeoutMs ?? 6000;
+  const deadlineMs = params.deadlineMs ?? 13_000;
+  const deadlineAt = Date.now() + deadlineMs;
   const requestIds: string[] = [];
   const body = {
     text: params.text,
@@ -839,62 +1116,73 @@ export async function synthesizeSpeech(params: TtsParams): Promise<TtsOutcome> {
     enable_preprocessing: true,
   };
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await rawRequest(
-      `${SARVAM_BASE_URL}/text-to-speech/stream`,
-      {
-        method: 'POST',
-        headers: { 'api-subscription-key': env.apiKey, 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      },
-      timeoutMs,
-      'binary',
-    );
-    if (res.requestId) requestIds.push(res.requestId);
-    let errorCode: string | null = null;
-    let errorJson: any = null;
-    if (!res.ok) {
-      if (res.status === 0) errorCode = res.networkError ?? 'network_error';
-      else {
-        try {
-          errorJson = JSON.parse(res.bytes?.toString('utf8') ?? '');
-        } catch {
-          errorJson = null;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadlineAt - Date.now();
+      if (remaining < 250) break;
+      const res = await rawRequest(
+        `${SARVAM_BASE_URL}/text-to-speech/stream`,
+        {
+          method: 'POST',
+          headers: { 'api-subscription-key': env.apiKey, 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+        Math.max(250, Math.min(timeoutMs, remaining)),
+        'binary',
+      );
+      if (res.requestId) requestIds.push(res.requestId);
+      let errorCode: string | null = null;
+      let errorJson: any = null;
+      if (!res.ok) {
+        if (res.status === 0) errorCode = res.networkError ?? 'network_error';
+        else {
+          try {
+            errorJson = JSON.parse(res.bytes?.toString('utf8') ?? '');
+          } catch {
+            errorJson = null;
+          }
+          errorCode = providerErrorCode(errorJson, `http_${res.status}`);
         }
-        errorCode = providerErrorCode(errorJson, `http_${res.status}`);
       }
-    }
 
-    await logUsage(params.ctx.admin, {
-      requestId: res.requestId,
-      userId: params.ctx.userId,
-      proofId: params.ctx.proofId,
-      route: params.ctx.route,
-      model: env.ttsModel,
-      chars: params.text.length,
-      latencyMs: res.latencyMs,
-      estimatedCostInr: estimateTtsCostInr(params.text.length),
-      status: res.ok ? 'ok' : 'error',
-      httpStatus: res.status || null,
-      errorCode,
-    });
+      await logUsage(params.ctx.admin, {
+        requestId: res.requestId,
+        userId: params.ctx.userId,
+        proofId: params.ctx.proofId,
+        route: params.ctx.route,
+        model: env.ttsModel,
+        chars: params.text.length,
+        latencyMs: res.latencyMs,
+        estimatedCostInr: estimateTtsCostInr(params.text.length),
+        status: res.ok ? 'ok' : 'error',
+        httpStatus: res.status || null,
+        errorCode,
+        meta: { attempt: attempt + 1, model_role: 'tts' },
+      });
 
-    if (res.status === 402) throw creditsExhaustedError();
-    if (res.ok && res.bytes && res.bytes.length > 0) {
-      return { ok: true, audio: res.bytes, status: res.status, errorCode: null, modelId: env.ttsModel, requestIds };
+      if (res.status === 402) throw creditsExhaustedError();
+      if (res.ok && res.bytes && res.bytes.length > 0) {
+        return { ok: true, audio: res.bytes, status: res.status, errorCode: null, modelId: env.ttsModel, requestIds };
+      }
+      if (res.ok && (!res.bytes || res.bytes.length === 0)) {
+        // Empty audio body: treat as a non-retryable provider failure → caller falls back to text.
+        return { ok: false, audio: null, status: res.status, errorCode: 'empty_audio', modelId: env.ttsModel, requestIds };
+      }
+      const transient = isTransientStatus(res.status);
+      if (transient && attempt === 0) {
+        const delay = retryDelayMs(attempt);
+        if (deadlineAt - Date.now() - delay < 250) {
+          return { ok: false, audio: null, status: res.status, errorCode, modelId: env.ttsModel, requestIds };
+        }
+        await sleep(delay);
+        continue;
+      }
+      return { ok: false, audio: null, status: res.status, errorCode, modelId: env.ttsModel, requestIds };
     }
-    if (res.ok && (!res.bytes || res.bytes.length === 0)) {
-      // Empty audio body: treat as a non-retryable provider failure → caller falls back to text.
-      return { ok: false, audio: null, status: res.status, errorCode: 'empty_audio', modelId: env.ttsModel, requestIds };
-    }
-    const transient = res.status === 0 || isTransientStatus(res.status);
-    if (transient && attempt === 0) {
-      await sleep(retryDelayMs(attempt));
-      continue;
-    }
-    return { ok: false, audio: null, status: res.status, errorCode, modelId: env.ttsModel, requestIds };
+    return { ok: false, audio: null, status: 0, errorCode: 'network_error', modelId: env.ttsModel, requestIds };
+  } finally {
+    await guard.release();
   }
-  return { ok: false, audio: null, status: 0, errorCode: 'network_error', modelId: env.ttsModel, requestIds };
 }
 
 export async function storeTtsAudio(admin: SupabaseClient, path: string, bytes: Buffer | Uint8Array): Promise<boolean> {

@@ -351,7 +351,13 @@ const RANKED_SLOT_FREE = ['void', 'rejected', 'failed', 'draft'] as const;
 const RANKED_SLOT_TAKEN_MESSAGE =
   "Today's ranked proof is already in. Your practice is saved in the log.";
 const DISCARDABLE_STATUSES = ['uploaded', 'transcribing', 'phase_a', 'awaiting_answer'] as const;
-const GLOBAL_AI_CODES = ['ai_disabled', 'credits_exhausted', 'budget_guard'] as const;
+const GLOBAL_AI_CODES = [
+  'ai_disabled',
+  'credits_exhausted',
+  'budget_guard',
+  'user_budget_guard',
+  'user_quota_guard',
+] as const;
 const MANUAL_RETRY_CODES = ['stt_unavailable', 'ai_unavailable', 'timeout', 'scoring_failed'] as const;
 
 /* ------------------------------------------------------------------ */

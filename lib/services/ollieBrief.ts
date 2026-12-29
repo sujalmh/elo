@@ -44,6 +44,7 @@ async function synthesizeBriefAudio(params: {
       speaker: ttsSpeakerFor(params.language, env.ttsSpeakersJson),
       path: `ollie/brief/${randomUUID()}.mp3`,
       timeoutMs: 6000,
+      deadlineMs: 12_500,
     });
     return outcome.audioUrl ?? null;
   } catch (error) {

@@ -1,13 +1,13 @@
 // Server-only AI orchestration: Phase A (extraction + safety + follow-up voice),
 // Phase B (Prism tiers), and the combined pass (Cold Recall / Rescue / Bonus).
 //
-// Model policy (Day-0 probes, research/probes/day0.md):
-//   - Phase A / combined JSON: fallback model (DeepSeek, reasoning "none") primary, 105B fallback.
-//   - Ladders: 105B primary, DeepSeek fallback.
-//   - One strict repair retry per model (max 2 attempts/model).
-//   - Prism: one batched decisions.create call per state.
-// Guard errors (ai_disabled, budget_guard, credits_exhausted) propagate; provider failures
-// become null fields in the result (never throw) except STT.
+// Model policy (batch 25, research/ai-usage-audit.md):
+//   - Structured JSON (Phase A / combined / ladders): DeepSeek only, reasoning_effort "none".
+//   - One strict schema repair OR one transport retry (network/5xx), max 2 HTTP calls total.
+//   - Deadlines are bounded to keep proof routes under maxDuration (45s).
+//   - Prism: one batched decisions.create call per state (one retry on network/5xx only).
+// Guard errors (ai_disabled, user/global budget, quota, credits_exhausted) propagate; provider
+// failures become null fields in the result (never throw) except STT.
 
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -304,6 +304,8 @@ async function voiceFollowup(params: {
     speaker,
     path: params.path,
     expiresInSeconds: 300,
+    timeoutMs: 4000,
+    deadlineMs: 8500,
   });
   return {
     audioPath: out.audioPath,
@@ -362,7 +364,8 @@ export async function runStandardPhaseA(input: StandardPhaseAInput): Promise<Sta
     schema: makePhaseASchema(input.event),
     maxTokens: 1600,
     temperature: 0.2,
-    timeoutMs: 8000,
+    timeoutMs: 7000,
+    deadlineMs: 15_000,
     validate: validatePhaseAParsed,
   });
 
@@ -375,7 +378,8 @@ export async function runStandardPhaseA(input: StandardPhaseAInput): Promise<Sta
       skill: input.skillName,
     },
     questions: safetyQuestions(),
-    timeoutMs: 6000,
+    timeoutMs: 5000,
+    deadlineMs: 10_000,
   });
 
   const [jsonOutcome, prismOutcome] = await Promise.all([jsonPromise, prismPromise]);
@@ -519,7 +523,8 @@ export async function runCombinedPass(input: CombinedPassInput): Promise<Combine
     schema: makeCombinedSchema(),
     maxTokens: 1200,
     temperature: 0.2,
-    timeoutMs: 8000,
+    timeoutMs: 7000,
+    deadlineMs: 15_000,
     validate: validateCombinedParsed,
   });
 
@@ -550,7 +555,8 @@ export async function runCombinedPass(input: CombinedPassInput): Promise<Combine
     ctx,
     state: prismState,
     questions: combinedQuestions(isRecall ? 'recall' : 'rescue'),
-    timeoutMs: 6000,
+    timeoutMs: 5000,
+    deadlineMs: 10_000,
   });
 
   const [jsonOutcome, prismOutcome] = await Promise.all([jsonPromise, prismPromise]);
@@ -632,7 +638,8 @@ export async function runPhaseB(input: PhaseBInput): Promise<PhaseBResult> {
     ctx,
     state,
     questions: tierQuestions(input.isTyped ? 'typed' : 'answer'),
-    timeoutMs: 6000,
+    timeoutMs: 5000,
+    deadlineMs: 10_000,
   });
 
   return {

@@ -874,9 +874,14 @@ function focusForSkill(ladder: Ladder, declaredLevel: DeclaredLevel, requested?:
 /**
  * Save onboarding for 1–5 skills sharing one habit plan + Ollie language.
  * Ladders supplied by the client are used as-is (validated); missing ones come from Ollie
- * (105B with template fallback, never throws). Re-submitting a name updates that active skill.
+ * (DeepSeek structured JSON with template fallback, never throws) with bounded concurrency
+ * (≤2) and one shared ~28s budget. Re-submitting a same-name skill reuses/updates its ladder
+ * without calling AI. Enforces existing + newly added shelf skills ≤ MAX_SKILLS_PER_USER.
  * Not a DB transaction: newly inserted skills are deleted again if a later write fails.
  */
+export const ONBOARDING_LADDER_BUDGET_MS = 28_000;
+export const ONBOARDING_LADDER_CONCURRENCY = 2;
+
 export async function completeOnboarding(
   userId: string,
   input: OnboardingCompleteRequest,
@@ -892,34 +897,57 @@ export async function completeOnboarding(
   const existingShelf = await getSkillsWithPlans(userId, admin);
   const existingByName = new Map(existingShelf.map((entry) => [entry.skill.name.trim().toLowerCase(), entry]));
 
-  // Ladders: use supplied ones (e.g. client preview/fallback) or ask Ollie (105B → template).
-  const prepared: PreparedSkill[] = await Promise.all(
-    requestedSkills.map(async (item) => {
-      const name = uniqueSkillName(item.name);
-      // Trust a supplied (e.g. client preview) ladder only if it is real content; a stub/echo
-      // falls through to Ollie + template fallback instead of being stored as source='ai'.
-      const suppliedLadder = item.ladder && !isPlaceholderLadder(item.ladder) ? item.ladder : null;
-      const plan = item.plan ?? data.plan;
-      const ladder =
-        suppliedLadder ??
-        (await generateLadder({
-          skill: name,
-          declaredLevel: item.declaredLevel,
-          minutes: plan.minutesTarget,
-          language: data.ollieLang,
-          admin,
-          userId,
-          route: 'POST /api/onboarding/complete',
-        }));
-      const catalogueId = await catalogueIdForNewSkill(admin, name, userId);
-      return {
-        name,
+  // Existing + newly added skills both stay on the shelf; reject before spending any AI.
+  const requestedUniqueKeys = new Set(requestedSkills.map((item) => uniqueSkillName(item.name).toLowerCase()));
+  const newSkillCount = [...requestedUniqueKeys].filter((key) => !existingByName.has(key)).length;
+  if (existingShelf.length + newSkillCount > MAX_SKILLS_PER_USER) {
+    throw AppError.validation(`Keep up to ${MAX_SKILLS_PER_USER} skills on your shelf.`);
+  }
+
+  // Ladders: supplied → existing same-name skill (skip AI) → Ollie (bounded concurrency/budget).
+  const deadlineAt = Date.now() + ONBOARDING_LADDER_BUDGET_MS;
+  const prepared = new Array<PreparedSkill>(requestedSkills.length);
+  let nextSkillIndex = 0;
+  const prepareOne = async (index: number): Promise<void> => {
+    const item = requestedSkills[index];
+    const name = uniqueSkillName(item.name);
+    const existing = existingByName.get(name.toLowerCase());
+    // Trust a supplied (e.g. client preview) ladder only if it is real content; a stub/echo
+    // falls through to the existing ladder / Ollie + template fallback.
+    const suppliedLadder = item.ladder && !isPlaceholderLadder(item.ladder) ? item.ladder : null;
+    const plan = item.plan ?? data.plan;
+    const ladder =
+      suppliedLadder ??
+      existing?.skill.ladder ??
+      (await generateLadder({
+        skill: name,
         declaredLevel: item.declaredLevel,
-        ladder,
-        focus: focusForSkill(ladder, item.declaredLevel, item.focusMilestone),
-        plan,
-        catalogueId,
-      };
+        minutes: plan.minutesTarget,
+        language: data.ollieLang,
+        admin,
+        userId,
+        route: 'POST /api/onboarding/complete',
+        deadlineAt,
+      }));
+    const catalogueId = await catalogueIdForNewSkill(admin, name, userId);
+    prepared[index] = {
+      name,
+      declaredLevel: item.declaredLevel,
+      ladder,
+      focus: focusForSkill(ladder, item.declaredLevel, item.focusMilestone),
+      plan,
+      catalogueId,
+    };
+  };
+  const workerCount = Math.min(ONBOARDING_LADDER_CONCURRENCY, requestedSkills.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      for (;;) {
+        const index = nextSkillIndex;
+        nextSkillIndex += 1;
+        if (index >= requestedSkills.length) return;
+        await prepareOne(index);
+      }
     }),
   );
 

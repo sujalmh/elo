@@ -3,6 +3,7 @@
 
 import type { AddSkillRequest, AddSkillResponse, ListSkillsResponse } from '@/lib/contracts';
 import { json, withRoute } from '@/lib/http';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { addSkill, addSkillSchema, buildSkillSummaries } from '@/lib/services/profiles';
 
 export const runtime = 'nodejs';
@@ -14,7 +15,8 @@ export const GET = withRoute({ auth: 'user' }, async ({ user, getAdmin }) => {
 
 export const POST = withRoute(
   { auth: 'user', schema: addSkillSchema },
-  async ({ user, body }) => {
+  async ({ user, body, getAdmin }) => {
+    await enforceRateLimit(getAdmin(), `skills:add:${user.id}`, 10, 60_000);
     const result = await addSkill(user.id, body as AddSkillRequest);
     return json<AddSkillResponse>(result);
   },

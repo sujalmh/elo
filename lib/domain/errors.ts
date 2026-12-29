@@ -49,6 +49,8 @@ const DEFAULT_STATUS: Record<AppErrorCode, number> = {
   ai_disabled: 503,
   ai_unavailable: 503,
   budget_guard: 503,
+  user_budget_guard: 429,
+  user_quota_guard: 429,
   not_configured: 503,
   internal_error: 500,
 };

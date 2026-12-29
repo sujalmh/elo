@@ -36,3 +36,7 @@ See [`batch24/README.md`](batch24/README.md): final deck swipe/wrap clips (2/3/4
 ## Batch 25 — AI usage audit implementation
 
 See [`batch25/README.md`](batch25/README.md): focused screenshots + QA evidence for typed-proof immediate resolution, local focus ideas, DeepSeek-only chat, deterministic reading overview and recorder/receipt voice allowlisting on the `5b773ac` build, plus the live backend/migration verification summary.
+
+## Batch 26 - Android feedback fixes, web upgrade, full demo Crew
+
+See [`batch26/README.md`](batch26/README.md): QA Round24 evidence for per-skill onboarding plans + animations, Log practice voice note (listening/Save disabled/transcript append), truthful chat practice logging (positive + negatives), Crew cross-account practice cards, Focus removal + chat focus, red Sign out, and Hindi screens/contact sheets, plus post-QA fixes shipped in `66b3683` (`elo-mobile-66b3683.apk`).

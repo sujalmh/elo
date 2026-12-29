@@ -11,7 +11,7 @@
 
   **Demo video:** _link added before final submission_
 
-  <img src="design/assets/elo/readme/hero.png" alt="Elo landing page with a sample Proof Card" width="100%" />
+  <img src="design/assets/elo/readme/hero.png" alt="Elo landing hero with the interactive Today skill deck" width="100%" />
 </div>
 
 Elo turns practice into a daily proof. Name a skill, spend a few minutes on it, tell Ollie what you did, and get a rated Proof Card. Small friend groups compete in a five-day Season League that rewards steady practice and honest explanation, not one loud day.
@@ -20,7 +20,7 @@ Built for the **Sarvam AI Year-End Hackathon 2026**, Track T4: Learn a New Skill
 
 ## On the web
 
-The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark, a Mon to Sun week strip and a QR code to the GitHub repo. The landing page also plays a 16-second silent phone demo of onboarding, Today, Crew and Ollie chat.
+The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark, a Mon to Sun week strip and a QR code to the GitHub repo. The landing hero is an interactive deck of Today skill cards: swipe left, tap a card or use the arrows and the top card moves to the bottom of the deck. The landing page also plays a 16-second silent phone demo of onboarding, Today, Crew and Ollie chat.
 
 ![Elo landing page: phone demo section](design/assets/elo/readme/web-demo.png)
 

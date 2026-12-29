@@ -625,3 +625,21 @@ User request: replace the Proof Card barcode with a QR code to the GitHub repo, 
 - QR decode: jsQR reads `https://github.com/sujalmh/elo` from production landing hero screenshot, public share screenshot, receipt/share-sheet screenshot, share-sheet preview (48 px), and the downloaded PNG (`elo-proof-card-05 (5).png`, 680 x 1236). Live surfaces link to the repo.
 - Database state: test-created Day-5 share cards removed after QA; `bun scripts/verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos).
 - Open issues: none tracked here; all previously open items were checked and closed by the user on 29 Dec 2026.
+
+---
+
+## U. Landing hero: interactive Today skill deck (29 Dec 2026)
+
+User request: add different-skill cards to the hero section, same as the mobile app, that users can interact with; the top card goes to the bottom of the deck.
+
+### Changed (`c73b467`)
+- New `components/landing/HeroSkillDeck.tsx` + `HeroSkillDeck.module.css` replaces the single Proof Card in the hero stage with the existing `PlayingCardDeck` and four sample skills in the mobile Today deck order: Guitar (marigold / Proof scored / 7 days / 524 #1), Reading (leaf / Today / 12 days / 480 #2), Stretching (sky / Logged / 4 days / 430 #6) and Singing (rose / Rest day / 2 days / 400 Unranked).
+- Cards reuse the real Today card parts: `SkillGlyph` icons, `skillTheme` palette/ink, `WeekStatusStrip` (Mon to Sun with done, today, rest, upcoming states from a sample Tue 29 Dec 2026 week), band pattern, status pill, Streak and Elo tiles, CTA label and inner line. The single Proof Card remains in the `#proof-card` showcase below.
+- Interaction: swipe/drag left advances the deck, tap/click the front card or its CTA advances, Prev/Next arrow buttons cycle both ways, Left/Right arrow keys work when focused, and the swiped/previous top card wraps in behind as the new bottom/back card. `PlayingCardDeck` gained an optional `clickToAdvance` prop (default false, so Today keeps its band click opening the skill) and `--deck-counter` / `--deck-focus-ring` CSS variables so the counter and focus ring read cream on the indigo hero.
+- Hint under the deck: "Swipe, tap or use the arrows. The top card goes to the bottom."
+
+### Verification
+- Production `c73b467`: CI success, Vercel success, live at https://elo-lyart-ten.vercel.app. Headless Chrome 1440 x 900: initial front Guitar with layers front:guitar / next:reading / back:singing; clicking the front card moves to front:reading / next:stretching / back:guitar; arrow clicks cycle Reading -> Stretching -> Singing -> Guitar and Prev wraps Guitar -> Singing; real CDP mouse drag left Guitar -> Reading; no horizontal overflow. At 390 x 844: no horizontal overflow, deck 354 px wide, card fits and stacks below the hero copy.
+- `bun run verify` exit 0: 86 test files / 743 tests + production build. Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
+- README hero screenshot refreshed (`design/assets/elo/readme/hero.png` from production) and alt/description updated.
+- Judge run re-recorded on production `c73b467`: `research/media/judge-run/judge-flow.mp4` (1:27.80, 9,457,864 B) + contact sheet (30 frames at 3 s), now opening on the interactive hero deck. Temporary Day-5 share card from the share-sheet step removed after the run; `verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos).

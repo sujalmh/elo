@@ -1,13 +1,13 @@
 # Judge test run (web, 29 Dec 2026)
 
-A recorded run through the site the way a hackathon judge would use it, recorded on the production web app at 1440x900 (30 fps, H.264, 1:17). The recording was captured in an isolated headless Chrome profile with no real account data beyond the seeded demo account.
+A recorded run through the site the way a hackathon judge would use it, recorded on the production web app at 1440x900 (30 fps, H.264, 1:28). The recording was captured in an isolated headless Chrome profile with no real account data beyond the seeded demo account.
 
-- `judge-flow.mp4` - full recorded judge run (77.2 s, 1440x900, 30 fps, H.264, silent screen capture; no pointer cursor overlay)
-- `judge-flow-contact-sheet.jpg` - 30 frames at 2.6 s intervals covering the run
+- `judge-flow.mp4` - full recorded judge run (87.8 s, 1440x900, 30 fps, H.264, silent screen capture; no pointer cursor overlay)
+- `judge-flow-contact-sheet.jpg` - 30 frames at 3 s intervals covering the run
 
 ## What the run does
 
-1. Landing page: hero held for ~1.8 s, then a full smooth scroll tour: daily loop, Proof Card showcase, the new phone demo section (autoplaying 16 s mobile loop), Season League, Sarvam stack and languages, Android, final CTA; then back to the top.
+1. Landing page: hero with the interactive Today skill deck (Guitar facing) held for ~1.8 s, then a full smooth scroll tour: daily loop, Proof Card showcase, the phone demo section (autoplaying 16 s mobile loop), Season League, Sarvam stack and languages, Android, final CTA; then back to the top.
 2. Sign in with the demo account (`riya.demo@elo.app` / `EloDemo!2026`) through the AuthDialog.
 3. Today dashboard: skill card and week strip, scroll to Crew updates, back to the top, then **See today's card**.
 4. Receipt: Proof Card with the painted placeholder underlay while the practice photo loads, then the real photo, score, week strip, elo wordmark, GitHub repo QR footer and feedback. **Share Proof Card** opens the two-column share sheet (QR footer in the preview); **Download image** completes and shows the inline notice without moving the sheet.
@@ -25,4 +25,4 @@ The run completed without errors. Nothing in the demo Crew was edited during the
 
 - First review with **Ember Muse 1.1** returned "Fix first" with blockers on the share sheet layout and the intermediate Proof Card state, plus major findings on blank loaders, duplicate Today CTAs/branding, Crew contrast, Skills chart labels/totals, Ollie's empty sheet and public card fit. Fixes are recorded in `research/known-issues.md` section R.
 - Follow-up review of the post-fix recording returned "Fix first, narrowly" with no blockers and three majors left: Settings and public-share blank spinners, the Season minutes vs week minutes contradiction, and the demo photo mismatch (on web as well as Android); plus the share preview URL strip / notice shift, Skills' second interstitial, Crew's remaining decoration and small copy/decoration nits. Those fixes shipped in section S of `research/known-issues.md`.
-- This video is recorded from production commit `e091821` (docs `7652907`) after the GitHub repo QR footer replaced the barcode and the landing phone demo section was added. It supersedes the earlier 2:39 (`4dd2c8a`) and 1:17 (`9bb4175`) recordings.
+- This video is recorded from production commit `c73b467` after the interactive Today skill deck replaced the single Proof Card in the landing hero, the GitHub repo QR footer replaced the barcode and the landing phone demo section was added. It supersedes the earlier `4dd2c8a` (2:39), `9bb4175` (1:17) and `e091821` (1:17) recordings.

@@ -484,11 +484,19 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
           <Wordmark tone="ink" className={styles.wordmark} />
         </header>
 
-        <h1 className={styles.title}>
-          Settings
-          <Star4 className={styles.titleStar} />
-        </h1>
+        <div className={styles.pageHead}>
+          <p className={styles.eyebrow}>Settings</p>
+          <h1 className={styles.title}>
+            You
+            <Star4 className={styles.titleStar} />
+          </h1>
+          <p className={styles.lede}>
+            Your name, Ollie language, practice plan, reminders, Crew and data choices in Elo.
+          </p>
+        </div>
 
+        <div className={styles.grid}>
+          <div className={styles.colMain}>
         {/* 1 — You */}
         <section className={styles.section} aria-labelledby={`${uid}-you`}>
           <h2 id={`${uid}-you`} className={styles.sectionTitle}>
@@ -770,7 +778,9 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
 
         {/* 3b — Call reminders (phone, consent, toggle) */}
         <ContactSettingsCard />
+          </div>
 
+          <div className={styles.colSide}>
         {/* 4 — Your Crew */}
         <section className={styles.section} aria-labelledby={`${uid}-crew`}>
           <h2 id={`${uid}-crew`} className={styles.sectionTitle}>
@@ -950,6 +960,8 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
           </div>
           <ErrorLine text={signoutError} />
         </section>
+          </div>
+        </div>
       </div>
 
       <Dock active="settings" />

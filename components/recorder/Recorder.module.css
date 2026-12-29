@@ -615,6 +615,21 @@
 
 /* ---- Motion / accessibility ---- */
 
+@media (min-width: 901px) {
+  .column {
+    max-width: 600px;
+    padding: 0 28px 72px;
+  }
+
+  .topBar {
+    padding-top: 28px;
+  }
+
+  .timerNow {
+    font-size: 68px;
+  }
+}
+
 @media (max-width: 360px) {
   .column {
     padding-left: 16px;

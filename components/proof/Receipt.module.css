@@ -1298,6 +1298,63 @@
 /* Responsive + reduced motion                                         */
 /* ------------------------------------------------------------------ */
 
+/* ---------- Browser-native wide receipt layout ---------- */
+
+@media (min-width: 901px) {
+  .column {
+    max-width: 760px;
+    padding: 0 28px 72px;
+  }
+
+  .topBar {
+    padding-top: 24px;
+  }
+
+  .below {
+    margin-top: 28px;
+  }
+}
+
+@media (min-width: 1180px) {
+  .column {
+    max-width: 1120px;
+    padding: 0 40px 88px;
+  }
+
+  .column:has(> .cardScene) {
+    display: grid;
+    grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+    column-gap: clamp(44px, 6vw, 88px);
+    align-items: start;
+  }
+
+  .column:has(> .cardScene) > .topBar {
+    grid-column: 1 / -1;
+  }
+
+  .column:has(> .cardScene) > .cardScene {
+    position: sticky;
+    top: 28px;
+    margin: 8px 0 0;
+    max-width: 396px;
+  }
+
+  .column:has(> .cardScene) > .below {
+    margin-top: 8px;
+    max-width: 680px;
+  }
+
+  .column:has(> .cardScene) > .below > .ctas {
+    max-width: 420px;
+    align-items: flex-start;
+  }
+
+  .notScored {
+    max-width: 620px;
+    margin: 40px auto 0;
+  }
+}
+
 @media (max-width: 360px) {
   .column {
     padding-left: 18px;

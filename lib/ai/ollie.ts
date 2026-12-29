@@ -9,6 +9,7 @@ import type {
   OllieLang,
   OllieSurface,
   OnboardingProposal,
+  OnboardingProposalPlan,
 } from '@/lib/contracts';
 import { OLLIE_LANGS, OLLIE_LANG_LABELS } from '@/lib/contracts';
 import {
@@ -373,6 +374,19 @@ export const ONBOARDING_SCHEMA_NAME = 'ollie_onboarding';
 export const COACH_SCHEMA_NAME = 'ollie_coach';
 export const PROGRESS_SCHEMA_NAME = 'ollie_progress';
 
+const ONBOARDING_PLAN_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    minutesTarget: { type: 'integer', minimum: OLLIE_MINUTES_MIN, maximum: OLLIE_MINUTES_MAX },
+    daysOfWeek: { type: 'array', items: { type: 'boolean' }, minItems: 7, maxItems: 7 },
+    preferredTime: { type: 'string', maxLength: 8 },
+    cueAfter: { type: ['string', 'null'], maxLength: 80 },
+    cuePlace: { type: ['string', 'null'], maxLength: 80 },
+  },
+  required: ['minutesTarget', 'daysOfWeek', 'preferredTime', 'cueAfter', 'cuePlace'],
+  additionalProperties: false,
+};
+
 export const ONBOARDING_SCHEMA: Record<string, unknown> = {
   type: 'object',
   properties: {
@@ -396,23 +410,13 @@ export const ONBOARDING_SCHEMA: Record<string, unknown> = {
               name: { type: 'string', maxLength: 60 },
               declaredLevel: { type: 'string', enum: [...DECLARED_LEVELS] },
               focus: { type: ['string', 'null'], maxLength: 160 },
+              plan: ONBOARDING_PLAN_SCHEMA,
             },
-            required: ['name', 'declaredLevel', 'focus'],
+            required: ['name', 'declaredLevel', 'focus', 'plan'],
             additionalProperties: false,
           },
         },
-        plan: {
-          type: 'object',
-          properties: {
-            minutesTarget: { type: 'integer', minimum: OLLIE_MINUTES_MIN, maximum: OLLIE_MINUTES_MAX },
-            daysOfWeek: { type: 'array', items: { type: 'boolean' }, minItems: 7, maxItems: 7 },
-            preferredTime: { type: 'string', maxLength: 8 },
-            cueAfter: { type: ['string', 'null'], maxLength: 80 },
-            cuePlace: { type: ['string', 'null'], maxLength: 80 },
-          },
-          required: ['minutesTarget', 'daysOfWeek', 'preferredTime', 'cueAfter', 'cuePlace'],
-          additionalProperties: false,
-        },
+        plan: ONBOARDING_PLAN_SCHEMA,
       },
       required: ['skills', 'plan'],
       additionalProperties: false,
@@ -569,7 +573,7 @@ function normalizeDeclaredLevel(raw: unknown): DeclaredLevel | null {
 
 function normalizeSkillName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const clean = raw.replace(/\s+/g, ' ').trim().slice(0, 60);
+  const clean = cleanSkillName(raw.replace(/\s+/g, ' ').trim());
   if (clean.length < 2) return null;
   if (!/[A-Za-z\u0900-\u0DFF\u0A00-\u0D7F]/.test(clean)) return null;
   return clean;
@@ -624,17 +628,36 @@ function normalizeCue(raw: unknown, prior: string | undefined, maxChars: number)
   return clean ? clean : undefined;
 }
 
+function sanitizePlan(rawPlan: unknown, basePlan: OnboardingProposalPlan): OnboardingProposalPlan {
+  const raw = isRecord(rawPlan) ? rawPlan : {};
+  const minutesTarget = normalizeMinutesTarget(raw.minutesTarget) ?? basePlan.minutesTarget;
+  const daysOfWeek = normalizeDaysOfWeek(raw.daysOfWeek) ?? [...basePlan.daysOfWeek];
+  const preferredTime = normalizePreferredTime(raw.preferredTime) ?? basePlan.preferredTime;
+  const cueAfter = normalizeCue(raw.cueAfter, basePlan.cueAfter, 80);
+  const cuePlace = normalizeCue(raw.cuePlace, basePlan.cuePlace, 80);
+  const plan: OnboardingProposalPlan = { minutesTarget, daysOfWeek, preferredTime };
+  if (cueAfter) plan.cueAfter = cueAfter;
+  if (cuePlace) plan.cuePlace = cuePlace;
+  return plan;
+}
+
 /**
  * Merge a raw (model or fallback) proposal onto the prior cumulative proposal.
- * Skills are merged case-insensitively (prior casing wins, cap 5); plan fields only move
+ * Skill names are cleaned and matched by skillNameMatchKey (cap 5); every skill always carries
+ * a complete own plan merged onto its prior plan (or the shared plan), and plan fields only move
  * when the raw value is valid, otherwise the prior/default value stays.
  */
 export function sanitizeProposal(raw: unknown, prior?: OnboardingProposal | null): OnboardingProposal {
   const base = prior ? sanitizeProposal(prior, null) : emptyProposal();
   if (!isRecord(raw)) return base;
 
-  const skills: OnboardingProposal['skills'] = base.skills.map((skill) => ({ ...skill }));
-  const indexByName = new Map(skills.map((skill, index) => [skill.name.toLowerCase(), index]));
+  const plan = sanitizePlan(raw.plan, base.plan);
+  const skills: OnboardingProposal['skills'] = base.skills.map((skill) => ({
+    ...skill,
+    focus: skill.focus ?? null,
+    plan: sanitizePlan(skill.plan, plan),
+  }));
+  const indexByKey = new Map(skills.map((skill, index) => [skillNameMatchKey(skill.name), index]));
   const seenInRaw = new Set<string>();
 
   if (Array.isArray(raw.skills)) {
@@ -642,11 +665,12 @@ export function sanitizeProposal(raw: unknown, prior?: OnboardingProposal | null
       if (!isRecord(item)) continue;
       const name = normalizeSkillName(item.name);
       if (!name) continue;
-      const key = name.toLowerCase();
+      const key = skillNameMatchKey(name);
+      if (!key) continue;
       // First mention wins inside one batch; a prior skill can still be refined across turns.
       if (seenInRaw.has(key)) continue;
       seenInRaw.add(key);
-      const existingIndex = indexByName.get(key);
+      const existingIndex = indexByKey.get(key);
       const priorSkill = existingIndex !== undefined ? skills[existingIndex] : null;
       const level = normalizeDeclaredLevel(item.declaredLevel) ?? priorSkill?.declaredLevel ?? 'some';
       let focus: string | null;
@@ -656,26 +680,16 @@ export function sanitizeProposal(raw: unknown, prior?: OnboardingProposal | null
         focus = clean ? clean : null;
       } else focus = null;
 
+      const skillPlan = sanitizePlan(item.plan, priorSkill?.plan ?? plan);
+      const outputName = priorSkill?.name ?? name;
       if (existingIndex !== undefined) {
-        skills[existingIndex] = { name: priorSkill?.name ?? name, declaredLevel: level, focus };
+        skills[existingIndex] = { name: outputName, declaredLevel: level, focus, plan: skillPlan };
       } else if (skills.length < OLLIE_MAX_ONBOARDING_SKILLS) {
-        indexByName.set(key, skills.length);
-        skills.push({ name, declaredLevel: level, focus });
+        indexByKey.set(key, skills.length);
+        skills.push({ name: outputName, declaredLevel: level, focus, plan: skillPlan });
       }
     }
   }
-
-  const rawPlan = isRecord(raw.plan) ? raw.plan : {};
-  const basePlan = base.plan;
-  const minutesTarget = normalizeMinutesTarget(rawPlan.minutesTarget) ?? basePlan.minutesTarget;
-  const daysOfWeek = normalizeDaysOfWeek(rawPlan.daysOfWeek) ?? [...basePlan.daysOfWeek];
-  const preferredTime = normalizePreferredTime(rawPlan.preferredTime) ?? basePlan.preferredTime;
-  const cueAfter = normalizeCue(rawPlan.cueAfter, basePlan.cueAfter, 80);
-  const cuePlace = normalizeCue(rawPlan.cuePlace, basePlan.cuePlace, 80);
-
-  const plan: OnboardingProposal['plan'] = { minutesTarget, daysOfWeek, preferredTime };
-  if (cueAfter) plan.cueAfter = cueAfter;
-  if (cuePlace) plan.cuePlace = cuePlace;
 
   return { skills, plan };
 }

@@ -735,19 +735,23 @@ export interface OllieChatMessage {
   content: string;
 }
 
+export interface OnboardingProposalPlan {
+  minutesTarget: number;
+  daysOfWeek: boolean[];
+  preferredTime: string;
+  cueAfter?: string;
+  cuePlace?: string;
+}
+
 export interface OnboardingProposal {
   skills: Array<{
     name: string;
     declaredLevel: DeclaredLevel;
     focus?: string | null;
+    /** Per-skill schedule; always present from the API after server sanitization (old requests may omit). */
+    plan?: OnboardingProposalPlan;
   }>;
-  plan: {
-    minutesTarget: number;
-    daysOfWeek: boolean[];
-    preferredTime: string;
-    cueAfter?: string;
-    cuePlace?: string;
-  };
+  plan: OnboardingProposalPlan;
 }
 
 export interface OllieChatRequest {
@@ -760,7 +764,7 @@ export interface OllieChatRequest {
 }
 
 export interface OllieActionSummary {
-  type: 'add_skill' | 'update_plan' | 'select_skill' | 'set_focus' | 'error';
+  type: 'add_skill' | 'update_plan' | 'select_skill' | 'set_focus' | 'log_practice' | 'error';
   detail: string;
 }
 
@@ -1462,6 +1466,22 @@ export interface FeedItem {
   createdAt: string;
 }
 
+export interface PracticeFeedItem {
+  checkinId: string;
+  userId: string;
+  displayName: string;
+  avatarColor: AvatarColor;
+  skillName: string | null;
+  isMe: boolean;
+  proofDate: string;
+  minutes: number;
+  note: string | null;
+  photoUrl: string | null;
+  mode: 'full' | 'rescue';
+  isBonus: boolean;
+  createdAt: string;
+}
+
 export interface CrewOverviewResponse {
   crew: CrewSummary;
   season: {
@@ -1482,6 +1502,8 @@ export interface CrewOverviewResponse {
   feedLocked: boolean;
   /** Always present for a valid Crew (possibly empty). */
   feed: FeedItem[] | null;
+  /** Today's practice logs not already represented by a feed proof (newest first). */
+  practiceFeed: PracticeFeedItem[] | null;
 }
 
 /* ------------------------------------------------------------------ */

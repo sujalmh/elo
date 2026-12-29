@@ -697,5 +697,6 @@ export async function getCrewOverview(
     crewStreak,
     feedLocked: false,
     feed,
+    practiceFeed: [],
   };
 }

@@ -882,11 +882,21 @@ export function proposalToOnboardingRequest(
 ): OnboardingCompleteRequest {
   const clean = sanitizeProposal(proposal);
   return {
-    skills: clean.skills.slice(0, MAX_SKILLS_PER_USER).map((skill) => ({
-      name: skill.name,
-      declaredLevel: skill.declaredLevel,
-      ...(skill.focus ? { focusMilestone: skill.focus } : {}),
-    })),
+    skills: clean.skills.slice(0, MAX_SKILLS_PER_USER).map((skill) => {
+      const plan = skill.plan ?? clean.plan;
+      return {
+        name: skill.name,
+        declaredLevel: skill.declaredLevel,
+        ...(skill.focus ? { focusMilestone: skill.focus } : {}),
+        plan: {
+          daysOfWeek: [...plan.daysOfWeek],
+          minutesTarget: plan.minutesTarget,
+          preferredTime: plan.preferredTime,
+          ...(plan.cueAfter ? { cueAfter: plan.cueAfter } : {}),
+          ...(plan.cuePlace ? { cuePlace: plan.cuePlace } : {}),
+        },
+      };
+    }),
     plan: {
       daysOfWeek: [...clean.plan.daysOfWeek],
       minutesTarget: clean.plan.minutesTarget,

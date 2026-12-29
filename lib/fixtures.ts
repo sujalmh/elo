@@ -1044,6 +1044,7 @@ export const fixtureCrewOverview: CrewOverviewResponse = {
   },
   feedLocked: false,
   feed: fixtureFeed,
+  practiceFeed: [],
 };
 
 /** Legacy preview alias kept for callers; the feed is never locked now. */

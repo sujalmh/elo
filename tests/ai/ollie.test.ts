@@ -29,7 +29,20 @@ const WEEKDAYS = [false, true, true, true, true, true, false];
 
 function proposalWith(overrides: Partial<OnboardingProposal> = {}): OnboardingProposal {
   return {
-    skills: [{ name: 'Guitar', declaredLevel: 'some', focus: null }],
+    skills: [
+      {
+        name: 'Guitar',
+        declaredLevel: 'some',
+        focus: null,
+        plan: {
+          minutesTarget: 15,
+          daysOfWeek: [...WEEKDAYS],
+          preferredTime: '19:30',
+          cueAfter: 'after dinner',
+          cuePlace: 'my desk',
+        },
+      },
+    ],
     plan: {
       minutesTarget: 15,
       daysOfWeek: [...WEEKDAYS],
@@ -97,9 +110,19 @@ describe('sanitizeProposal', () => {
       plan: {},
     });
     expect(result.skills.map((skill) => skill.name)).toEqual(['Guitar', 'Python']);
-    expect(result.skills[0]).toEqual({ name: 'Guitar', declaredLevel: 'comfortable', focus: 'Play a full song' });
+    expect(result.skills[0]).toEqual({
+      name: 'Guitar',
+      declaredLevel: 'comfortable',
+      focus: 'Play a full song',
+      plan: { minutesTarget: 20, daysOfWeek: WEEKDAYS, preferredTime: '19:30' },
+    });
     // invalid level falls back to 'some' for a new skill; empty focus becomes null
-    expect(result.skills[1]).toEqual({ name: 'Python', declaredLevel: 'some', focus: null });
+    expect(result.skills[1]).toEqual({
+      name: 'Python',
+      declaredLevel: 'some',
+      focus: null,
+      plan: { minutesTarget: 20, daysOfWeek: WEEKDAYS, preferredTime: '19:30' },
+    });
   });
 
   it('merges cumulatively onto the prior proposal without dropping untouched fields', () => {
@@ -121,12 +144,20 @@ describe('sanitizeProposal', () => {
     });
   });
 
-  it('keeps prior casing when a new spelling of the same skill arrives', () => {
+  it('cleans skill names and matches a new spelling of the same skill', () => {
     const merged = sanitizeProposal({ skills: [{ name: 'python', declaredLevel: 'some' }] }, proposalWith());
-    expect(merged.skills.map((skill) => skill.name)).toEqual(['Guitar', 'python']);
+    expect(merged.skills.map((skill) => skill.name)).toEqual(['Guitar', 'Python']);
     const again = sanitizeProposal({ skills: [{ name: 'Python', declaredLevel: 'new' }] }, merged);
-    expect(again.skills.map((skill) => skill.name)).toEqual(['Guitar', 'python']);
+    expect(again.skills.map((skill) => skill.name)).toEqual(['Guitar', 'Python']);
     expect(again.skills[1].declaredLevel).toBe('new');
+    const cleaned = sanitizeProposal({
+      skills: [
+        { name: 'daily workout', declaredLevel: 'new' },
+        { name: 'everyday guitar', declaredLevel: 'some' },
+        { name: 'Python on weekdays', declaredLevel: 'some' },
+      ],
+    });
+    expect(cleaned.skills.map((skill) => skill.name)).toEqual(['Workout', 'Guitar', 'Python']);
   });
 
   it('caps skills at 5', () => {
@@ -305,7 +336,16 @@ describe('fallbackOnboardingReply', () => {
     });
     expect(result.ready).toBe(true);
     expect(result.proposal.skills).toEqual([
-      { name: 'Workout', declaredLevel: 'new', focus: null },
+      {
+        name: 'Workout',
+        declaredLevel: 'new',
+        focus: null,
+        plan: {
+          minutesTarget: 30,
+          daysOfWeek: [true, true, true, true, true, true, true],
+          preferredTime: '07:00',
+        },
+      },
     ]);
     expect(result.proposal.plan.daysOfWeek).toEqual([true, true, true, true, true, true, true]);
     expect(result.proposal.plan.minutesTarget).toBe(30);

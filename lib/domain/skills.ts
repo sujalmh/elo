@@ -100,12 +100,15 @@ const PROPER_SKILL_NAMES: Readonly<Record<string, string>> = {
  * Clean a learner-spoken skill title for add-skill: collapse whitespace, strip leading/trailing
  * frequency words ("daily workout" -> "Workout") and keep proper nouns/casing.
  */
+const SCHEDULE_SUFFIX_RE = /\s+on\s+(?:weekdays?|weekends?)\b.*$/i;
+
 export function stripSkillFrequencyWords(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const original = raw.normalize('NFKC').replace(/\s+/g, ' ').trim();
   if (!original) return '';
   let clean = original.replace(LEADING_FREQUENCY_RE, '').trim();
   clean = clean.replace(TRAILING_FREQUENCY_RE, '').trim();
+  clean = clean.replace(SCHEDULE_SUFFIX_RE, '').trim();
   return clean.replace(/^[\s,:-]+|[\s,:-]+$/g, '').trim();
 }
 

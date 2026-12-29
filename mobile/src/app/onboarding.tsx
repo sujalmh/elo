@@ -34,7 +34,7 @@ import {
   type OnboardingProposal,
 } from '@/api/contracts';
 import { appLanguageOptionLabel } from '@/i18n/languages';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n, useT } from '@/i18n/I18nProvider';
 import { skillVisualFor } from '@/theme/skillTheme';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import { EASE_IN_OUT, EASE_OUT } from '@/theme/motion';
@@ -177,6 +177,7 @@ function PlanSkillRow({
   exiting?: boolean;
   onPress: () => void;
 }) {
+  const t = useT();
   const [enter] = useState(() => new Animated.Value(exiting || reducedMotion ? 1 : 0));
   const [exit] = useState(() => new Animated.Value(0));
   const [pulse] = useState(() => new Animated.Value(0));
@@ -255,6 +256,7 @@ function PlanSkillRow({
 
   const visual = skillVisualFor(skill.name);
   const slug = slugify(skill.name);
+  const summary = formatScheduleSummary(plan, t);
   const rowWrapStyle = {
     maxHeight: exit.interpolate({ inputRange: [0, 1], outputRange: [140, 0] }),
     marginBottom: exit.interpolate({ inputRange: [0, 1], outputRange: [layout.cardGap, 0] }),
@@ -267,7 +269,7 @@ function PlanSkillRow({
       <Pressable
         testID={`onboarding-skill-${slug}`}
         accessibilityRole="button"
-        accessibilityLabel={`Edit ${skill.name} schedule. ${formatScheduleSummary(plan)}`}
+        accessibilityLabel={`${t('Edit')} ${skill.name} — ${summary}`}
         onPress={onPress}
         disabled={exiting}
         style={({ pressed }) => [
@@ -284,7 +286,7 @@ function PlanSkillRow({
             {skill.name}
           </Text>
           <SwapText
-            text={formatScheduleSummary(plan)}
+            text={summary}
             style={styles.skillSummary}
             numberOfLines={2}
             reducedMotion={reducedMotion}
@@ -317,7 +319,7 @@ function PlanSkillRow({
  */
 export default function OnboardingScreen() {
   const { bootstrap, refreshBootstrap, signOut } = useAuth();
-  const { setLanguage } = useI18n();
+  const { setLanguage, t } = useI18n();
   const reducedMotion = useReducedMotion();
   const voice = useOllieVoice();
   const voiceRef = useRef(voice);
@@ -981,7 +983,7 @@ export default function OnboardingScreen() {
         {editingSkill ? (
           <>
             <Text style={styles.sheetSummary} testID={`onboarding-schedule-summary-${editingSlug}`}>
-              {formatScheduleSummary(draftPlan)} · {LEVEL_LABELS[draftLevel]}
+              {formatScheduleSummary(draftPlan, t)} · {t(LEVEL_LABELS[draftLevel])}
             </Text>
 
             <Text style={styles.sheetLabel}>Your level</Text>
@@ -1060,7 +1062,7 @@ export default function OnboardingScreen() {
                   >
                     <Text style={styles.stepGlyph}>−</Text>
                   </Pressable>
-                  <Text style={styles.stepValue}>{formatTimeLabel(draftPlan.preferredTime)}</Text>
+                  <Text style={styles.stepValue}>{formatTimeLabel(draftPlan.preferredTime, t)}</Text>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Later time"

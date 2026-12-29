@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
+import { useT } from '@/i18n/I18nProvider';
 import { errorMessage } from '@/api/client';
 import { updatePlan } from '@/api/endpoints';
 import { colors, fonts, layout } from '@/theme/tokens';
@@ -28,6 +29,7 @@ import {
 } from '@/lib/format';
 
 export default function SkillPlanScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ id?: string }>();
   const skillId = typeof params.id === 'string' ? params.id : '';
   const { bootstrap, refreshBootstrap } = useAuth();
@@ -128,7 +130,9 @@ export default function SkillPlanScreen() {
     bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
   const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
   const twoMinTitle =
-    overview.twoMinPlan.minutes === 2 ? 'Two minutes' : `${overview.twoMinPlan.minutes} minutes`;
+    overview.twoMinPlan.minutes === 2
+      ? t('Two minutes')
+      : t(`${overview.twoMinPlan.minutes} minutes`);
   const twoMinLine = twoMinFocus ? `${twoMinTitle}: ${twoMinFocus}` : twoMinTitle;
 
   return (
@@ -142,7 +146,7 @@ export default function SkillPlanScreen() {
           <View style={styles.flex}>
             <Txt variant="eyebrow">SCHEDULE</Txt>
             <Txt variant="subhead" style={{ marginTop: 3 }}>
-              {formatScheduleSummary(plan)}
+              {formatScheduleSummary(plan, t)}
             </Txt>
           </View>
           <Pressable
@@ -181,7 +185,7 @@ export default function SkillPlanScreen() {
                   testID={`skill-plan-day-${day.index}`}
                   accessible
                   accessibilityRole="text"
-                  accessibilityLabel={`${day.long}: ${on ? 'practice day' : 'rest day'}`}
+                  accessibilityLabel={`${t(day.long)}: ${on ? t('practice day') : t('rest day')}`}
                   style={styles.dayCol}
                 >
                   <Txt variant="tiny" style={[styles.dayLabel, on && styles.dayLabelOn]}>

@@ -14,6 +14,7 @@ import { Text } from '@/i18n/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useOllieChat } from '@/state/ollieChat';
+import { useT } from '@/i18n/I18nProvider';
 import { peekSkillOrigin, type SkillMorphOrigin } from '@/state/skillMorph';
 import { useSkillOverview } from '@/state/skillOverview';
 import { errorMessage } from '@/api/client';
@@ -50,6 +51,7 @@ import { formatMinutes, formatProofDate, formatScheduleSummary } from '@/lib/for
 type BadgeTone = 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
 
 export default function SkillOverviewScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ id?: string }>();
   const skillId = typeof params.id === 'string' ? params.id : '';
   const { bootstrap, refreshBootstrap } = useAuth();
@@ -453,7 +455,9 @@ export default function SkillOverviewScreen() {
     bootstrap?.today?.skillId === skill.id || shelfSkill?.isSelected === true;
   const twoMinFocus = (overview.twoMinPlan.focusMilestone || skill.focusMilestone || '').trim();
   const twoMinTitle =
-    overview.twoMinPlan.minutes === 2 ? 'Two minutes' : `${overview.twoMinPlan.minutes} minutes`;
+    overview.twoMinPlan.minutes === 2
+      ? t('Two minutes')
+      : t(`${overview.twoMinPlan.minutes} minutes`);
   const twoMinLine = twoMinFocus ? `${twoMinTitle}: ${twoMinFocus}` : twoMinTitle;
   const proofCount = stats.proofsFull + stats.proofsRescue;
   /* Latest practice photo from the practice log (newest first); hidden when absent or failed. */
@@ -527,7 +531,7 @@ export default function SkillOverviewScreen() {
                 <Pressable
                   testID="skill-ask-ollie"
                   accessibilityRole="button"
-                  accessibilityLabel={`Ask Ollie about ${skill.name}`}
+                  accessibilityLabel={`${t('Ask Ollie about this skill')} — ${skill.name}`}
                   onPress={() =>
                     openOllie({
                       surface: 'progress',
@@ -582,7 +586,7 @@ export default function SkillOverviewScreen() {
                 </>
               ) : null}
               <StatPill label="Streak" value={`${stats.currentStreak}d`} />
-              <StatPill label="Total time" value={formatMinutes(stats.totalMinutes)} />
+              <StatPill label="Total time" value={formatMinutes(stats.totalMinutes, t)} />
               <StatPill label="Full proofs" value={`${stats.proofsFull}`} />
             </View>
 
@@ -652,7 +656,7 @@ export default function SkillOverviewScreen() {
                 <NavRow
                   testID="skill-nav-plan"
                   label="Plan"
-                  summary={`${plan.minutesTarget} min · ${formatScheduleSummary(plan).split(' · ')[0]}`}
+                  summary={`${t(`${plan.minutesTarget} min`)} · ${formatScheduleSummary(plan, t).split(' · ')[0]}`}
                   onPress={() => openSub('plan')}
                 />
               </Card>

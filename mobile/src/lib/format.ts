@@ -63,44 +63,51 @@ export function planInputFrom(plan: SkillPlan): OnboardingPlanInput {
   return out;
 }
 
-export function formatTimeLabel(value: string): string {
+type Translate = (text: string) => string;
+
+export function formatTimeLabel(value: string, t?: Translate): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
   if (!match) return value;
   const hour = Number(match[1]);
   const minute = match[2];
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12}:${minute} ${hour < 12 ? 'am' : 'pm'}`;
+  const period = hour < 12 ? 'am' : 'pm';
+  return `${h12}:${minute} ${t ? t(period) : period}`;
 }
 
-export function formatDaysLabel(daysOfWeek: boolean[]): string {
+export function formatDaysLabel(daysOfWeek: boolean[], t?: Translate): string {
+  const tr = (text: string) => (t ? t(text) : text);
   const positions = DAY_TOGGLES.map((day, position) => ({
     day,
     position,
     selected: daysOfWeek[day.index] === true,
   })).filter((entry) => entry.selected);
-  if (positions.length === 0) return 'No days yet';
-  if (positions.length === 7) return 'Every day';
+  if (positions.length === 0) return tr('No days yet');
+  if (positions.length === 7) return tr('Every day');
   const contiguous = positions.every((entry, index) => index === 0 || entry.position === positions[index - 1].position + 1);
   if (contiguous && positions.length >= 2) {
-    return `${positions[0].day.short}–${positions[positions.length - 1].day.short}`;
+    return `${tr(positions[0].day.short)}–${tr(positions[positions.length - 1].day.short)}`;
   }
-  return positions.map((entry) => entry.day.short).join(', ');
+  return positions.map((entry) => tr(entry.day.short)).join(', ');
 }
 
-export function formatScheduleSummary(plan: SkillPlan): string {
-  return `${formatDaysLabel(plan.daysOfWeek)} · ${formatTimeLabel(plan.preferredTime)} · ${plan.minutesTarget} min`;
+export function formatScheduleSummary(plan: SkillPlan, t?: Translate): string {
+  const days = formatDaysLabel(plan.daysOfWeek, t);
+  const time = formatTimeLabel(plan.preferredTime, t);
+  const minutes = `${plan.minutesTarget} min`;
+  return `${days} · ${time} · ${t ? t(minutes) : minutes}`;
 }
 
-export function buildTimeOptions(current: string): { value: string; label: string }[] {
+export function buildTimeOptions(current: string, t?: Translate): { value: string; label: string }[] {
   const options: { value: string; label: string }[] = [];
   for (let minutes = 6 * 60; minutes <= 21 * 60 + 30; minutes += 30) {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
     const value = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-    options.push({ value, label: formatTimeLabel(value) });
+    options.push({ value, label: formatTimeLabel(value, t) });
   }
   if (!options.some((option) => option.value === current)) {
-    options.push({ value: current, label: formatTimeLabel(current) });
+    options.push({ value: current, label: formatTimeLabel(current, t) });
     options.sort((a, b) => a.value.localeCompare(b.value));
   }
   return options;
@@ -137,11 +144,12 @@ export function proofModeFor(minutes: number, fullThreshold: number, isBonus: bo
   return minutes < fullThreshold ? 'rescue' : 'full';
 }
 
-export function formatMinutes(total: number): string {
-  if (total < 60) return `${total} min`;
+export function formatMinutes(total: number, t?: Translate): string {
+  const tr = (text: string) => (t ? t(text) : text);
+  if (total < 60) return tr(`${total} min`);
   const h = Math.floor(total / 60);
   const m = total % 60;
-  return m === 0 ? `${h} hr` : `${h} hr ${m} min`;
+  return m === 0 ? tr(`${h} hr`) : tr(`${h} hr ${m} min`);
 }
 
 export function formatScore(score: number | null | undefined): string {

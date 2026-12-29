@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n/I18nProvider';
 import { colors } from '@/theme/tokens';
 import {
   DAY_TOGGLES,
@@ -20,6 +21,7 @@ export function PlanEditorFields({
   plan: SkillPlan;
   onChange: (next: SkillPlan) => void;
 }) {
+  const t = useT();
   const [dayWarning, setDayWarning] = useState(false);
 
   const toggleDay = (dayIndex: number) => {
@@ -59,7 +61,7 @@ export function PlanEditorFields({
             <Pressable
               key={day.index}
               accessibilityRole="button"
-              accessibilityLabel={day.long}
+              accessibilityLabel={t(day.long)}
               accessibilityState={{ selected: on }}
               onPress={() => toggleDay(day.index)}
               style={[styles.dayBtn, on && styles.dayBtnOn]}
@@ -126,7 +128,7 @@ export function PlanEditorFields({
               </Txt>
             </Pressable>
             <Txt variant="bodyMedium" style={styles.stepValue}>
-              {formatTimeLabel(plan.preferredTime)}
+              {formatTimeLabel(plan.preferredTime, t)}
             </Txt>
             <Pressable
               accessibilityRole="button"

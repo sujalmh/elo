@@ -586,7 +586,7 @@ export default function YouScreen() {
           <View style={styles.flex}>
             <Txt variant="bodyMedium">Add to calendar</Txt>
             <Txt variant="small" style={{ marginTop: 2 }}>
-              {icsBusy ? 'Preparing…' : `Reminder at ${formatTimeLabel(reminderTime)}`}
+              {icsBusy ? 'Preparing…' : `Reminder at ${formatTimeLabel(reminderTime, t)}`}
             </Txt>
           </View>
           {icsBusy ? (
@@ -672,6 +672,7 @@ export default function YouScreen() {
               accessibilityState={{ selected }}
               onPress={() => {
                 setOllieLang(lang);
+                setLanguage(lang);
                 setProfileNotice(null);
                 setLangOpen(false);
               }}

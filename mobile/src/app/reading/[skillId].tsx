@@ -18,6 +18,7 @@ import type {
   ReadingStatus,
 } from '@/api/contracts';
 import { colors, fonts, layout } from '@/theme/tokens';
+import { useT } from '@/i18n/I18nProvider';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import {
   BackButton,
@@ -77,6 +78,7 @@ function StatPill({ label, value }: { label: string; value: string }) {
 }
 
 export default function ReadingScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ skillId?: string }>();
   const skillId = typeof params.skillId === 'string' ? params.skillId : '';
   const { bootstrap } = useAuth();
@@ -636,7 +638,7 @@ export default function ReadingScreen() {
               <View style={styles.flex}>
                 <Txt variant="bodyMedium" numberOfLines={1}>
                   {session.pages} {session.pages === 1 ? 'page' : 'pages'}
-                  {session.minutes > 0 ? ` · ${formatMinutes(session.minutes)}` : ''}
+                  {session.minutes > 0 ? ` · ${formatMinutes(session.minutes, t)}` : ''}
                 </Txt>
                 <Txt variant="small" numberOfLines={1}>
                   {session.bookTitle}

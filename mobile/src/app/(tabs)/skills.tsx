@@ -16,6 +16,7 @@ import { CheckIcon, ChevronRightIcon, PlusIcon } from '@/components/icons';
 import { SkillGlyph } from '@/components/painted/Glyphs';
 import { PressBounce, Reveal } from '@/components/painted/Motion';
 import { Wordmark } from '@/components/painted/Wordmark';
+import { useT } from '@/i18n/I18nProvider';
 import { formatMinutes, formatScheduleSummary } from '@/lib/format';
 import { eloRatingOrStart } from '@/lib/elo';
 import { rememberSkillOrigin } from '@/state/skillMorph';
@@ -43,6 +44,7 @@ const DAYS_PRESETS: Record<DaysPresetKey, boolean[]> = {
 const MINUTES_CHOICES = [10, 20, 30, 45, 60];
 
 export default function SkillsScreen() {
+  const t = useT();
   const { bootstrap, refreshBootstrap } = useAuth();
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
 
@@ -204,13 +206,13 @@ export default function SkillsScreen() {
                         {skill.name}
                       </Text>
                       {isFocus ? (
-                        <View style={styles.focusMark} testID={`skill-focus-mark-${skill.id}`}>
+                        <View style={styles.focusMark} testID={`skill-today-mark-${skill.id}`}>
                           <CheckIcon size={9} color={colors.white} strokeWidth={3.2} />
                         </View>
                       ) : null}
                     </View>
                     <Text style={[styles.skillSub, { color: v.ink }]} numberOfLines={2}>
-                      {LEVEL_LABELS[skill.declaredLevel]} · {formatScheduleSummary(skill.plan)}
+                      {`${t(LEVEL_LABELS[skill.declaredLevel])} · ${formatScheduleSummary(skill.plan, t)}`}
                     </Text>
                   </View>
                   <ChevronRightIcon size={22} color={v.ink} />
@@ -220,7 +222,9 @@ export default function SkillsScreen() {
                 <View style={styles.skillBody}>
                   <View style={styles.weekRow}>
                     <Text style={styles.weekText} numberOfLines={1}>
-                      {formatMinutes(skill.minutesThisWeek)} of {formatMinutes(skill.weeklyTargetMinutes)} this week
+                      {t(
+                        `${formatMinutes(skill.minutesThisWeek, t)} of ${formatMinutes(skill.weeklyTargetMinutes, t)} this week`,
+                      )}
                     </Text>
                     <Text style={[styles.weekDays, { color: stateColor }]} numberOfLines={1}>
                       {stateLabel} · {skill.daysThisWeek} {skill.daysThisWeek === 1 ? 'day' : 'days'}

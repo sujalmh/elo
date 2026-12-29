@@ -7,6 +7,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Text } from '@/i18n/AppText';
+import { useT } from '@/i18n/I18nProvider';
 import { router, useFocusEffect } from 'expo-router';
 import { deriveSkills, useAuth } from '@/state/auth';
 import { errorMessage } from '@/api/client';
@@ -98,21 +99,27 @@ function countdownLabel(diffMinutes: number): string {
 }
 
 /** Time-aware label for the active card's start CTA from the skill's preferred practice slot. */
-function startCtaLabel(preferredTime: string | null | undefined, now: Date): string {
+function startCtaLabel(
+  preferredTime: string | null | undefined,
+  now: Date,
+  t?: (text: string) => string,
+): string {
+  const tr = (text: string) => (t ? t(text) : text);
   const preferred = preferredTime?.trim();
-  if (!preferred) return 'Log practice';
+  if (!preferred) return tr('Log practice');
   const slotMin = parsePreferredMinutes(preferred);
-  if (slotMin == null) return 'Log practice';
+  if (slotMin == null) return tr('Log practice');
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const diff = slotMin - nowMin;
-  const slotTime = formatTimeLabel(preferred);
-  if (diff > 120) return `Log practice · ${slotTime}`;
-  if (diff > 20) return `Starts in ${countdownLabel(diff)} · Log now`;
-  if (diff > -15) return `It's ${formatSlotShort(preferred)} · Log now`;
-  return `${slotTime} slot passed · Log now`;
+  const slotTime = formatTimeLabel(preferred, t);
+  if (diff > 120) return tr(`Log practice · ${slotTime}`);
+  if (diff > 20) return tr(`Starts in ${countdownLabel(diff)} · Log now`);
+  if (diff > -15) return tr(`It's ${formatSlotShort(preferred)} · Log now`);
+  return tr(`${slotTime} slot passed · Log now`);
 }
 
 export default function TodayScreen() {
+  const t = useT();
   const { bootstrap, refreshBootstrap } = useAuth();
   const { width: windowWidth } = useWindowDimensions();
   const [retrying, setRetrying] = useState(false);
@@ -279,7 +286,7 @@ export default function TodayScreen() {
   switch (today.cta) {
     case 'start':
       activePrimary = {
-        label: startCtaLabel(selectedSkill?.plan.preferredTime, now),
+        label: startCtaLabel(selectedSkill?.plan.preferredTime, now, t),
         onPress: () => openLog(),
       };
       break;

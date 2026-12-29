@@ -19,6 +19,7 @@ import {
   TopBar,
 } from '@/components/ui';
 import { SkillGlyph } from '@/components/painted/Glyphs';
+import { useT } from '@/i18n/I18nProvider';
 import { formatTimeLabel } from '@/lib/format';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -81,6 +82,7 @@ function initialSchedule(preferred: string, options: string[]): { day: number; t
 }
 
 export default function ActivityNewScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ kind?: string; skillId?: string }>();
   const { bootstrap } = useAuth();
   const skills = useMemo(() => deriveSkills(bootstrap), [bootstrap]);
@@ -242,7 +244,9 @@ export default function ActivityNewScreen() {
                   <View style={styles.flex}>
                     <Txt variant="subhead">{chosenSkill.name}</Txt>
                     <Txt variant="small" color={colors.inkSoft}>
-                      Planned at {formatTimeLabel(chosenSkill.plan.preferredTime)} · {chosenSkill.plan.minutesTarget} min
+                      {t(
+                        `Planned at ${formatTimeLabel(chosenSkill.plan.preferredTime, t)} · ${chosenSkill.plan.minutesTarget} min`,
+                      )}
                     </Txt>
                   </View>
                 </View>
@@ -352,7 +356,7 @@ export default function ActivityNewScreen() {
                   </Txt>
                 </Pressable>
                 <Txt variant="bodyMedium" style={styles.stepValue}>
-                  {formatTimeLabel(time)}
+                  {formatTimeLabel(time, t)}
                 </Txt>
                 <Pressable
                   accessibilityRole="button"
@@ -426,7 +430,7 @@ export default function ActivityNewScreen() {
                 {([0, 10, 30] as const).map((lead) => (
                   <Chip
                     key={lead}
-                    label={lead === 0 ? 'At start' : `${lead} min before`}
+                    label={lead === 0 ? t('At start') : t(`${lead} min before`)}
                     selected={leadMinutes === lead}
                     onPress={() => setLeadMinutes(lead)}
                     tone="marigold"

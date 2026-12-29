@@ -34,7 +34,7 @@ import { SkillGlyph } from '@/components/painted/Glyphs';
 import { FluidBars } from '@/components/painted/Motion';
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { useT } from '@/i18n/I18nProvider';
-import { formatMinutes } from '@/lib/format';
+import { formatMinutes, formatTimeLabel } from '@/lib/format';
 
 type LogMode = 'normal' | 'rescue' | 'bonus';
 
@@ -400,7 +400,7 @@ export default function LogPracticeScreen() {
             <View style={styles.flex}>
               <Txt variant="subhead">{chosen.name}</Txt>
               <Txt variant="small" color={colors.inkSoft}>
-                {formatMinutes(chosen.plan.minutesTarget)} target · {chosen.plan.preferredTime} IST
+                {t(`${formatMinutes(chosen.plan.minutesTarget, t)} target · ${formatTimeLabel(chosen.plan.preferredTime, t)} IST`)}
               </Txt>
             </View>
             {chosen.todayHasProof ? (

@@ -19,6 +19,7 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { useAuth } from '@/state/auth';
+import { invalidateCrewOverview } from '@/state/crewOverview';
 import { errorMessage, isApiError } from '@/api/client';
 import { getCheckinContext, getRecallQuestions, speakOllie, submitProof } from '@/api/endpoints';
 import {
@@ -509,6 +510,7 @@ export default function RecorderScreen() {
     setTypedMode(false);
     setSubmitError(null);
     setPhase('idle');
+    invalidateCrewOverview();
     router.replace(target as never);
   };
 

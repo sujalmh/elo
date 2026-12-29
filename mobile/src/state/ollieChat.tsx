@@ -9,6 +9,7 @@ import {
   ollieErrorReply,
 } from '@/lib/ollie';
 import { useAuth } from '@/state/auth';
+import { invalidateCrewOverview } from '@/state/crewOverview';
 import { useOllieVoice } from '@/state/ollieVoice';
 
 export type ChatSurface = Extract<OllieSurface, 'coach' | 'progress'>;
@@ -109,6 +110,7 @@ const ACTION_COPY: Record<string, { working: string; done: string }> = {
   update_plan: { working: 'Updating plan', done: 'Plan updated' },
   select_skill: { working: 'Switching skill', done: 'Skill switched' },
   set_focus: { working: 'Updating focus', done: 'Focus updated' },
+  log_practice: { working: 'Logging practice', done: 'Practice logged' },
   error: { working: "Couldn't apply", done: "Couldn't apply" },
 };
 
@@ -258,6 +260,7 @@ export function OllieChatProvider({ children }: { children: React.ReactNode }) {
           setTimeout(() => {
             void (async () => {
               try {
+                invalidateCrewOverview();
                 await refreshBootstrap();
               } catch {
                 // The chip still resolves; Today/Skills retry on focus.

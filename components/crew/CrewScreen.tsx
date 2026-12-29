@@ -41,6 +41,31 @@ export interface CrewScreenProps {
   previewActivities?: ActivitySummary[] | null;
 }
 
+/** Practice-log entry in the Crew overview practiceFeed (server batch-26 contract). */
+type PracticeFeedItem = {
+  checkinId: string;
+  userId: string;
+  displayName: string;
+  avatarColor: FeedItem['avatarColor'];
+  skillName: string | null;
+  isMe: boolean;
+  proofDate: string;
+  minutes: number;
+  note: string | null;
+  photoUrl: string | null;
+  mode: 'full' | 'rescue';
+  isBonus: boolean;
+  createdAt: string;
+};
+
+type CrewOverviewWithPractice = CrewOverviewResponse & {
+  practiceFeed?: PracticeFeedItem[] | null;
+};
+
+type FeedListEntry =
+  | { kind: 'proof'; createdAt: string; proof: FeedItem }
+  | { kind: 'practice'; createdAt: string; practice: PracticeFeedItem };
+
 /** Fixture proofs that already have a typed receipt preview route. */
 const PREVIEW_RECEIPT_IDS = new Set(['fx-proof-riya-day5', 'fx-proof-tanvi-day5']);
 
@@ -497,6 +522,22 @@ export function CrewScreen({
   const seasonRibbon = season.seasonNo === 1 ? 'Season League' : `Season ${season.seasonNo} League`;
   const champs = todayBoard.ranked.filter((entry) => entry.isDailyChamp);
   const feedItems = feed ?? [];
+  const practiceFeed = (overview as CrewOverviewWithPractice).practiceFeed ?? [];
+  const practiceLoggedToday = new Set(
+    practiceFeed
+      .filter((entry) => entry.proofDate === season.proofDate)
+      .map((entry) => entry.userId),
+  );
+  const feedEntries: FeedListEntry[] = [
+    ...feedItems.map((proof): FeedListEntry => ({ kind: 'proof', createdAt: proof.createdAt, proof })),
+    ...practiceFeed.map(
+      (practice): FeedListEntry => ({ kind: 'practice', createdAt: practice.createdAt, practice }),
+    ),
+  ].sort((a, b) => {
+    const ta = Date.parse(a.createdAt);
+    const tb = Date.parse(b.createdAt);
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
   const nobodyScored =
     todayBoard.ranked.length === 0 && todayBoard.baselineToday.length === 0 && todayBoard.rescues.length === 0;
   const everyoneResting = todayBoard.pending.length === 0 && todayBoard.rest.length > 0;
@@ -723,7 +764,9 @@ export function CrewScreen({
                         {member.isMe ? ' (you)' : ''}
                       </span>
                       {member.skillName ? <span className={styles.compactSkill}>{member.skillName}</span> : null}
-                      <span className={styles.compactPlate}>Not in yet</span>
+                      <span className={styles.compactPlate}>
+                        {practiceLoggedToday.has(member.userId) ? 'Logged' : 'Not in yet'}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -904,7 +947,7 @@ export function CrewScreen({
                   Give today&apos;s proof
                 </ButtonLink>
               </div>
-            ) : feedItems.length === 0 ? (
+            ) : feedEntries.length === 0 ? (
               <div className={`${styles.creamCard} ${styles.emptyNote}`}>
                 <Star4 className={styles.emptyStar} />
                 <div>
@@ -916,7 +959,69 @@ export function CrewScreen({
               </div>
             ) : (
               <ul className={styles.feedList}>
-                {feedItems.map((item) => {
+                {feedEntries.map((entry) => {
+                  if (entry.kind === 'practice') {
+                    const practice = entry.practice;
+                    const who = practice.isMe ? 'You' : practice.displayName;
+                    const note = (practice.note ?? '').trim();
+                    return (
+                      <li
+                        key={`practice-${practice.checkinId}`}
+                        className={[
+                          styles.creamCard,
+                          styles.feedCard,
+                          practice.isMe ? styles.rowMe : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        data-testid={`crew-feed-item-${practice.checkinId}`}
+                      >
+                        <div className={styles.feedHead}>
+                          <Medallion
+                            initial={practice.displayName}
+                            color={practice.avatarColor}
+                            size="md"
+                            title=""
+                          />
+                          <div className={styles.feedWho}>
+                            <p className={styles.feedName}>{who}</p>
+                            <p className={styles.feedMeta}>
+                              <span>{practice.skillName ?? 'Skill'}</span>
+                              <span className={styles.feedEvent}>Practice logged</span>
+                            </p>
+                          </div>
+                          <div className={styles.feedScoreBox}>
+                            <p className={styles.feedScore}>
+                              <strong>{practice.minutes}</strong>
+                              <span> min</span>
+                            </p>
+                            {practice.isBonus ? (
+                              <p className={styles.feedTags}>
+                                <span className={styles.tag}>Bonus</span>
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                        {practice.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            className={styles.practicePhoto}
+                            src={practice.photoUrl}
+                            alt={`${practice.displayName}'s practice`}
+                          />
+                        ) : null}
+                        {note ? (
+                          <blockquote className={styles.quote}>
+                            <p>{note}</p>
+                          </blockquote>
+                        ) : null}
+                        <p className={styles.practiceFine}>
+                          {practice.isBonus ? 'Practice logged · Bonus' : 'Practice logged'}
+                        </p>
+                      </li>
+                    );
+                  }
+                  const item = entry.proof;
                   const first = firstNameOf(item.displayName);
                   const who = item.isMe ? 'You' : item.displayName;
                   const scored = item.status === 'scored' && item.proofScore != null;

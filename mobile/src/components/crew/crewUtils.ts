@@ -1,20 +1,52 @@
-import { colors } from '@/theme/tokens';
-import type { CrewMemberView, CrewOverviewResponse, DailyBoard, FeedItem } from '@/api/contracts';
+import { colors } from '../../theme/tokens';
+import type {
+  CrewMemberView,
+  CrewOverviewResponse,
+  DailyBoard,
+  FeedItem,
+  PracticeFeedItem,
+} from '../../api/contracts';
 
 export type DayStatusTone = 'leaf' | 'indigo' | 'marigold' | 'neutral';
 
 export interface MemberDayStatus {
-  /** Right-side badge: score ("8.3"), "Baseline", "Pending", "Rest", "Not in yet". */
+  /** Right-side badge: score ("8.3"), "Baseline", "Pending", "Rest", "Logged", "Not in yet". */
   badge: string;
   tone: DayStatusTone;
-  /** Story ring colour: leaf for proof in today, butter for pending, paperDeep for rest. */
+  /** Story ring colour: leaf for proof in today, butter for pending/logged, paperDeep for rest. */
   ringColor: string;
   /** Short status word for the person-card subline. */
   word: string;
 }
 
-/** Map a member's day state from the today board groups (ranked → baseline → rescue → pending → rest). */
-export function memberDayStatus(userId: string, todayBoard: DailyBoard): MemberDayStatus {
+/** One card in the Crew updates deck: a proof update or a practice-log update. */
+export type CrewUpdateEntry =
+  | { kind: 'proof'; key: string; createdAt: string; proof: FeedItem }
+  | { kind: 'practice'; key: string; createdAt: string; practice: PracticeFeedItem };
+
+function createdAtMs(value: string): number {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function crewUpdateUserId(entry: CrewUpdateEntry): string {
+  return entry.kind === 'proof' ? entry.proof.userId : entry.practice.userId;
+}
+
+export function crewUpdateProofDate(entry: CrewUpdateEntry): string {
+  return entry.kind === 'proof' ? entry.proof.proofDate : entry.practice.proofDate;
+}
+
+/**
+ * Map a member's day state from the today board groups (ranked → baseline → rescue → practice
+ * log → pending → rest). A member who logged practice but has no proof yet reads "Logged".
+ */
+export function memberDayStatus(
+  userId: string,
+  todayBoard: DailyBoard,
+  practiceFeed?: PracticeFeedItem[] | null,
+  proofDate?: string | null,
+): MemberDayStatus {
   const ranked = todayBoard.ranked.find((entry) => entry.userId === userId);
   if (ranked) {
     return {
@@ -36,6 +68,12 @@ export function memberDayStatus(userId: string, todayBoard: DailyBoard): MemberD
       ringColor: colors.leaf,
       word: 'Rescue',
     };
+  }
+  const loggedPractice = (practiceFeed ?? []).some(
+    (item) => item.userId === userId && (!proofDate || item.proofDate === proofDate),
+  );
+  if (loggedPractice) {
+    return { badge: 'Logged', tone: 'indigo', ringColor: colors.butter, word: 'Logged' };
   }
   const pending = todayBoard.pending.find((entry) => entry.userId === userId);
   if (pending) {
@@ -73,31 +111,73 @@ export function finePrintFor(item: FeedItem): string | null {
 }
 
 export interface CrewUpdateSelection {
-  items: FeedItem[];
-  /** True when the deck shows today's proofs; false when it falls back to the latest updates. */
+  items: CrewUpdateEntry[];
+  /** True when the deck shows today's updates; false when it falls back to the latest updates. */
   usingToday: boolean;
 }
 
-/** Today's proofs first (up to 4); when nobody posted today, fall back to the latest updates. */
-export function selectCrewUpdates(
-  overview: Pick<CrewOverviewResponse, 'feed' | 'season'>,
-): CrewUpdateSelection {
+function combinedCrewUpdates(
+  overview: Pick<CrewOverviewResponse, 'feed' | 'practiceFeed' | 'season'>,
+): CrewUpdateEntry[] {
   const feed = overview.feed ?? [];
-  const todayFeed = feed.filter((item) => item.proofDate === overview.season.proofDate);
-  if (todayFeed.length > 0) return { items: todayFeed.slice(0, 4), usingToday: true };
-  return { items: feed.slice(0, 3), usingToday: false };
+  const practiceFeed = overview.practiceFeed ?? [];
+  return [
+    ...feed.map(
+      (proof): CrewUpdateEntry => ({
+        kind: 'proof',
+        key: proof.proofId,
+        createdAt: proof.createdAt,
+        proof,
+      }),
+    ),
+    ...practiceFeed.map(
+      (practice): CrewUpdateEntry => ({
+        kind: 'practice',
+        key: `practice-${practice.checkinId}`,
+        createdAt: practice.createdAt,
+        practice,
+      }),
+    ),
+  ].sort((a, b) => createdAtMs(b.createdAt) - createdAtMs(a.createdAt));
 }
 
-/** Pick the update shown in a member's story sheet (today's proof when the deck shows today). */
-export function findMemberStoryItem(
+/**
+ * Today's proof + practice updates first (up to 4); when nobody posted today, fall back to
+ * the latest combined updates.
+ */
+export function selectCrewUpdates(
+  overview: Pick<CrewOverviewResponse, 'feed' | 'practiceFeed' | 'season'>,
+): CrewUpdateSelection {
+  const entries = combinedCrewUpdates(overview);
+  const todayEntries = entries.filter(
+    (entry) => crewUpdateProofDate(entry) === overview.season.proofDate,
+  );
+  if (todayEntries.length > 0) return { items: todayEntries.slice(0, 4), usingToday: true };
+  return { items: entries.slice(0, 3), usingToday: false };
+}
+
+/** Pick the update shown in a member's story sheet (today's proof/practice, else latest). */
+export function findMemberStoryEntry(
   memberId: string,
-  overview: Pick<CrewOverviewResponse, 'feed' | 'season'> | null,
+  overview: Pick<CrewOverviewResponse, 'feed' | 'practiceFeed' | 'season'> | null,
   usingToday: boolean,
-): FeedItem | null {
+): CrewUpdateEntry | null {
   if (!overview) return null;
-  const feed = overview.feed ?? [];
+  const mine = combinedCrewUpdates(overview).filter(
+    (entry) => crewUpdateUserId(entry) === memberId,
+  );
+  if (mine.length === 0) return null;
   if (usingToday) {
-    return feed.find((item) => item.userId === memberId && item.proofDate === overview.season.proofDate) ?? null;
+    const todayProof = mine.find(
+      (entry) =>
+        entry.kind === 'proof' && entry.proof.proofDate === overview.season.proofDate,
+    );
+    if (todayProof) return todayProof;
+    const todayPractice = mine.find(
+      (entry) =>
+        entry.kind === 'practice' && entry.practice.proofDate === overview.season.proofDate,
+    );
+    if (todayPractice) return todayPractice;
   }
-  return feed.find((item) => item.userId === memberId) ?? null;
+  return mine[0] ?? null;
 }

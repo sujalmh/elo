@@ -15,6 +15,7 @@ import type { CrewOverviewResponse, SkillSummary } from '@/api/contracts';
 import {
   getCachedCrewOverview,
   storeCrewOverview,
+  subscribeCrewOverview,
   useCrewInteractions,
 } from '@/state/crewOverview';
 import { skillTheme } from '@/theme/skillTheme';
@@ -32,7 +33,7 @@ import { WeekStatusStrip } from '@/components/today/WeekStatusStrip';
 import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
 import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
 import {
-  findMemberStoryItem,
+  findMemberStoryEntry,
   isSoloCrew,
   memberDayStatus,
   selectCrewUpdates,
@@ -140,6 +141,8 @@ export default function TodayScreen() {
   }, [bootstrapCrewId]);
 
   const crewActions = useCrewInteractions(setCrewOverview, loadCrew);
+
+  useEffect(() => subscribeCrewOverview(() => { void loadCrew(); }), [loadCrew]);
 
   const today = bootstrap?.today ?? null;
   const profile = bootstrap?.profile ?? null;
@@ -360,10 +363,13 @@ export default function TodayScreen() {
   };
   const storyMember =
     crew && storyMemberId ? crew.members.find((member) => member.userId === storyMemberId) ?? null : null;
-  const storyStatus = crew && storyMember ? memberDayStatus(storyMember.userId, crew.todayBoard) : null;
-  const storyItem =
+  const storyStatus =
+    crew && storyMember
+      ? memberDayStatus(storyMember.userId, crew.todayBoard, crew.practiceFeed, crew.season.proofDate)
+      : null;
+  const storyEntry =
     crew && storyMember && crewSelection
-      ? findMemberStoryItem(storyMember.userId, crew, crewSelection.usingToday)
+      ? findMemberStoryEntry(storyMember.userId, crew, crewSelection.usingToday)
       : null;
 
   return (
@@ -587,7 +593,9 @@ export default function TodayScreen() {
           </View>
         </Reveal>
 
-        {crew && crewSelection && (crew.feed?.length || crew.members?.length) ? (
+        {crew &&
+        crewSelection &&
+        (crew.feed?.length || crew.practiceFeed?.length || crew.members?.length) ? (
           <Reveal delay={80} y={12}>
             <View testID="today-crew" style={styles.crewBlock}>
               <View style={styles.crewHead}>
@@ -615,7 +623,7 @@ export default function TodayScreen() {
                 solo={crewSolo}
                 testID="today-crew-updates"
                 cardTestIDPrefix="today-crew-update"
-                onCardPress={(item) => setStoryMemberId(item.userId)}
+                onCardPress={(userId) => setStoryMemberId(userId)}
                 actionsFor={() => crewHandlers}
               />
             </View>
@@ -626,7 +634,7 @@ export default function TodayScreen() {
       <CrewPersonSheet
         member={storyMember}
         status={storyStatus}
-        item={storyItem}
+        entry={storyEntry}
         handlers={crewHandlers}
         onClose={() => setStoryMemberId(null)}
       />

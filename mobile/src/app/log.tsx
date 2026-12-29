@@ -13,6 +13,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { deriveSkills, useAuth } from '@/state/auth';
+import { invalidateCrewOverview } from '@/state/crewOverview';
 import { errorMessage } from '@/api/client';
 import { createCheckin, getReadingOverview, transcribeVoice, uploadCheckinPhoto } from '@/api/endpoints';
 import { useOllieMic, type OllieMicClip } from '@/components/ollie/useOllieMic';
@@ -289,6 +290,7 @@ export default function LogPracticeScreen() {
         bonus: mode === 'bonus' ? true : undefined,
         readingEntryId: readingEntryId ?? undefined,
       });
+      invalidateCrewOverview();
       let photoWarning: string | null = null;
       if (photo) {
         try {

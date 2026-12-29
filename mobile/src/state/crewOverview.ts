@@ -7,6 +7,7 @@ import type { CrewOverviewResponse, FeedItem } from '@/api/contracts';
 
 /** Last crew overview per Crew id: shared by Today's Crew block and the Crew tab. */
 const crewOverviewCache = new Map<string, CrewOverviewResponse>();
+const crewOverviewListeners = new Set<() => void>();
 
 export function getCachedCrewOverview(crewId: string | null | undefined): CrewOverviewResponse | null {
   if (!crewId) return null;
@@ -16,6 +17,27 @@ export function getCachedCrewOverview(crewId: string | null | undefined): CrewOv
 
 export function storeCrewOverview(overview: CrewOverviewResponse): void {
   if (overview?.crew?.id) crewOverviewCache.set(overview.crew.id, overview);
+}
+
+/** Subscribe to cache invalidations (e.g. after logging practice or a chat action). */
+export function subscribeCrewOverview(listener: () => void): () => void {
+  crewOverviewListeners.add(listener);
+  return () => {
+    crewOverviewListeners.delete(listener);
+  };
+}
+
+/** Clear the cached Crew overview (or one Crew) and notify mounted Crew surfaces to reload. */
+export function invalidateCrewOverview(crewId?: string | null): void {
+  if (crewId) crewOverviewCache.delete(crewId);
+  else crewOverviewCache.clear();
+  for (const listener of [...crewOverviewListeners]) {
+    try {
+      listener();
+    } catch {
+      // A listener must never break the cache invalidation path.
+    }
+  }
 }
 
 export type CrewWitnessAction =
@@ -56,6 +78,7 @@ export function useCrewInteractions(
       void (async () => {
         try {
           const res = await cheerProof(proofId);
+          invalidateCrewOverview();
           setOverview((prev) => {
             if (!prev || !prev.feed) return prev;
             const next: CrewOverviewResponse = {
@@ -94,6 +117,7 @@ export function useCrewInteractions(
       void (async () => {
         try {
           await witnessProof(proofId, action);
+          invalidateCrewOverview();
           await onChanged();
         } catch (err) {
           setActionError(errorMessage(err));

@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/i18n/AppText';
-import type { FeedItem } from '@/api/contracts';
+import type { FeedItem, PracticeFeedItem } from '@/api/contracts';
 import { Avatar, Badge, Btn, Card, Txt } from '@/components/ui';
 import { CameraIcon } from '@/components/icons';
 import { colors, fonts, shadows } from '@/theme/tokens';
@@ -202,6 +202,64 @@ export function CrewUpdateCard({
   );
 }
 
+/** Painted playing-card shell for a practice-log update (no proof score or actions). */
+export function PracticeUpdateCard({
+  item,
+  onPress,
+}: {
+  item: PracticeFeedItem;
+  onPress?: () => void;
+}) {
+  const note = (item.note ?? '').trim();
+  return (
+    <View style={styles.wrap}>
+      <Card tone="cream" style={styles.card}>
+        <Pressable
+          accessibilityRole={onPress ? 'button' : undefined}
+          accessibilityLabel={onPress ? `${item.displayName} practice update` : undefined}
+          onPress={onPress}
+          disabled={!onPress}
+          style={({ pressed }) => (pressed && onPress ? { opacity: 0.92 } : null)}
+        >
+          <View style={styles.head}>
+            <View style={styles.avatarRing}>
+              <Avatar name={item.displayName} color={item.avatarColor} size={36} />
+            </View>
+            <View style={styles.flex}>
+              <Text style={styles.name} numberOfLines={1}>
+                {item.displayName}
+                {item.isMe ? ' (you)' : ''}
+              </Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {item.skillName ?? 'Skill'}
+              </Text>
+            </View>
+            <View style={styles.loggedPill}>
+              <Text style={styles.loggedText}>{`Logged ${item.minutes} min`}</Text>
+            </View>
+          </View>
+          {item.photoUrl ? (
+            <CrewPhotoFrame
+              photoUrl={item.photoUrl}
+              height={136}
+              testID={`crew-practice-photo-${item.checkinId}`}
+            />
+          ) : null}
+          {note ? (
+            <View style={styles.quote}>
+              <Text style={styles.quoteText}>“{note}”</Text>
+            </View>
+          ) : null}
+          <Text style={styles.fine}>
+            {item.isBonus ? 'Practice logged · Bonus' : 'Practice logged'}
+          </Text>
+        </Pressable>
+        <View pointerEvents="none" style={styles.cardInnerLine} />
+      </Card>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   wrap: { alignSelf: 'stretch' },
@@ -242,6 +300,17 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   scoreText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 18, lineHeight: 21, color: colors.ink },
+  loggedPill: {
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderRadius: 12,
+    backgroundColor: colors.butter,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    alignItems: 'center',
+    ...shadows.cardSmall,
+  },
+  loggedText: { fontFamily: fonts.display, fontWeight: '700', fontSize: 12.5, color: colors.ink },
   photoFrame: {
     marginTop: 12,
     borderRadius: 14,

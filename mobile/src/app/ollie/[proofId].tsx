@@ -20,6 +20,7 @@ import {
 } from 'expo-audio';
 import { errorMessage, isApiError } from '@/api/client';
 import { answerProof, getProofQuestion } from '@/api/endpoints';
+import { invalidateCrewOverview } from '@/state/crewOverview';
 import {
   ANSWER_MIN_SECONDS,
   ANSWER_MAX_SECONDS,
@@ -256,6 +257,7 @@ export default function OllieAsksScreen() {
   };
 
   const finish = () => {
+    invalidateCrewOverview();
     router.replace(`/receipt/${encodeURIComponent(proofId)}` as never);
   };
 

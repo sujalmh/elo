@@ -21,6 +21,7 @@ import type { ActivitySummary, CrewOverviewResponse } from '@/api/contracts';
 import {
   getCachedCrewOverview,
   storeCrewOverview,
+  subscribeCrewOverview,
   useCrewInteractions,
 } from '@/state/crewOverview';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
@@ -48,7 +49,7 @@ import { CrewStories } from '@/components/crew/CrewStories';
 import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
 import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
 import {
-  findMemberStoryItem,
+  findMemberStoryEntry,
   isSoloCrew,
   memberDayStatus,
   selectCrewUpdates,
@@ -238,6 +239,8 @@ export default function CrewScreen() {
     }, [loadAll]),
   );
 
+  useEffect(() => subscribeCrewOverview(() => { void loadAll(); }), [loadAll]);
+
   const updateActivity = useCallback((next: ActivitySummary) => {
     setActivities((prev) => prev.map((a) => (a.id === next.id ? next : a)));
   }, []);
@@ -338,7 +341,8 @@ export default function CrewScreen() {
     );
   }
 
-  const { crew, todayBoard, league, crewStreak } = overview;
+  const { crew, todayBoard, league, crewStreak, practiceFeed } = overview;
+  const proofDate = overview.season.proofDate;
   const selection = selectCrewUpdates(overview);
   const membersSorted = sortMembersYouFirst(overview.members);
   const solo = isSoloCrew(overview.members);
@@ -353,9 +357,11 @@ export default function CrewScreen() {
   const storyMember = storyMemberId
     ? overview.members.find((member) => member.userId === storyMemberId) ?? null
     : null;
-  const storyStatus = storyMember ? memberDayStatus(storyMember.userId, todayBoard) : null;
-  const storyItem = storyMember
-    ? findMemberStoryItem(storyMember.userId, overview, selection.usingToday)
+  const storyStatus = storyMember
+    ? memberDayStatus(storyMember.userId, todayBoard, practiceFeed, proofDate)
+    : null;
+  const storyEntry = storyMember
+    ? findMemberStoryEntry(storyMember.userId, overview, selection.usingToday)
     : null;
 
   const streakLine =
@@ -440,6 +446,8 @@ export default function CrewScreen() {
         <CrewStories
           members={overview.members}
           todayBoard={todayBoard}
+          practiceFeed={practiceFeed}
+          proofDate={proofDate}
           onSelectMember={setStoryMemberId}
           testID="crew-stories"
           storyTestIDPrefix="crew-story"
@@ -450,7 +458,7 @@ export default function CrewScreen() {
             solo={solo}
             testID="crew-updates"
             cardTestIDPrefix="crew-update-card"
-            onCardPress={(item) => setStoryMemberId(item.userId)}
+            onCardPress={(userId) => setStoryMemberId(userId)}
             actionsFor={() => crewHandlers}
           />
         </View>
@@ -462,7 +470,7 @@ export default function CrewScreen() {
           <Text style={styles.sectionTitle}>Crewmates</Text>
         </View>
         {membersSorted.map((member) => {
-          const status = memberDayStatus(member.userId, todayBoard);
+          const status = memberDayStatus(member.userId, todayBoard, practiceFeed, proofDate);
           return (
             <Pressable
               key={member.userId}
@@ -648,7 +656,7 @@ export default function CrewScreen() {
       <CrewPersonSheet
         member={storyMember}
         status={storyStatus}
-        item={storyItem}
+        entry={storyEntry}
         handlers={crewHandlers}
         onClose={() => setStoryMemberId(null)}
       />

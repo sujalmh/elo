@@ -6,7 +6,7 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/i18n/AppText';
-import type { CrewMemberView, DailyBoard } from '@/api/contracts';
+import type { CrewMemberView, DailyBoard, PracticeFeedItem } from '@/api/contracts';
 import { Avatar } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';
 import { firstNameOf, memberDayStatus, sortMembersYouFirst } from './crewUtils';
@@ -15,12 +15,16 @@ import { firstNameOf, memberDayStatus, sortMembersYouFirst } from './crewUtils';
 export function CrewStories({
   members,
   todayBoard,
+  practiceFeed,
+  proofDate,
   onSelectMember,
   testID,
   storyTestIDPrefix,
 }: {
   members: CrewMemberView[];
   todayBoard: DailyBoard;
+  practiceFeed?: PracticeFeedItem[] | null;
+  proofDate?: string | null;
   onSelectMember: (userId: string) => void;
   /** ScrollView testID, e.g. `crew-stories`. */
   testID: string;
@@ -38,7 +42,7 @@ export function CrewStories({
       contentContainerStyle={styles.content}
     >
       {ordered.map((member) => {
-        const status = memberDayStatus(member.userId, todayBoard);
+        const status = memberDayStatus(member.userId, todayBoard, practiceFeed, proofDate);
         return (
           <Pressable
             key={member.userId}

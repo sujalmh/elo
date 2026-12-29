@@ -4,28 +4,37 @@ import {
   View,
 } from 'react-native';
 import { Text } from '@/i18n/AppText';
-import type { CrewMemberView, FeedItem } from '@/api/contracts';
+import type { CrewMemberView } from '@/api/contracts';
 import { Avatar, Badge, Sheet, Txt } from '@/components/ui';
 import { colors, fonts } from '@/theme/tokens';
 import { CrewPhotoFrame, CrewUpdateActions, type CrewActionHandlers } from './CrewUpdateCard';
-import { finePrintFor, type MemberDayStatus } from './crewUtils';
+import { finePrintFor, type CrewUpdateEntry, type MemberDayStatus } from './crewUtils';
 
 /** Person story sheet: big avatar + name + role, skill + status, quote and actions. */
 export function CrewPersonSheet({
   member,
   status,
-  item,
+  entry,
   handlers,
   onClose,
 }: {
   member: CrewMemberView | null;
   status: MemberDayStatus | null;
-  item: FeedItem | null;
+  entry: CrewUpdateEntry | null;
   handlers: CrewActionHandlers | null;
   onClose: () => void;
 }) {
-  const quote = (item?.quote || item?.transcript || '').trim();
-  const fine = item ? finePrintFor(item) : null;
+  const proofItem = entry?.kind === 'proof' ? entry.proof : null;
+  const practice = entry?.kind === 'practice' ? entry.practice : null;
+  const quote = (proofItem?.quote || proofItem?.transcript || practice?.note || '').trim();
+  const fine = proofItem
+    ? finePrintFor(proofItem)
+    : practice
+      ? practice.isBonus
+        ? 'Practice logged · Bonus'
+        : 'Practice logged'
+      : null;
+  const skillName = practice?.skillName ?? member?.skillName ?? 'Skill';
   return (
     <Sheet fit visible={member !== null} onClose={onClose} title="Update">
       {member && status ? (
@@ -48,24 +57,47 @@ export function CrewPersonSheet({
           </View>
           <View style={styles.metaRow}>
             <Txt variant="bodyMedium" style={styles.flex} numberOfLines={1}>
-              {member.skillName ?? 'Skill'}
+              {skillName}
             </Txt>
             <Badge label={status.badge} tone={status.tone} />
           </View>
-          {item?.photoUrl ? (
-            <CrewPhotoFrame
-              photoUrl={item.photoUrl}
-              height={160}
-              testID={`crew-person-photo-${item.proofId}`}
-            />
-          ) : null}
-          {quote ? (
-            <View style={styles.quote}>
-              <Text style={styles.quoteText}>“{quote}”</Text>
+          {practice ? (
+            <View testID="crew-person-practice">
+              <View style={styles.practiceRow}>
+                <Badge label={`Logged ${practice.minutes} min`} tone="indigo" />
+              </View>
+              {practice.photoUrl ? (
+                <CrewPhotoFrame
+                  photoUrl={practice.photoUrl}
+                  height={160}
+                  testID={`crew-person-photo-${practice.checkinId}`}
+                />
+              ) : null}
+              {quote ? (
+                <View style={styles.quote}>
+                  <Text style={styles.quoteText}>“{quote}”</Text>
+                </View>
+              ) : null}
+              {fine ? <Text style={styles.fine}>{fine}</Text> : null}
             </View>
-          ) : null}
-          {fine ? <Text style={styles.fine}>{fine}</Text> : null}
-          {item && handlers ? <CrewUpdateActions item={item} {...handlers} /> : null}
+          ) : (
+            <>
+              {proofItem?.photoUrl ? (
+                <CrewPhotoFrame
+                  photoUrl={proofItem.photoUrl}
+                  height={160}
+                  testID={`crew-person-photo-${proofItem.proofId}`}
+                />
+              ) : null}
+              {quote ? (
+                <View style={styles.quote}>
+                  <Text style={styles.quoteText}>“{quote}”</Text>
+                </View>
+              ) : null}
+              {fine ? <Text style={styles.fine}>{fine}</Text> : null}
+              {proofItem && handlers ? <CrewUpdateActions item={proofItem} {...handlers} /> : null}
+            </>
+          )}
         </View>
       ) : null}
     </Sheet>
@@ -97,6 +129,7 @@ const styles = StyleSheet.create({
   },
   meta: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.inkSoft, marginTop: 1 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
+  practiceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14 },
   quote: {
     alignSelf: 'stretch',
     backgroundColor: colors.paper,

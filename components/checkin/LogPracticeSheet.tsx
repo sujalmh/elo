@@ -135,6 +135,8 @@ export function LogPracticeSheet({
   const previewUrlRef = useRef<string | null>(null);
   const readingEntryIdRef = useRef<string | null>(null);
   const readingLookupRef = useRef<{ skillId: string; promise: Promise<string | null> } | null>(null);
+  const mountedRef = useRef(true);
+  const voiceCancelRef = useRef<() => void>(() => {});
   const titleId = useId();
   const noteId = useId();
   const photoId = useId();
@@ -171,15 +173,19 @@ export function LogPracticeSheet({
     maxSeconds: 20,
     unavailableMessage: 'Voice input is not ready here. You can type your note instead.',
     onText: (text) => {
+      if (!mountedRef.current) return;
       const spoken = text.trim();
       if (!spoken) return;
       setNote((previous) => appendSpokenNote(previous, spoken));
     },
   });
+  voiceCancelRef.current = voice.cancel;
   const noteRecording = voice.status === 'recording';
   const noteRequesting = voice.status === 'requesting';
   const noteTranscribing = voice.status === 'transcribing';
   const noteListening = noteRecording || noteRequesting;
+  /** Any active mic phase (requesting, recording, stopping or transcribing) blocks saving. */
+  const noteVoiceBusy = voice.status !== 'idle';
 
   const handleNoteMic = () => {
     if (submitting || noteTranscribing) return;
@@ -274,19 +280,23 @@ export function LogPracticeSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  /* Move focus to the heading when the completion state replaces the form. */
+  /* Move focus to the heading and stop any mic work when the completion state replaces the form. */
   useEffect(() => {
-    if (done) headingRef.current?.focus({ preventScroll: true });
+    if (!done) return;
+    voiceCancelRef.current();
+    headingRef.current?.focus({ preventScroll: true });
   }, [done]);
 
-  /* Revoke any preview URL if the sheet unmounts while a photo is staged. */
-  useEffect(
-    () => () => {
+  /* Cancel the mic, invalidate late transcripts and revoke any staged photo preview on unmount. */
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      voiceCancelRef.current();
       revokePreview();
-    },
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  }, []);
 
   /* On a Reading skill, quietly look up the current book to attach readingEntryId. */
   useEffect(() => {
@@ -444,6 +454,14 @@ export function LogPracticeSheet({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting || done) return;
+    /* Enter can submit a form even with the Save button disabled: stop mic work and never save mid-dictation. */
+    if (noteVoiceBusy) {
+      voice.cancel();
+      setError(null);
+      return;
+    }
+    /* A real submit always tears down the recorder and invalidates any pending transcript. */
+    voice.cancel();
     setError(null);
 
     const activeSkill = selectedSkill;
@@ -453,6 +471,7 @@ export function LogPracticeSheet({
 
     if (preview) {
       if (today.proofAlreadySubmitted || today.cta === 'practice_logged') {
+        voice.cancel();
         setDone({ minutes, skillName: activeSkill.name });
         return;
       }
@@ -506,6 +525,7 @@ export function LogPracticeSheet({
       const skillName = data.skillName?.trim() || activeSkill.name;
 
       if (data.isExtraPractice) {
+        voice.cancel();
         setDone({ minutes, skillName });
         setSubmitting(false);
         return;
@@ -772,7 +792,7 @@ export function LogPracticeSheet({
                 variant="primary"
                 size="lg"
                 full
-                disabled={submitting || (noteTranscribing && !note.trim())}
+                disabled={submitting || noteVoiceBusy}
                 data-testid="log-submit"
               >
                 {submitting ? 'Saving…' : SUBMIT_LABELS[mode]}

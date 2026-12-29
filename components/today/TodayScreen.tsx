@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   API,
   EVENT_CHAT_PROMPT,
@@ -29,6 +29,7 @@ import { skillTheme } from '@/components/skills/skillTheme';
 import { LogPracticeSheet, type LogPracticeMode } from '@/components/checkin/LogPracticeSheet';
 import { TodayActivities } from '@/components/activity/TodayActivities';
 import { OllieDailyBrief } from './OllieDailyBrief';
+import { parseRescueLogQuery } from './todayLogQuery';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
   formatPreferredTime,
@@ -240,7 +241,11 @@ export function TodayScreen({
   const [selectError, setSelectError] = useState<string | null>(null);
   const selectSeq = useRef(0);
 
+  const searchParams = useSearchParams();
   const [sheet, setSheet] = useState<LogPracticeMode | null>(null);
+  /** Skill passed to the open sheet; null lets LogPracticeSheet use the selected shelf skill. */
+  const [sheetSkillId, setSheetSkillId] = useState<string | null>(null);
+  const logQueryHandledRef = useRef(false);
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryMsg, setRetryMsg] = useState<string | null>(null);
@@ -255,6 +260,24 @@ export function TodayScreen({
       return pickInitialSkillId(skillList, today);
     });
   }, [skillList, today]);
+
+  /* One-shot deep link from the skill tracker: /app/today?log=rescue&skill=<skillId>. */
+  useEffect(() => {
+    if (logQueryHandledRef.current) return;
+    logQueryHandledRef.current = true;
+    const request = parseRescueLogQuery(searchParams);
+    if (!request) return;
+    const match = request.skillId
+      ? skillList.find((skill) => skill.id === request.skillId)
+      : undefined;
+    if (match) {
+      setSelectedId(match.id);
+      setSheetSkillId(match.id);
+    } else {
+      setSheetSkillId(null);
+    }
+    setSheet('rescue');
+  }, [searchParams, skillList]);
 
   const selected =
     skillList.find((skill) => skill.id === selectedId) ??
@@ -309,9 +332,13 @@ export function TodayScreen({
   const recent = recentSessionsFor(today);
 
   const openSheet = (mode: LogPracticeMode) => {
+    setSheetSkillId(null);
     setSheet(mode);
   };
-  const closeSheet = () => setSheet(null);
+  const closeSheet = () => {
+    setSheet(null);
+    setSheetSkillId(null);
+  };
   const talkOllie = () => openChat({ surface: 'coach', skillId: selected.id });
   const addSkill = () => openChat({ surface: 'coach', intro: 'Add another skill to my shelf' });
 
@@ -999,7 +1026,7 @@ export function TodayScreen({
         open={sheet !== null}
         today={today}
         skills={skillList}
-        selectedSkillId={selected.id}
+        selectedSkillId={sheetSkillId ?? selected.id}
         defaultMode={sheet ?? 'normal'}
         preview={preview}
         onClose={closeSheet}

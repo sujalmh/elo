@@ -31,6 +31,7 @@ import { skillTheme } from '@/components/skills/skillTheme';
 import { adaptIfThenText } from '@/components/skills/planIfThen';
 import { ReadingSection } from '@/components/reading/ReadingSection';
 import { isReadingSkillName, type ReadingOverviewWithPrivacy } from '@/components/reading/readingTypes';
+import { rescueLogHref } from '@/components/today/todayLogQuery';
 import { ensureSkills } from './synthesizeSkill';
 import {
   alignOverviewToSummary,
@@ -973,7 +974,7 @@ export function SkillShelfScreen({
                 <p className={styles.twoMinMinutes}>{twoMin.minutes} minutes</p>
                 <p className={styles.twoMinAction}>{twoMin.action}</p>
                 <ButtonLink
-                  href={PAGES.today}
+                  href={rescueLogHref(selectedId)}
                   variant="underline"
                   size="md"
                   className={styles.twoMinLink}

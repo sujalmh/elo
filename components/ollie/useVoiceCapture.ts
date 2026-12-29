@@ -51,6 +51,8 @@ export function useVoiceCapture({
   const languageRef = useRef(languageCode);
   const uploadedUrlRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
+  /** Incremented on every start/cancel/unmount so a late transcript cannot land in a stale capture. */
+  const captureEpochRef = useRef(0);
   const resetRef = useRef(recorder.reset);
 
   onTextRef.current = onText;
@@ -62,6 +64,7 @@ export function useVoiceCapture({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      captureEpochRef.current += 1;
     };
   }, []);
 
@@ -78,6 +81,7 @@ export function useVoiceCapture({
     uploadedUrlRef.current = clip.url;
 
     let cancelled = false;
+    const epoch = captureEpochRef.current;
     void (async () => {
       if (mountedRef.current) {
         setTranscribing(true);
@@ -123,7 +127,7 @@ export function useVoiceCapture({
       } catch {
         ok = false;
       }
-      if (cancelled || !mountedRef.current) return;
+      if (cancelled || !mountedRef.current || captureEpochRef.current !== epoch) return;
       if (ok) {
         onTextRef.current(text);
       } else {
@@ -146,6 +150,7 @@ export function useVoiceCapture({
   }, [recorder]);
 
   const start = useCallback(() => {
+    captureEpochRef.current += 1;
     setUploadError(null);
     recorder.clearError();
     recorder.start();
@@ -156,6 +161,8 @@ export function useVoiceCapture({
   }, [recorder]);
 
   const cancel = useCallback(() => {
+    // Invalidate any in-flight transcript before tearing the recorder down.
+    captureEpochRef.current += 1;
     recorder.reset();
     setUploadError(null);
     setTranscribing(false);

@@ -643,3 +643,23 @@ User request: add different-skill cards to the hero section, same as the mobile 
 - `bun run verify` exit 0: 86 test files / 743 tests + production build. Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
 - README hero screenshot refreshed (`design/assets/elo/readme/hero.png` from production) and alt/description updated.
 - Judge run re-recorded on production `c73b467`: `research/media/judge-run/judge-flow.mp4` (1:27.80, 9,457,864 B) + contact sheet (30 frames at 3 s), now opening on the interactive hero deck. Temporary Day-5 share card from the share-sheet step removed after the run; `verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos).
+
+---
+
+## V. Daily Elo strips on Today and Proof Cards (30 Dec 2026)
+
+User request: add the Elo rating strip to the main app cards too, and replace the "This week" status strip with signed daily Elo changes (for example +11, +1, -5, -10) for days with and without a rated proof.
+
+### Changed (`b8d6999`)
+- **Contracts**: new `EloWeekState` (`rated`, `flat`, `today`, `missed`, `rest`, `upcoming`), `EloWeekDay` (`dayIndex`, `state`, `delta`, `today?`) and `EloCardSummary` (`rating`, `todayDelta`, `week`). Added optional `elo` to `ShareCardPreview`, `ReceiptResponse` and `ShareCardData`, and optional `eloWeek` to `SkillSummary`.
+- **Service** `lib/services/eloWeek.ts`: pure `buildEloWeek(referenceDate, daysOfWeek, deltasByDate, { markToday })` plus ledger readers. `loadProofEloRows` reads `skill_rating_changes` for a set of proofs; `loadEloCardSummary` resolves the card proof's skill/catalogue/plan, sums rated-proof ledger deltas per proof_date up to the card's proof date, takes the rating snapshot (`rating_after` for that proof, falling back to `skill_ratings`), and returns `{ rating, todayDelta, week }`. `profiles.ts` now batch-loads ledger deltas for the week's rated proofs and adds `eloWeek` to each shelf skill.
+- **Ledger semantics**: a day with a rated proof shows its real Elo delta (positive or negative, summed if more than one). Days without a rated proof show `miss` (scheduled before/on reference day), `rest` (unscheduled), `·` (upcoming) or `0` (flat today on a Proof Card). No fake negative penalty numbers were invented for missed days; negative chips come from real negative ledger deltas (for example Putta's 1.7 proof was -10.56, shown as -11). Proofs dated after the card's proof date are excluded so old public cards do not show future deltas.
+- **New UI** `components/proof/EloWeekStrip.tsx` + CSS: card variant shows `Elo rating` label, rounded rating (1,035), signed `+16 today` / `-11 today` pill and seven Mon-Sun chips; compact variant replaces the Today skill card's week status strip (tinted with the skill's soft colour). Positive chips are leaf-green, negative chips vermilion, today's chip marigold; accessible labels per day.
+- **Wired into**: Receipt Proof Card (scored and pending cards, fallback to old week strip when no Elo), ShareCardModal preview + PNG capture (`savedPreview.elo ?? receipt.elo`), PublicCardScreen, landing Proof Card showcase sample (`Elo rating 1,035`, `+16 today`, Mon +11, Tue +1, Wed -5, Thu -10, Fri +16, Sat rest, Sun upcoming), Today web skill cards (with latest delta `+24.9` in the Elo tile too) and the landing hero skill deck (all four cards show daily Elo strips and the Elo tile shows the latest delta).
+- **README**: updated web/Proof Card/Scoring copy to describe the daily Elo strip.
+
+### Verification
+- `bun run verify` exit 0: 87 test files / 747 tests (including new `tests/services/eloWeek.test.ts`) and production build. Slop lint: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
+- Production `b8d6999`: Vercel success. Headless Chrome 1440 x 900: landing hero front Guitar shows Mon +15 / Tue +25 / rest weekend, no overflow; Today shows Mon +14 / Tue +25, Elo tile 524.3 #1 +24.9; receipt shows Elo rating 524 +25 today with Mon +14 / Tue +25 / later open; share modal panel still 805 px tall at top 47 / bottom 853 with preview scroll 0; public share height exactly 900 px and strip reads Elo rating 465 +20 today, Mon miss, Tue miss, Wed +15, Thu +15, Fri +15, Sat +20, Sun ·. Downloaded PNG (`elo-proof-card-05 (9).png`) includes the Elo strip and QR.
+- README screenshots refreshed from production: `hero.png`, `web-today.png`, `proof-card-web.png`. Judge flow re-recorded on production `b8d6999`: `research/media/judge-run/judge-flow.mp4` (1:30.13, 9,623,382 B) + contact sheet (30 frames at 3.1 s). Temporary Day-5 share card created by the run removed afterwards.
+- Demo state: `bun scripts/verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos); Android app untouched per earlier instruction.

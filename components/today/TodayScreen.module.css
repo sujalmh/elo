@@ -1506,3 +1506,562 @@ a.sessionRow:active {
     animation: none;
   }
 }
+
+/* ---------- Browser-native dashboard: deck card, mini tiles, crew teaser ---------- */
+
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.primaryCol,
+.rail {
+  min-width: 0;
+}
+
+.shelfHeadLinks {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.addSkillLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -7px 0;
+  padding: 4px 8px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.addSkillLink:hover {
+  text-decoration-thickness: 2.5px;
+}
+
+.addSkillLink:focus-visible {
+  outline: 3px solid var(--ink, #1b1a2f);
+  outline-offset: 2px;
+}
+
+.deckWrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.skillCard {
+  position: relative;
+  overflow: hidden;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 22px;
+  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+}
+
+.skillCardActive {
+  box-shadow: 5px 6px 0 var(--ink, #1b1a2f);
+}
+
+.skillBand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 86px;
+  padding: 13px 14px;
+  border: 0;
+  border-bottom: 2px solid var(--ink, #1b1a2f);
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.skillBand:focus-visible {
+  outline: 3px solid var(--ink, #1b1a2f);
+  outline-offset: -4px;
+}
+
+.bandPattern {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bandRing {
+  position: absolute;
+  top: -52px;
+  right: -42px;
+  width: 132px;
+  height: 132px;
+  border: 16px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.07;
+}
+
+.bandStripe {
+  position: absolute;
+  left: -32px;
+  bottom: 4px;
+  width: 190px;
+  height: 14px;
+  background: currentColor;
+  opacity: 0.06;
+  transform: rotate(-14deg);
+}
+
+.bandDotA,
+.bandDotB {
+  position: absolute;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.bandDotA {
+  top: 16px;
+  right: 58px;
+  width: 8px;
+  height: 8px;
+  opacity: 0.14;
+}
+
+.bandDotB {
+  top: 29px;
+  right: 84px;
+  width: 5px;
+  height: 5px;
+  opacity: 0.12;
+}
+
+.glyphTile {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+}
+
+.glyphTile svg {
+  width: 30px;
+  height: 30px;
+}
+
+.bandCopy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.bandName {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: clamp(21px, 4.6vw, 25px);
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bandStatus {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  color: var(--ink, #1b1a2f);
+  background: var(--cream, #fbf1de);
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.bandStatus[data-tone='leaf'] {
+  background: #d5ebdd;
+}
+
+.bandStatus[data-tone='indigo'] {
+  background: #dde2f6;
+}
+
+.bandStatus[data-tone='marigold'] {
+  background: var(--butter, #f6c453);
+}
+
+.bandStatus[data-tone='vermilion'] {
+  background: #fbdcd3;
+}
+
+.bandStatus[data-tone='neutral'] {
+  background: var(--paper, #f3e4cb);
+}
+
+.bandStatus[data-tone='sky'] {
+  background: #d7e7f3;
+}
+
+.bandChevron {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+.skillBody {
+  padding: 12px 14px 14px;
+  background: var(--cream, #fbf1de);
+}
+
+.miniRow {
+  display: flex;
+  gap: 10px;
+}
+
+.miniTile {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+}
+
+.streakMini {
+  background: var(--butter, #f6c453);
+}
+
+.eloMini {
+  background: #d5ebdd;
+}
+
+.miniTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.miniIconBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  background: var(--cream, #fbf1de);
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+}
+
+.miniLabel {
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 800;
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  color: var(--ink, #1b1a2f);
+}
+
+.miniValRow {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.miniValue {
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 900;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #1b1a2f);
+}
+
+.miniUnit {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: #47425e;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusSlot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  margin-top: 4px;
+}
+
+.noteRow {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--ink, #1b1a2f);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noteError {
+  color: var(--vermilion-deep, #c7361c);
+}
+
+.cardCta {
+  margin-top: 2px;
+}
+
+.cardInnerLine {
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid rgba(27, 26, 47, 0.14);
+  border-radius: 17px;
+  pointer-events: none;
+}
+
+.crewBlock {
+  margin-top: 28px;
+}
+
+.crewHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.crewTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crewTitleRow svg {
+  flex-shrink: 0;
+}
+
+.crewTitle {
+  margin: 0;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink, #1b1a2f);
+}
+
+.crewError {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 10px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink, #1b1a2f);
+}
+
+.crewDeck {
+  max-width: 560px;
+}
+
+/* ---------- Small screens: tighten the card header ---------- */
+
+@media (max-width: 360px) {
+  .skillBand {
+    gap: 9px;
+    padding: 11px 11px;
+  }
+
+  .glyphTile {
+    width: 40px;
+    height: 40px;
+  }
+
+  .glyphTile svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .miniTile {
+    padding: 8px 9px;
+  }
+
+  .miniValue {
+    font-size: 21px;
+  }
+}
+
+/* ---------- Desktop: wide dashboard with right context rail ---------- */
+
+@media (min-width: 901px) {
+  .column {
+    max-width: 1160px;
+    padding: 22px clamp(20px, 2.6vw, 34px) 64px;
+  }
+
+  .deckWrap,
+  .crewDeck {
+    max-width: 560px;
+  }
+
+  .crewBlock {
+    margin-top: 30px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .column {
+    max-width: 1280px;
+    padding: 24px clamp(24px, 2.4vw, 36px) 64px;
+  }
+
+  .top {
+    margin-bottom: 6px;
+  }
+
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 348px);
+    gap: 28px;
+    align-items: start;
+    margin-top: 12px;
+  }
+
+  .shelfSection {
+    margin-top: 0;
+  }
+
+  .shelfTitle {
+    font-size: 20px;
+  }
+
+  .deckWrap {
+    max-width: 580px;
+  }
+
+  .actionCard {
+    margin-top: 22px;
+    padding: 16px 18px 17px;
+  }
+
+  .crewBlock {
+    margin-top: 32px;
+  }
+
+  .crewDeck {
+    max-width: 580px;
+  }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding-top: 2px;
+  }
+
+  .rail .activitiesSlot,
+  .rail .recent,
+  .rail .extras {
+    margin-top: 0;
+  }
+
+  .rail .extras {
+    gap: 16px;
+  }
+
+  .rail .sectionTitle {
+    font-size: 19px;
+  }
+
+  .rail .cueText {
+    font-size: 16px;
+  }
+
+  .rail .sessionRow {
+    padding: 8px 10px 8px 8px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 34px;
+  }
+
+  .rail {
+    gap: 24px;
+  }
+
+  .rail .sectionTitle {
+    font-size: 21px;
+  }
+
+  .shelfTitle {
+    font-size: 21px;
+  }
+
+  .deckWrap {
+    max-width: 600px;
+  }
+
+  .actionCard {
+    margin-top: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .addSkillLink,
+  .skillBand {
+    transition: none;
+  }
+}

@@ -1,0 +1,248 @@
+.root {
+  position: relative;
+  width: auto;
+  margin: 0 -8px;
+  padding: 12px 8px 10px;
+  overflow: clip;
+}
+
+.stage:focus-visible {
+  outline: 3px solid var(--ink, #1b1a2f);
+  outline-offset: 2px;
+  border-radius: 20px;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transition: height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dragging {
+  cursor: grabbing;
+}
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  border-radius: 22px;
+  transform-origin: 50% 78%;
+  will-change: transform;
+}
+
+.layerFront {
+  z-index: 4;
+  transform: translate3d(0, 0, 0) rotate(0deg);
+}
+
+.layerNext {
+  z-index: 3;
+  transform: translate3d(0, 14px, 0) scale(0.965) rotate(1.2deg);
+  pointer-events: none;
+}
+
+.layerBack {
+  z-index: 2;
+  transform: translate3d(0, 28px, 0) scale(0.925) rotate(-1.2deg);
+  pointer-events: none;
+}
+
+.smooth .layer {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+
+.smooth .backCover {
+  transition: opacity 180ms ease;
+}
+
+.face {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  border-radius: 22px;
+}
+
+.backCover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 22px;
+  background: var(--paper, #f3e4cb);
+  box-shadow: 4px 5px 0 var(--ink, #1b1a2f);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.backStripe {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    45deg,
+    rgba(27, 26, 47, 0.12) 0 8px,
+    transparent 8px 17px
+  );
+}
+
+.backInner {
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid rgba(27, 26, 47, 0.24);
+  border-radius: 16px;
+}
+
+.backMedallion {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  background: var(--butter, #f6c453);
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+}
+
+.backStar {
+  width: 24px;
+  height: 24px;
+}
+
+.backBorder {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 22px;
+  pointer-events: none;
+}
+
+.wrapFront {
+  animation: deckWrapFront 330ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wrapNext {
+  animation: deckWrapNext 330ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wrapBack {
+  animation: deckWrapBack 330ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 42px;
+}
+
+.navBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.navBtn:hover:not(:disabled) {
+  background: var(--marigold-light, #ffc64b);
+  transform: translateY(-1px);
+  box-shadow: 3px 4px 0 var(--ink, #1b1a2f);
+}
+
+.navBtn:active:not(:disabled) {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+}
+
+.navBtn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.navBtn:focus-visible {
+  outline: 3px solid var(--ink, #1b1a2f);
+  outline-offset: 2px;
+}
+
+.counter {
+  min-width: 54px;
+  text-align: center;
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes deckWrapFront {
+  from {
+    transform: translate3d(-10%, 0, 0) rotate(-1.8deg);
+  }
+  to {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+}
+
+@keyframes deckWrapNext {
+  from {
+    opacity: 0.85;
+    transform: translate3d(46%, -16px, 0) scale(0.94) rotate(8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 14px, 0) scale(0.965) rotate(1.2deg);
+  }
+}
+
+@keyframes deckWrapBack {
+  from {
+    opacity: 0.85;
+    transform: translate3d(48%, -18px, 0) scale(0.94) rotate(8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 28px, 0) scale(0.925) rotate(-1.2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage,
+  .navBtn {
+    transition: none;
+  }
+
+  .layer,
+  .wrapFront,
+  .wrapNext,
+  .wrapBack {
+    animation: none;
+  }
+}

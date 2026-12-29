@@ -1,0 +1,119 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(27, 26, 47, 0.55);
+}
+
+.dialog {
+  width: min(100%, 380px);
+  padding: 18px 16px 14px;
+  background: var(--cream, #fbf1de);
+  color: var(--ink, #1b1a2f);
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 20px;
+  box-shadow: 5px 6px 0 var(--ink, #1b1a2f);
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display, Georgia, 'Times New Roman', serif);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+.body {
+  margin: 8px 0 0;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #4f4a66;
+}
+
+.reasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.reasonBtn,
+.cancelBtn {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 12px;
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--ink, #1b1a2f);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+.reasonBtn {
+  background: var(--paper, #f3e4cb);
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+}
+
+.reasonBtn[data-reason='unsafe'] {
+  background: #fbdcd3;
+}
+
+.reasonBtn:hover:not(:disabled) {
+  background: var(--butter, #f6c453);
+  transform: translateY(-1px);
+  box-shadow: 3px 3px 0 var(--ink, #1b1a2f);
+}
+
+.reasonBtn:active:not(:disabled),
+.cancelBtn:active:not(:disabled) {
+  transform: translate(1px, 2px);
+  box-shadow: 1px 1px 0 var(--ink, #1b1a2f);
+}
+
+.cancelBtn {
+  width: 100%;
+  margin-top: 10px;
+  background: var(--cream, #fbf1de);
+  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+}
+
+.cancelBtn:hover:not(:disabled) {
+  background: var(--paper, #f3e4cb);
+}
+
+.reasonBtn:focus-visible,
+.cancelBtn:focus-visible {
+  outline: 3px solid var(--ink, #1b1a2f);
+  outline-offset: 2px;
+}
+
+.reasonBtn:disabled,
+.cancelBtn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reasonBtn,
+  .cancelBtn {
+    transition: none;
+  }
+
+  .reasonBtn:hover:not(:disabled) {
+    transform: none;
+  }
+}

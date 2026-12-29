@@ -1,0 +1,142 @@
+.strip {
+  background-color: var(--cream, #fbf1de);
+  border-bottom: 2px solid var(--ink, #1b1a2f);
+  padding: 8px 10px 9px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+}
+
+.col {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.label {
+  font-family: var(--font-ui, system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 9.5px;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: #4f4a66;
+  text-align: center;
+}
+
+.labelToday {
+  font-weight: 800;
+  color: var(--ink, #1b1a2f);
+}
+
+.labelRest {
+  color: #6f6b82;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.halo {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  border: 2.5px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.token {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--ink, #1b1a2f);
+  border-radius: 50%;
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
+}
+
+.tokenDone {
+  background: var(--leaf, #1e7a52);
+  border-width: 2px;
+}
+
+.tokenMissed {
+  background: #fbdcd3;
+}
+
+.tokenToday {
+  background: var(--butter, #f6c453);
+  border-width: 2px;
+}
+
+.todayDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ink, #1b1a2f);
+}
+
+.tokenUpcoming {
+  background: var(--cream, #fbf1de);
+  border-color: #8a879b;
+  box-shadow: none;
+}
+
+.tokenRest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid rgba(27, 26, 47, 0.28);
+  border-radius: 50%;
+  background: var(--cream, #fbf1de);
+}
+
+.restDash {
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(27, 26, 47, 0.36);
+}
+
+@media (max-width: 360px) {
+  .strip {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .slot {
+    width: 28px;
+    height: 28px;
+  }
+
+  .halo {
+    width: 28px;
+    height: 28px;
+  }
+
+  .token {
+    width: 22px;
+    height: 22px;
+  }
+
+  .tokenRest {
+    width: 22px;
+    height: 22px;
+  }
+}

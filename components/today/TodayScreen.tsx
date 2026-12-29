@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -11,6 +11,7 @@ import {
   PAGES,
   SEASON_LENGTH_DAYS,
   type ActivitySummary,
+  type CrewOverviewResponse,
   type Profile,
   type ProofMode,
   type SkillSummary,
@@ -24,12 +25,25 @@ import { LeafSprig, Rosette, Star4 } from '@/components/brand/Motifs';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Dock } from '@/components/ui/Dock';
+import { runViewTransition } from '@/components/ui/viewTransition';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { skillTheme } from '@/components/skills/skillTheme';
 import { LogPracticeSheet, type LogPracticeMode } from '@/components/checkin/LogPracticeSheet';
 import { TodayActivities } from '@/components/activity/TodayActivities';
+import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
+import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
+import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
+import { FlagReasonDialog } from '@/components/crew/FlagReasonDialog';
+import { useCrewInteractions } from '@/components/crew/useCrewInteractions';
+import {
+  findMemberStoryEntry,
+  isSoloCrew,
+  memberDayStatus,
+  selectCrewUpdates,
+} from '@/components/crew/crewUtils';
 import { OllieDailyBrief } from './OllieDailyBrief';
 import { parseRescueLogQuery } from './todayLogQuery';
+import { WeekStatusStrip } from './WeekStatusStrip';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import {
   formatPreferredTime,
@@ -37,6 +51,99 @@ import {
   normalizeWeekMinutes,
 } from '@/components/skill/overviewFallback';
 import styles from './TodayScreen.module.css';
+
+type BadgeTone = 'neutral' | 'leaf' | 'marigold' | 'vermilion' | 'indigo' | 'sky';
+
+const STATUS_BY_CTA: Record<string, string> = {
+  start: 'Today',
+  rest: 'Rest day',
+  practice_logged: 'Logged',
+  continue_checkin: 'In progress',
+  awaiting_answer: 'Proof in',
+  see_card: 'Proof in',
+  see_bonus_receipt: 'Bonus',
+  waiting_for_crewmate: 'Waiting',
+  bonus_in_progress: 'Bonus',
+  technical_pending: 'Pending',
+  retry_rejected: 'Retry',
+};
+
+const TONE_BY_CTA: Record<string, BadgeTone> = {
+  start: 'marigold',
+  rest: 'neutral',
+  practice_logged: 'leaf',
+  continue_checkin: 'marigold',
+  awaiting_answer: 'marigold',
+  see_card: 'leaf',
+  see_bonus_receipt: 'leaf',
+  waiting_for_crewmate: 'marigold',
+  bonus_in_progress: 'marigold',
+  technical_pending: 'vermilion',
+  retry_rejected: 'vermilion',
+};
+
+function CrewInlineIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M3 20c0-3.2 2.7-5.5 6-5.5s6 2.3 6 5.5" />
+      <circle cx="17" cy="9" r="2.6" />
+      <path d="M16 14.8c2.7.2 5 2 5 4.7" />
+    </svg>
+  );
+}
+
+function MiniFlame() {
+  return (
+    <svg viewBox="0 0 32 36" width="13" height="15" focusable="false">
+      <path
+        d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
+        fill="#E4472B"
+        stroke="#1B1A2F"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
+        fill="#FFC64B"
+      />
+    </svg>
+  );
+}
+
+function MiniTrophy() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" focusable="false">
+      <path
+        d="M7 4h10v5a5 5 0 0 1-10 0V4Z"
+        fill="#FFC64B"
+        stroke="#1B1A2F"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3M12 14v4M8.5 20h7"
+        fill="none"
+        stroke="#1B1A2F"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+
 
 /** Day 0 fixture persona (Riya, guitar) keeps the guitar motif on the avatar medallion. */
 const FIXTURE_RIYA_ID = 'fx-user-riya';
@@ -210,6 +317,8 @@ export interface TodayScreenProps {
   preview?: boolean;
   /** Dev preview activities from @/lib/fixtures; real mode fetches from the API. */
   previewActivities?: ActivitySummary[] | null;
+  /** Crew overview for the Today teaser deck; omitted when the Crew read fails. */
+  crewOverview?: CrewOverviewResponse | null;
 }
 
 /**
@@ -223,6 +332,7 @@ export function TodayScreen({
   skills,
   preview = false,
   previewActivities = null,
+  crewOverview = null,
 }: TodayScreenProps) {
   const router = useRouter();
   const { openChat } = useOllieChat();
@@ -233,6 +343,7 @@ export function TodayScreen({
   const recentHeadingId = `${uid}-recent`;
   const cueHeadingId = `${uid}-cue`;
   const planHeadingId = `${uid}-plan`;
+  const crewHeadingId = `${uid}-crew`;
 
   const skillList = useMemo(() => ensureSkills(skills, today), [skills, today]);
 
@@ -249,6 +360,22 @@ export function TodayScreen({
   const [reminderDismissed, setReminderDismissed] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [retryMsg, setRetryMsg] = useState<string | null>(null);
+  const [crewState, setCrewState] = useState<CrewOverviewResponse | null>(crewOverview);
+  const [storyMemberId, setStoryMemberId] = useState<string | null>(null);
+  const refreshRoute = useCallback(() => {
+    router.refresh();
+  }, [router]);
+  const crewActions = useCrewInteractions({
+    overview: crewState,
+    setOverview: setCrewState,
+    preview,
+    onRefresh: refreshRoute,
+  });
+  const closeStory = useCallback(() => setStoryMemberId(null), []);
+
+  useEffect(() => {
+    setCrewState(crewOverview ?? null);
+  }, [crewOverview]);
 
   /* Keep the local selection valid (and follow the server's pick) when the shelf changes after router.refresh(). */
   useEffect(() => {
@@ -331,6 +458,40 @@ export function TodayScreen({
 
   const recent = recentSessionsFor(today);
 
+  const crewSelection = crewState ? selectCrewUpdates(crewState) : null;
+  const crewSolo = crewState ? isSoloCrew(crewState.members) : false;
+  const hasCrewBlock = Boolean(
+    crewState &&
+      crewSelection &&
+      ((crewState.feed?.length ?? 0) > 0 ||
+        (crewState.practiceFeed?.length ?? 0) > 0 ||
+        (crewState.members?.length ?? 0) > 0),
+  );
+  const crewHandlers = {
+    witnessBusyId: crewActions.witnessBusyId,
+    cheeringId: crewActions.cheeringId,
+    onVouch: crewActions.vouch,
+    onFlag: crewActions.requestFlag,
+    onCheer: crewActions.cheer,
+  };
+  const storyMember =
+    crewState && storyMemberId
+      ? crewState.members.find((member) => member.userId === storyMemberId) ?? null
+      : null;
+  const storyStatus =
+    crewState && storyMember
+      ? memberDayStatus(
+          storyMember.userId,
+          crewState.todayBoard,
+          crewState.practiceFeed,
+          crewState.season.proofDate,
+        )
+      : null;
+  const storyEntry =
+    crewState && storyMember && crewSelection
+      ? findMemberStoryEntry(storyMember.userId, crewState, crewSelection.usingToday)
+      : null;
+
   const openSheet = (mode: LogPracticeMode) => {
     setSheetSkillId(null);
     setSheet(mode);
@@ -409,7 +570,7 @@ export function TodayScreen({
 
   /* ----- CTA building blocks (one filled primary per view) ----- */
   const primaryAction = (label: string, action: { href?: string; onClick?: () => void }): ReactNode => {
-    const testId = label.toLowerCase().startsWith('log') ? 'today-log-cta' : 'today-primary-cta';
+    const testId = label.toLowerCase().startsWith('log') ? 'today-action-cta' : 'today-primary-cta';
     return action.href ? (
       <ButtonLink
         href={action.href}
@@ -472,11 +633,14 @@ export function TodayScreen({
   const logMore = () => openSheet('normal');
 
   let ctaBlock: ReactNode = null;
+  let deckCta: { label: string; run: () => void; disabled?: boolean } | null = null;
+  let activeNote: string | null = null;
   /* Read as string so a server that still sends a legacy alias ('continue_proof') is handled too. */
   const cta: string = today.cta;
 
   switch (cta) {
     case 'start':
+      deckCta = { label: 'Log practice', run: logMore };
       ctaBlock = (
         <>
           {primaryAction('Log what you did', { onClick: logMore })}
@@ -487,6 +651,7 @@ export function TodayScreen({
       break;
 
     case 'rest':
+      deckCta = { label: 'Log bonus practice', run: () => openSheet('bonus') };
       ctaBlock = (
         <>
           <div className={styles.restPanel}>
@@ -503,6 +668,7 @@ export function TodayScreen({
       break;
 
     case 'practice_logged':
+      deckCta = { label: 'Log more practice', run: logMore };
       ctaBlock = (
         <>
           {primaryAction('Log more practice', { onClick: logMore })}
@@ -526,6 +692,10 @@ export function TodayScreen({
 
     case 'continue_checkin':
     case 'continue_proof':
+      deckCta = {
+        label: 'Continue your proof',
+        run: () => router.push(recordHref(today, preview, 'full')),
+      };
       ctaBlock = (
         <>
           {primaryAction('Continue your proof', { href: recordHref(today, preview, 'full') })}
@@ -536,6 +706,10 @@ export function TodayScreen({
       break;
 
     case 'awaiting_answer':
+      deckCta = {
+        label: 'Answer Ollie',
+        run: () => router.push(today.proof ? PAGES.ollie(today.proof.id) : PAGES.today),
+      };
       ctaBlock = (
         <>
           {primaryAction('Answer Ollie', {
@@ -547,6 +721,9 @@ export function TodayScreen({
       break;
 
     case 'see_card':
+      deckCta = dayProofReceiptId
+        ? { label: "See today's card", run: () => router.push(PAGES.receipt(dayProofReceiptId)) }
+        : { label: 'Log practice', run: logMore };
       ctaBlock = dayProofReceiptId ? (
         <>
           {primaryAction('See today\u2019s card', { href: PAGES.receipt(dayProofReceiptId) })}
@@ -562,6 +739,9 @@ export function TodayScreen({
       break;
 
     case 'see_bonus_receipt':
+      deckCta = dayProofReceiptId
+        ? { label: 'See bonus card', run: () => router.push(PAGES.receipt(dayProofReceiptId)) }
+        : { label: 'Log practice', run: logMore };
       ctaBlock = dayProofReceiptId ? (
         <>
           {primaryAction('See your bonus receipt', { href: PAGES.receipt(dayProofReceiptId) })}
@@ -578,6 +758,10 @@ export function TodayScreen({
       break;
 
     case 'waiting_for_crewmate':
+      activeNote = 'Waiting for a Crewmate';
+      deckCta = dayProofReceiptId
+        ? { label: 'See your card', run: () => router.push(PAGES.receipt(dayProofReceiptId)) }
+        : { label: 'Talk with Ollie', run: talkOllie };
       ctaBlock = (
         <>
           <div className={styles.sealedNote} role="status">
@@ -598,6 +782,10 @@ export function TodayScreen({
       break;
 
     case 'bonus_in_progress':
+      deckCta = {
+        label: 'Continue bonus practice',
+        run: () => router.push(recordHref(today, preview, 'bonus')),
+      };
       ctaBlock = (
         <>
           {primaryAction('Continue bonus practice', {
@@ -611,6 +799,14 @@ export function TodayScreen({
       break;
 
     case 'technical_pending':
+      deckCta = {
+        label: retrying ? 'Trying again…' : 'Try again',
+        run: () => {
+          void handleRetry();
+        },
+        disabled: retrying,
+      };
+      activeNote = retryMsg;
       ctaBlock = (
         <>
           <div className={styles.technicalPanel}>
@@ -642,6 +838,13 @@ export function TodayScreen({
       break;
 
     case 'retry_rejected':
+      deckCta = {
+        label: 'Record again',
+        run: () => {
+          if (today.checkin) router.push(recordHref(today, preview, 'full'));
+          else openSheet('normal');
+        },
+      };
       ctaBlock = (
         <>
           {primaryAction('Record again', {
@@ -658,8 +861,198 @@ export function TodayScreen({
       break;
 
     default:
+      deckCta = { label: 'Log practice', run: logMore };
       ctaBlock = null;
   }
+
+  const openSkillDetails = (skill: SkillSummary, alreadySelected: boolean) => {
+    if (!alreadySelected) void selectSkill(skill.id);
+    runViewTransition(() => {
+      router.push(`${PAGES.skill}?skill=${encodeURIComponent(skill.id)}`);
+    });
+  };
+
+  const deckIndex = Math.max(0, skillList.findIndex((skill) => skill.id === selected.id));
+  const deckResetKey = skillList.map((skill) => skill.id).join('|');
+  const deckKeyExtractor = (skill: SkillSummary) => skill.id;
+
+  const handleDeckIndexChange = (index: number) => {
+    const next = skillList[index];
+    if (next && next.id !== selected.id) void selectSkill(next.id);
+  };
+
+  const renderSkillCard = (skill: SkillSummary, isFront: boolean) => {
+    const cardVisual = skillTheme(skill.themeKey);
+    const cardIcon = skill.icon ?? 'custom';
+    const isSelected = skill.id === selected.id;
+    const showActive = isFront && isSelected;
+    const cardElo = eloParts(skill);
+    const ratingNum =
+      typeof skill.elo?.rating === 'number' && Number.isFinite(skill.elo.rating)
+        ? Number.isInteger(skill.elo.rating)
+          ? String(skill.elo.rating)
+          : skill.elo.rating.toFixed(1)
+        : '\u2014';
+    const rankText =
+      skill.elo?.rank != null ? `#${skill.elo.rank}` : cardElo ? 'Unranked' : 'Elo';
+    const isRestCard = !skill.scheduledToday && !skill.todayCheckinId && !skill.todayHasProof;
+    const statusLabel = showActive
+      ? (STATUS_BY_CTA[today.cta] ?? 'Today')
+      : skill.todayHasProof
+        ? 'Proof in'
+        : skill.todayCheckinId
+          ? 'Logged'
+          : skill.scheduledToday
+            ? 'Today'
+            : 'Rest day';
+    const statusTone: BadgeTone = showActive
+      ? (TONE_BY_CTA[today.cta] ?? 'neutral')
+      : skill.todayHasProof
+        ? 'leaf'
+        : skill.todayCheckinId || skill.scheduledToday
+          ? 'marigold'
+          : 'neutral';
+    const cardCta =
+      showActive && deckCta
+        ? deckCta
+        : isRestCard
+          ? {
+              label: 'Log bonus practice',
+              run: () => {
+                if (skill.id !== selected.id) void selectSkill(skill.id);
+                setSheetSkillId(skill.id);
+                setSheet('bonus');
+              },
+              disabled: false,
+            }
+          : {
+              label: 'Log practice',
+              run: () => {
+                if (skill.id !== selected.id) void selectSkill(skill.id);
+                setSheetSkillId(skill.id);
+                setSheet('normal');
+              },
+              disabled: false,
+            };
+    const cardNote = showActive ? (activeNote ?? selectError) : null;
+    const cardIsError = showActive && !activeNote && Boolean(selectError);
+
+    return (
+      <article
+        className={[styles.skillCard, showActive ? styles.skillCardActive : '']
+          .filter(Boolean)
+          .join(' ')}
+        style={showActive ? { viewTransitionName: 'active-skill-card' } : undefined}
+      >
+        <button
+          type="button"
+          className={styles.skillBand}
+          style={{ backgroundColor: cardVisual.bg, color: cardVisual.ink }}
+          aria-label={`Open ${skill.name} details`}
+          data-testid={`shelf-skill-${skill.id}`}
+          tabIndex={isFront ? 0 : -1}
+          onClick={() => openSkillDetails(skill, isSelected)}
+        >
+          <span className={styles.bandPattern} aria-hidden="true">
+            <span className={styles.bandRing} />
+            <span className={styles.bandStripe} />
+            <span className={styles.bandDotA} />
+            <span className={styles.bandDotB} />
+          </span>
+          <span className={styles.glyphTile} aria-hidden="true">
+            <SkillGlyph icon={cardIcon} />
+          </span>
+          <span className={styles.bandCopy}>
+            <span className={styles.bandName}>{skill.name}</span>
+            <span className={styles.bandStatus} data-tone={statusTone}>
+              {statusLabel}
+            </span>
+          </span>
+          <svg
+            className={styles.bandChevron}
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M9.5 5.5 L16 12 L9.5 18.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        <WeekStatusStrip
+          skill={skill}
+          proofDate={today.proofDate}
+          tint={cardVisual.soft}
+          testIdPrefix="today-week"
+        />
+
+        <div className={styles.skillBody}>
+          <div className={styles.miniRow}>
+            <div
+              className={`${styles.miniTile} ${styles.streakMini}`}
+              data-testid={showActive ? 'today-streak-tile' : undefined}
+            >
+              <div className={styles.miniTop}>
+                <span className={styles.miniIconBadge} aria-hidden="true">
+                  <MiniFlame />
+                </span>
+                <span className={styles.miniLabel}>STREAK</span>
+              </div>
+              <div className={styles.miniValRow}>
+                <span className={styles.miniValue}>{streak}</span>
+                <span className={styles.miniUnit}>{streak === 1 ? 'day' : 'days'}</span>
+              </div>
+            </div>
+            <div
+              className={`${styles.miniTile} ${styles.eloMini}`}
+              data-testid={`shelf-elo-${skill.id}`}
+            >
+              <div className={styles.miniTop}>
+                <span className={styles.miniIconBadge} aria-hidden="true">
+                  <MiniTrophy />
+                </span>
+                <span className={styles.miniLabel}>ELO</span>
+              </div>
+              <div className={styles.miniValRow}>
+                <span className={styles.miniValue}>{ratingNum}</span>
+                <span className={styles.miniUnit}>{rankText}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className={styles.statusSlot}>
+            {cardNote ? (
+              <p className={cardIsError ? `${styles.noteRow} ${styles.noteError}` : styles.noteRow}>
+                {cardNote}
+              </p>
+            ) : null}
+          </div>
+
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            full
+            className={styles.cardCta}
+            data-testid={isFront ? 'today-log-cta' : `today-skill-cta-${skill.id}`}
+            disabled={Boolean(cardCta.disabled)}
+            onClick={cardCta.run}
+          >
+            {cardCta.label}
+          </Button>
+        </div>
+        <span className={styles.cardInnerLine} aria-hidden="true" />
+      </article>
+    );
+  };
 
   return (
     <div className={styles.screen}>
@@ -712,312 +1105,272 @@ export function TodayScreen({
           </aside>
         ) : null}
 
-        <OllieDailyBrief
-          displayName={profile.displayName}
-          today={today}
-          skillName={selected.name}
-          preview={preview}
-        />
-
-        <main className={styles.main}>
-          {/* ----- ONE skills strip: rich per-skill tiles (name, week progress, run, proof, Elo) ----- */}
-          <section
-            className={styles.shelfSection}
-            aria-labelledby={shelfHeadingId}
-            aria-busy={selecting}
-            data-testid="today-shelf"
-          >
-            <div className={styles.shelfHead}>
-              <h2 id={shelfHeadingId} className={styles.shelfTitle}>
-                Your shelf
-              </h2>
-              <Link href={PAGES.skill} className={styles.sectionLink}>
-                Open tracker
-              </Link>
-            </div>
-            <div className={styles.shelfStrip} role="list">
-              {skillList.map((skill) => {
-                const cardVisual = skillTheme(skill.themeKey);
-                const isCurrent = skill.id === selected.id;
-                const cardIcon = skill.icon ?? 'custom';
-                const sMinutes = safeMinutes(skill.minutesThisWeek);
-                const sTarget = safeMinutes(skill.weeklyTargetMinutes);
-                const sPct = sTarget > 0 ? Math.max(0, Math.min(100, Math.round((sMinutes / sTarget) * 100))) : 0;
-                const sWeek = normalizeWeekMinutes(skill.weekMinutes);
-                const run = trailingRun(sWeek);
-                const daysCount = safeMinutes(skill.daysThisWeek);
-                const runLabel =
-                  run > 0
-                    ? `${run} day run`
-                    : `${daysCount} ${daysCount === 1 ? 'day' : 'days'} this week`;
-                const proof = tileProofState(skill);
-                const elo = eloParts(skill);
-                const ariaBits = [
-                  skill.name,
-                  sTarget > 0
-                    ? `${sMinutes} of ${sTarget} minutes this week, ${sPct} percent of target`
-                    : `${sMinutes} minutes this week`,
-                  `${daysCount} ${daysCount === 1 ? 'day' : 'days'} practised this week`,
-                ];
-                if (typeof skill.lastProofScore === 'number' && Number.isFinite(skill.lastProofScore)) {
-                  ariaBits.push(`last proof ${skill.lastProofScore.toFixed(1)} out of 10`);
-                }
-                if (proof.isToday || typeof skill.lastProofScore !== 'number' || !Number.isFinite(skill.lastProofScore)) {
-                  ariaBits.push(proof.text);
-                }
-                if (elo) {
-                  ariaBits.push(
-                    `${elo.rating}${elo.rank === 'Unranked' ? ', unranked' : `, rank ${elo.rank.replace('#', '')}`}${elo.delta ? `, ${elo.up ? 'up' : 'down'} ${elo.delta.replace(/[^0-9]/g, '')}` : ''}`,
-                  );
-                }
-                return (
-                  <div className={styles.shelfCell} role="listitem" key={skill.id}>
-                    <button
-                      type="button"
-                      className={styles.shelfCard}
-                      style={{ background: cardVisual.bg, color: cardVisual.ink }}
-                      aria-current={isCurrent ? 'true' : undefined}
-                      aria-label={ariaBits.join(', ')}
-                      data-testid={`shelf-skill-${skill.id}`}
-                      onClick={() => {
-                        void selectSkill(skill.id);
-                      }}
-                    >
-                      {isCurrent ? (
-                        <span className={styles.shelfTag} aria-hidden="true">
-                          On Today
-                        </span>
-                      ) : null}
-                      <span className={styles.shelfTop}>
-                        <span className={styles.shelfGlyph} aria-hidden="true">
-                          <SkillGlyph icon={cardIcon} />
-                        </span>
-                        <span className={styles.shelfName}>{skill.name}</span>
-                      </span>
-                      <span className={styles.shelfProgressRow}>
-                        <span className={styles.shelfProgressText}>
-                          {sTarget > 0 ? `${sMinutes} / ${sTarget} min` : `${sMinutes} min`}
-                        </span>
-                        <span className={styles.shelfBar} aria-hidden="true">
-                          <span className={styles.shelfBarFill} style={{ width: `${sPct}%` }} />
-                        </span>
-                      </span>
-                      <span className={styles.shelfMeta}>
-                        <span className={styles.shelfRun}>{runLabel}</span>
-                        <span className={`${styles.shelfProof} ${proof.isToday ? styles.shelfProofToday : ''}`}>
-                          {proof.text}
-                        </span>
-                      </span>
-                      {elo ? (
-                        <span className={styles.shelfElo} data-testid={`shelf-elo-${skill.id}`}>
-                          <span className={styles.shelfEloRating}>{elo.rating}</span>
-                          <span className={styles.shelfEloRank}>{elo.rank}</span>
-                          {elo.delta ? (
-                            <span
-                              className={`${styles.shelfEloDelta} ${elo.up ? styles.shelfEloUp : styles.shelfEloDown}`}
-                            >
-                              {elo.delta}
-                            </span>
-                          ) : null}
-                        </span>
-                      ) : null}
-                    </button>
-                  </div>
-                );
-              })}
-              <div className={styles.shelfCell} role="listitem">
-                <button
-                  type="button"
-                  className={styles.addCard}
-                  data-testid="shelf-add-skill"
-                  onClick={addSkill}
-                >
-                  <span className={styles.addPlus} aria-hidden="true">
-                    +
-                  </span>
-                  <span className={styles.addLabel}>Add skill</span>
-                </button>
+        <div className={styles.dashboard}>
+          <div className={styles.primaryCol}>
+            {/* ----- Skill deck + painted front card ----- */}
+            <section
+              className={styles.shelfSection}
+              aria-labelledby={shelfHeadingId}
+              aria-busy={selecting}
+              data-testid="today-shelf"
+            >
+              <div className={styles.shelfHead}>
+                <h2 id={shelfHeadingId} className={styles.shelfTitle}>
+                  Your shelf
+                </h2>
+                <div className={styles.shelfHeadLinks}>
+                  <button
+                    type="button"
+                    className={styles.addSkillLink}
+                    data-testid="shelf-add-skill"
+                    onClick={addSkill}
+                  >
+                    <span aria-hidden="true">+</span> <span>Add skill</span>
+                  </button>
+                  <Link href={PAGES.skill} className={styles.sectionLink}>
+                    Open tracker
+                  </Link>
+                </div>
               </div>
-            </div>
-            {selecting ? (
-              <p className={styles.shelfBusy} role="status">
-                Saving your pick…
-              </p>
-            ) : selectError ? (
-              <p className={styles.shelfError} role="status">
-                {selectError}
-              </p>
+              <div className={styles.deckWrap}>
+                <PlayingCardDeck
+                  data={skillList}
+                  keyExtractor={deckKeyExtractor}
+                  activeIndex={deckIndex}
+                  onIndexChange={handleDeckIndexChange}
+                  resetKey={deckResetKey}
+                  ariaLabel="Your shelf"
+                  prevLabel="Previous skill"
+                  nextLabel="Next skill"
+                  testId="today-skill-deck"
+                  cardTestIdPrefix="today-skill-card"
+                  renderCard={(skill, _index, { isFront }) => renderSkillCard(skill, isFront)}
+                />
+              </div>
+              {selecting ? (
+                <p className={styles.shelfBusy} role="status">
+                  Saving your pick…
+                </p>
+              ) : selectError && skillList.length === 0 ? (
+                <p className={styles.shelfError} role="status">
+                  {selectError}
+                </p>
+              ) : null}
+            </section>
+
+            {/* ----- Rich context for the selected skill ----- */}
+            <section
+              className={styles.actionCard}
+              aria-labelledby={actionHeadingId}
+              data-testid="today-hero"
+            >
+              <h2 id={actionHeadingId} className={styles.srOnly}>
+                Today&apos;s practice
+              </h2>
+              <div className={styles.actionTop}>
+                <span className={styles.eventPlate}>{EVENT_LABEL[today.event]}</span>
+                <span className={styles.streakStat}>
+                  <span className={styles.statFlame} aria-hidden="true">
+                    <svg viewBox="0 0 32 36" width="13" height="15" focusable="false">
+                      <path
+                        d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
+                        fill="#E4472B"
+                        stroke="#1B1A2F"
+                        strokeWidth="2.4"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
+                        fill="#FFC64B"
+                      />
+                    </svg>
+                  </span>
+                  <span className={styles.streakText}>
+                    <strong className={styles.streakNum}>{streak}</strong>{' '}
+                    {streak === 1 ? 'day' : 'days'} streak
+                  </span>
+                </span>
+              </div>
+
+              <p className={styles.actionPrompt}>{EVENT_CHAT_PROMPT[today.event]}</p>
+              <p className={styles.actionFocus}>{selectedFocus}</p>
+
+              <div className={styles.seasonRow}>
+                <span className={styles.seasonPips} role="img" aria-label={seasonAria}>
+                  {seasonPips.map((pip) => (
+                    <span
+                      key={pip.day}
+                      className={`${styles.pip} ${pipClass(pip.status)}`}
+                      style={pip.status === 'today' ? { background: visual.bg } : undefined}
+                    />
+                  ))}
+                </span>
+                <span className={styles.seasonText}>
+                  Day {today.seasonDay} of {seasonTotal}
+                </span>
+              </div>
+
+              {otherProofNote ? <p className={styles.actionNote}>{otherProofNote}</p> : null}
+
+              <div className={styles.cta}>{ctaBlock}</div>
+            </section>
+
+            {/* ----- Crew teaser: shared update deck ----- */}
+            {hasCrewBlock && crewState && crewSelection ? (
+              <section
+                className={styles.crewBlock}
+                aria-labelledby={crewHeadingId}
+                data-testid="today-crew"
+              >
+                <div className={styles.crewHead}>
+                  <div className={styles.crewTitleRow}>
+                    <CrewInlineIcon />
+                    <h2 id={crewHeadingId} className={styles.crewTitle}>
+                      Crew
+                    </h2>
+                  </div>
+                  <Link href={PAGES.crew} className={styles.sectionLink} aria-label="Open Crew">
+                    Open Crew
+                  </Link>
+                </div>
+                {crewActions.actionError ? (
+                  <p className={styles.crewError} role="alert">
+                    {crewActions.actionError}
+                  </p>
+                ) : null}
+                <CrewUpdateDeck
+                  items={crewSolo ? [] : crewSelection.items}
+                  solo={crewSolo}
+                  preview={preview}
+                  testId="today-crew-updates"
+                  cardTestIdPrefix="today-crew-update"
+                  actionTestIdPrefix="today-crew-update"
+                  onCardPress={setStoryMemberId}
+                  actionsFor={() => crewHandlers}
+                  className={styles.crewDeck}
+                />
+              </section>
             ) : null}
-          </section>
-
-          {/* ----- ONE selected-skill action card (no repeated skill name/glyph) ----- */}
-          <section
-            className={styles.actionCard}
-            aria-labelledby={actionHeadingId}
-            data-testid="today-hero"
-          >
-            <h2 id={actionHeadingId} className={styles.srOnly}>
-              Today&apos;s practice
-            </h2>
-            <div className={styles.actionTop}>
-              <span className={styles.eventPlate}>{EVENT_LABEL[today.event]}</span>
-              <span className={styles.streakStat}>
-                <span className={styles.statFlame} aria-hidden="true">
-                  <svg viewBox="0 0 32 36" width="13" height="15" focusable="false">
-                    <path
-                      d="M16 2 C19 9 28 13 28 22 C28 30 22.5 34 16 34 C9.5 34 4 30 4 22 C4 16 8.5 11.5 11 8 C11 12 13 13.5 14 13.5 C12 9 14 5 16 2 Z"
-                      fill="#E4472B"
-                      stroke="#1B1A2F"
-                      strokeWidth="2.4"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M16 12 C19 16 23 18.5 23 23.5 C23 28 20 31 16 31 C12 31 9 28 9 23.5 C9 18.5 13 16 16 12 Z"
-                      fill="#FFC64B"
-                    />
-                  </svg>
-                </span>
-                <span className={styles.streakText}>
-                  <strong className={styles.streakNum}>{streak}</strong> {streak === 1 ? 'day' : 'days'} streak
-                </span>
-              </span>
-            </div>
-
-            <p className={styles.actionPrompt}>{EVENT_CHAT_PROMPT[today.event]}</p>
-            <p className={styles.actionFocus}>{selectedFocus}</p>
-
-            <div className={styles.seasonRow}>
-              <span className={styles.seasonPips} role="img" aria-label={seasonAria}>
-                {seasonPips.map((pip) => (
-                  <span
-                    key={pip.day}
-                    className={`${styles.pip} ${pipClass(pip.status)}`}
-                    style={pip.status === 'today' ? { background: visual.bg } : undefined}
-                  />
-                ))}
-              </span>
-              <span className={styles.seasonText}>
-                Day {today.seasonDay} of {seasonTotal}
-              </span>
-            </div>
-
-            {otherProofNote ? <p className={styles.actionNote}>{otherProofNote}</p> : null}
-
-            <div className={styles.cta}>{ctaBlock}</div>
-          </section>
-
-          {/* ----- ONE quiet activities list between the action card and recent practice ----- */}
-          <div className={styles.activitiesSlot}>
-            <TodayActivities
-              proofDate={today.proofDate}
-              preview={preview}
-              previewActivities={previewActivities}
-            />
           </div>
 
-          {/* ----- ONE recent practice list (no duplicate polaroid strip) ----- */}
-          <section className={styles.recent} aria-labelledby={recentHeadingId} data-testid="today-recent">
-            <div className={styles.recentHead}>
-              <h2 id={recentHeadingId} className={styles.sectionTitle}>
-                Recent practice
-              </h2>
-              <Link href={PAGES.skill} className={styles.sectionLink}>
-                See all
-              </Link>
-            </div>
-            {recent.length > 0 ? (
-              <ul className={styles.sessionList}>
-                {recent.map((session, index) => {
-                  const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
-                  const when = formatProofDate(session.proofDate);
-                  const eventLabel = EVENT_LABEL[session.event] || 'Practice';
-                  const metaParts = session.note?.trim()
-                    ? [when, `${session.minutes} min`, eventLabel]
-                    : [when, `${session.minutes} min`];
-                  const meta = metaParts.join(', ');
-                  const statusLabel = recentStatusText(session);
-                  const canLink = Boolean(session.proofId) && session.status !== 'practice';
-                  const rowBody = (
-                    <>
-                      <span className={styles.sessionThumb} style={{ background: visual.soft }}>
-                        {session.photoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img className={styles.sessionImg} src={session.photoUrl} alt="" loading="lazy" />
-                        ) : (
-                          <SkillGlyph icon={icon} className={styles.sessionGlyph} />
-                        )}
-                      </span>
-                      <span className={styles.sessionBody}>
-                        <span className={styles.sessionTitle}>{title}</span>
-                        <span className={styles.sessionMeta}>
-                          {metaParts.map((part, partIndex) => (
-                            <span key={partIndex} className={styles.sessionMetaPart}>
-                              {part}
-                              {partIndex < metaParts.length - 1 ? ',' : ''}
-                            </span>
-                          ))}
-                        </span>
-                      </span>
-                      <span className={styles.sessionStatus}>{statusLabel}</span>
-                    </>
-                  );
-                  return (
-                    <li
-                      key={`${session.proofDate}-${session.proofId ?? 'practice'}-${index}`}
-                      className={styles.sessionItem}
-                      data-testid={`today-session-${index}`}
-                    >
-                      {canLink && session.proofId ? (
-                        <Link
-                          href={PAGES.receipt(session.proofId)}
-                          className={styles.sessionRow}
-                          aria-label={`${title}. ${meta}. ${statusLabel}. Open card`}
-                        >
-                          {rowBody}
-                        </Link>
-                      ) : (
-                        <div className={styles.sessionRow}>{rowBody}</div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className={styles.emptyNote}>Your first log will show up here.</p>
-            )}
-          </section>
+          <aside className={styles.rail}>
+            <OllieDailyBrief
+              displayName={profile.displayName}
+              today={today}
+              skillName={selected.name}
+              preview={preview}
+            />
 
-          {/* ----- Quiet below-the-fold details: cue, 2-minute version, reminder ----- */}
-          <div className={styles.extras}>
-            <section className={styles.cueBlock} aria-labelledby={cueHeadingId}>
-              <div className={styles.cueHead}>
-                <h2 id={cueHeadingId} className={styles.sectionTitle}>
-                  Your cue
+            <div className={styles.activitiesSlot}>
+              <TodayActivities
+                proofDate={today.proofDate}
+                preview={preview}
+                previewActivities={previewActivities}
+              />
+            </div>
+
+            <section className={styles.recent} aria-labelledby={recentHeadingId} data-testid="today-recent">
+              <div className={styles.recentHead}>
+                <h2 id={recentHeadingId} className={styles.sectionTitle}>
+                  Recent practice
                 </h2>
-                <Link href={PAGES.settings} className={styles.sectionLink}>
-                  Change
+                <Link href={PAGES.skill} className={styles.sectionLink}>
+                  See all
                 </Link>
               </div>
-              <p className={styles.cueText}>{cueText}</p>
+              {recent.length > 0 ? (
+                <ul className={styles.sessionList}>
+                  {recent.map((session, index) => {
+                    const title = session.note?.trim() || EVENT_LABEL[session.event] || 'Practice';
+                    const when = formatProofDate(session.proofDate);
+                    const eventLabel = EVENT_LABEL[session.event] || 'Practice';
+                    const metaParts = session.note?.trim()
+                      ? [when, `${session.minutes} min`, eventLabel]
+                      : [when, `${session.minutes} min`];
+                    const meta = metaParts.join(', ');
+                    const statusLabel = recentStatusText(session);
+                    const canLink = Boolean(session.proofId) && session.status !== 'practice';
+                    const rowBody = (
+                      <>
+                        <span className={styles.sessionThumb} style={{ background: visual.soft }}>
+                          {session.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img className={styles.sessionImg} src={session.photoUrl} alt="" loading="lazy" />
+                          ) : (
+                            <SkillGlyph icon={icon} className={styles.sessionGlyph} />
+                          )}
+                        </span>
+                        <span className={styles.sessionBody}>
+                          <span className={styles.sessionTitle}>{title}</span>
+                          <span className={styles.sessionMeta}>
+                            {metaParts.map((part, partIndex) => (
+                              <span key={partIndex} className={styles.sessionMetaPart}>
+                                {part}
+                                {partIndex < metaParts.length - 1 ? ',' : ''}
+                              </span>
+                            ))}
+                          </span>
+                        </span>
+                        <span className={styles.sessionStatus}>{statusLabel}</span>
+                      </>
+                    );
+                    return (
+                      <li
+                        key={`${session.proofDate}-${session.proofId ?? 'practice'}-${index}`}
+                        className={styles.sessionItem}
+                        data-testid={`today-session-${index}`}
+                      >
+                        {canLink && session.proofId ? (
+                          <Link
+                            href={PAGES.receipt(session.proofId)}
+                            className={styles.sessionRow}
+                            aria-label={`${title}. ${meta}. ${statusLabel}. Open card`}
+                          >
+                            {rowBody}
+                          </Link>
+                        ) : (
+                          <div className={styles.sessionRow}>{rowBody}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className={styles.emptyNote}>Your first log will show up here.</p>
+              )}
             </section>
 
-            <section className={styles.planBlock} aria-labelledby={planHeadingId}>
-              <div className={styles.planCard}>
-                <h2 id={planHeadingId} className={styles.planTitle}>
-                  Your 2-minute version
-                </h2>
-                <p className={styles.planMinutes}>{twoMin.minutes} minutes</p>
-                <p className={styles.planBody}>{twoMin.action}</p>
-              </div>
-              <p className={styles.reminderRow}>
-                <span>Reminder at {formatPreferredTime(reminderTime)}</span>
-                <a href={API.remindersIcs} download className={styles.textLink}>
-                  Download .ics
-                </a>
-              </p>
-            </section>
-          </div>
-        </main>
+            <div className={styles.extras}>
+              <section className={styles.cueBlock} aria-labelledby={cueHeadingId}>
+                <div className={styles.cueHead}>
+                  <h2 id={cueHeadingId} className={styles.sectionTitle}>
+                    Your cue
+                  </h2>
+                  <Link href={PAGES.settings} className={styles.sectionLink}>
+                    Change
+                  </Link>
+                </div>
+                <p className={styles.cueText}>{cueText}</p>
+              </section>
+
+              <section className={styles.planBlock} aria-labelledby={planHeadingId}>
+                <div className={styles.planCard}>
+                  <h2 id={planHeadingId} className={styles.planTitle}>
+                    Your 2-minute version
+                  </h2>
+                  <p className={styles.planMinutes}>{twoMin.minutes} minutes</p>
+                  <p className={styles.planBody}>{twoMin.action}</p>
+                </div>
+                <p className={styles.reminderRow}>
+                  <span>Reminder at {formatPreferredTime(reminderTime)}</span>
+                  <a href={API.remindersIcs} download className={styles.textLink}>
+                    Download .ics
+                  </a>
+                </p>
+              </section>
+            </div>
+          </aside>
+        </div>
       </div>
 
       <Dock active="today" />
@@ -1030,6 +1383,22 @@ export function TodayScreen({
         defaultMode={sheet ?? 'normal'}
         preview={preview}
         onClose={closeSheet}
+      />
+
+      <CrewPersonSheet
+        member={storyMember}
+        status={storyStatus}
+        entry={storyEntry}
+        handlers={crewHandlers}
+        preview={preview}
+        onClose={closeStory}
+      />
+
+      <FlagReasonDialog
+        open={crewActions.flagTarget !== null}
+        busy={crewActions.witnessBusyId !== null}
+        onCancel={crewActions.cancelFlag}
+        onPick={crewActions.confirmFlag}
       />
     </div>
   );

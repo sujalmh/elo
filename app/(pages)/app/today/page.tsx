@@ -3,9 +3,11 @@ import { TodayScreen } from '@/components/today/TodayScreen';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { getSessionUserId } from '@/lib/authz';
 import { getBootstrap } from '@/lib/services/bootstrap';
+import { getCrewOverview } from '@/lib/services/crewOverview';
 import { PAGES } from '@/lib/contracts';
 import {
   fixtureActivities,
+  fixtureCrewOverview,
   fixtureProfile,
   fixtureSkillSummaries,
   fixtureToday,
@@ -16,7 +18,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 /**
- * Today — real bootstrap wiring (multi-skill shelf).
+ * Today — real bootstrap wiring (multi-skill deck + Crew teaser).
  * Signed out → landing. No Crew or unfinished onboarding → /onboarding.
  * Dev-only fixture preview for design QA: `/app/today?preview=1&state=rest|done|due`.
  */
@@ -43,6 +45,7 @@ export default async function TodayPage({
         skills={fixtureSkillSummaries}
         preview
         previewActivities={fixtureActivities}
+        crewOverview={fixtureCrewOverview}
       />
     );
   }
@@ -50,13 +53,22 @@ export default async function TodayPage({
   const userId = await getSessionUserId();
   if (!userId) redirect(PAGES.landing);
 
-  const boot = await getBootstrap(userId);
+  const [boot, crewOverview] = await Promise.all([
+    getBootstrap(userId),
+    getCrewOverview(userId).catch(() => null),
+  ]);
   if (!boot.crew || boot.needsOnboarding || !boot.today) redirect(PAGES.onboarding);
 
   /* Older backends omit bootstrap.skills; synthesize one summary from today so the page still renders. */
   const skills = ensureSkills(boot.skills, boot.today);
 
   return (
-    <TodayScreen profile={boot.profile} today={boot.today} skills={skills} preview={false} />
+    <TodayScreen
+      profile={boot.profile}
+      today={boot.today}
+      skills={skills}
+      preview={false}
+      crewOverview={crewOverview}
+    />
   );
 }

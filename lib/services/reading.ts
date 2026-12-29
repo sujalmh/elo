@@ -649,11 +649,17 @@ export async function logReadingSession(
 /* Overview (Reading skill)                                             */
 /* ------------------------------------------------------------------ */
 
+/** `?recommendations=0` skips the recommendation lookup/cache on hot overview reads. */
+export function shouldIncludeReadingRecommendations(raw: string | null | undefined): boolean {
+  return raw !== '0';
+}
+
 export async function getReadingOverview(
   userId: string,
   admin: SupabaseClient = createAdminClient(),
   now: Date = new Date(),
   requestedSkillId?: string | null,
+  includeRecommendations: boolean = true,
 ): Promise<ReadingOverviewResponse> {
   const skill = await resolveReadingSkill(admin, userId, requestedSkillId);
   const privacy = await getReadingPrivacyRow(admin, userId);
@@ -720,15 +726,18 @@ export async function getReadingOverview(
       .map((row) => mapReadingSession(row, titleByEntryId.get(row.entry_id) ?? 'Book'));
   }
 
-  // Recommendations: deterministic candidates from finished/shelf + Crew books, ranked top 3 by
-  // Ollie with grounded reasons (never fails the overview; [] when there is no seed/candidate).
-  const recommendations = await getReadingRecommendations({
-    userId,
-    skillId: skill.id,
-    entries: entryRows,
-    admin,
-    now,
-  });
+  // Recommendations: deterministic candidates from finished/shelf + Crew books with grounded
+  // reasons (persistent cache; skippable for hot paths with includeRecommendations=false).
+  // Never fails the overview; [] when skipped or there is no seed/candidate.
+  const recommendations = includeRecommendations
+    ? await getReadingRecommendations({
+        userId,
+        skillId: skill.id,
+        entries: entryRows,
+        admin,
+        now,
+      })
+    : [];
 
   return {
     skillId: skill.id,

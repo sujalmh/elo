@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTemplateLadder, isPlaceholderLadder } from '@/lib/ai/ladder';
+import { buildTemplateLadder, isPlaceholderLadder, validateRawLadder } from '@/lib/ai/ladder';
 import type { Ladder } from '@/lib/contracts';
 
 const LEVELS = [1, 2, 3, 4, 5] as const;
@@ -44,6 +44,42 @@ describe('buildTemplateLadder', () => {
     const ladder = buildTemplateLadder({ skill: '   ', declaredLevel: 'some', minutes: 1, language: 'ta-IN' });
     expect(ladder.levels).toHaveLength(5);
     expect(ladder.starterTask).toContain('5 minutes');
+  });
+});
+
+describe('validateRawLadder native-script coverage', () => {
+  const hindiRaw = () => ({
+    levels: [1, 2, 3, 4, 5].map((n) => ({
+      n,
+      title: `गिटार अभ्यास स्तर ${n}`,
+      can_do: [
+        `मैं स्तर ${n} का एक साफ स्वर बजा सकता हूँ।`,
+        `मैं स्तर ${n} में ताल के साथ बदलाव कर सकता हूँ।`,
+        `मैं स्तर ${n} का छोटा टुकड़ा गा सकता हूँ।`,
+      ],
+      example_proof: `स्तर ${n} का अभ्यास दिखाने वाला छोटा वीडियो बनाइए।`,
+    })),
+    starter_task: 'आज दस मिनट धीरे-धीरे एक स्वर बजाइए।',
+    first_week_plan: 'पहले दिन स्वर बदलें, दूसरे दिन ताल मिलाइए, तीसरे दिन दोहराइए।',
+    cheat_sheet: ['पहले धीरे बजाइए।', 'हर स्वर साफ रखिए।', 'रोज़ पाँच मिनट दोहराइए।'],
+  });
+
+  it('accepts a fully native-script Hindi ladder', () => {
+    expect(validateRawLadder(hindiRaw(), 'hi-IN').ok).toBe(true);
+  });
+
+  it('rejects romanised late levels, starter/plan or cheat-sheet items too', () => {
+    const level4 = hindiRaw();
+    level4.levels[3].example_proof = 'Record a short guitar clip for level four.';
+    expect(validateRawLadder(level4, 'hi-IN').ok).toBe(false);
+
+    const cheat = hindiRaw();
+    cheat.cheat_sheet[2] = 'Practise five minutes daily.';
+    expect(validateRawLadder(cheat, 'hi-IN').ok).toBe(false);
+
+    const week = hindiRaw();
+    week.first_week_plan = 'Day 1 slow chords, day 2 rhythm, day 3 review.';
+    expect(validateRawLadder(week, 'hi-IN').ok).toBe(false);
   });
 });
 

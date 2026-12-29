@@ -53,6 +53,86 @@ export function recorderPromptLinesForSkill(skillName: string): string[] {
   ];
 }
 
+const FOCUS_IDEA_STOP_WORDS = new Set([
+  'a', 'an', 'the', 'to', 'and', 'or', 'of', 'on', 'in', 'for', 'my', 'your', 'with', 'at',
+  'by', 'one', 'it', 'that', 'this', 'then', 'just', 'like', 'can', 'do', 'up',
+]);
+
+function focusIdeaTokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((token) => token.length > 1 && !FOCUS_IDEA_STOP_WORDS.has(token)),
+  );
+}
+
+function focusIdeaTooSimilar(a: string, b: string): boolean {
+  const ta = focusIdeaTokens(a);
+  const tb = focusIdeaTokens(b);
+  if (ta.size === 0 || tb.size === 0) return false;
+  let shared = 0;
+  for (const token of ta) if (tb.has(token)) shared += 1;
+  return shared / Math.min(ta.size, tb.size) >= 0.6;
+}
+
+function cleanFocusIdeaLine(raw: string, maxChars = 70): string {
+  let text = raw
+    .replace(/\s+/g, ' ')
+    .replace(/^i\s+can\s+/i, '')
+    .replace(/[\s.!?…।]+$/u, '')
+    .trim();
+  if (!text) return '';
+  if (!/^[A-Z\u0900-\u0D7F]/.test(text)) text = text.charAt(0).toUpperCase() + text.slice(1);
+  if (Array.from(text).length > maxChars) {
+    const slice = Array.from(text).slice(0, maxChars + 1).join('');
+    const lastSpace = slice.lastIndexOf(' ');
+    text = (lastSpace > maxChars * 0.55 ? slice.slice(0, lastSpace) : slice.slice(0, maxChars)).trim();
+  }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return words >= 2 && Array.from(text).length <= maxChars ? text : '';
+}
+
+/**
+ * Deterministic three focus ideas for "Ask Ollie for ideas" (no LLM call): rotates ladder
+ * can-dos across levels, excludes the current focus, and tops up with short skill-specific
+ * actions. Mobile's extractFocusIdeas accepts the numbered reply lines.
+ */
+export function deterministicFocusIdeas(input: {
+  skillName: string;
+  canDos: readonly string[];
+  currentFocus?: string | null;
+}): string[] {
+  const skill = String(input.skillName ?? '').replace(/\s+/g, ' ').trim().slice(0, 36) || 'your skill';
+  const current = typeof input.currentFocus === 'string' ? input.currentFocus.trim() : '';
+  const out: string[] = [];
+  const push = (raw: string) => {
+    const idea = cleanFocusIdeaLine(raw);
+    if (!idea) return;
+    if (current && focusIdeaTooSimilar(idea, current)) return;
+    if (out.some((existing) => focusIdeaTooSimilar(idea, existing))) return;
+    if (out.some((existing) => existing.toLowerCase() === idea.toLowerCase())) return;
+    if (out.length < 3) out.push(idea);
+  };
+  const ladder = input.canDos.map((item) => cleanFocusIdeaLine(item)).filter(Boolean);
+  const spread =
+    ladder.length <= 3
+      ? ladder
+      : [ladder[0], ladder[Math.floor(ladder.length / 2)], ladder[ladder.length - 1]];
+  for (const item of [...spread, ...ladder]) push(item);
+  for (const fallback of [
+    `Try a two-minute ${skill} warm-up`,
+    `Teach one ${skill} idea to a friend`,
+    `Practise one ${skill} step slowly`,
+    `Record a short ${skill} practice clip`,
+  ]) {
+    if (out.length >= 3) break;
+    push(fallback);
+  }
+  return out.slice(0, 3);
+}
+
 export function normalizeSpeakLine(raw: unknown): string {
   return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
 }

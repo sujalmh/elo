@@ -320,6 +320,11 @@ describe('recommendationQueries + AI pick validation', () => {
 interface FakeAdminOptions {
   bookCache?: Array<Record<string, unknown>>;
   upserts?: Array<Record<string, unknown>>;
+  cacheRows?: Array<Record<string, unknown>>;
+  cacheReads?: Array<Record<string, unknown>>;
+  cacheWrites?: Array<Record<string, unknown>>;
+  cacheReadError?: { code?: string } | null;
+  cacheWriteError?: { code?: string } | null;
 }
 
 function fakeAdmin(options: FakeAdminOptions = {}): SupabaseClient {
@@ -345,6 +350,30 @@ function fakeAdmin(options: FakeAdminOptions = {}): SupabaseClient {
             }),
           }),
         }),
+      };
+    }
+    if (table === 'reading_recommendation_cache') {
+      return {
+        select: () => ({
+          eq: (_column: string, userId: string) => ({
+            eq: (_column2: string, fingerprint: string) => ({
+              maybeSingle: async () => {
+                options.cacheReads?.push({ userId, fingerprint });
+                if (options.cacheReadError) return { data: null, error: options.cacheReadError };
+                const row =
+                  options.cacheRows?.find(
+                    (candidate) => candidate.user_id === userId && candidate.fingerprint === fingerprint,
+                  ) ?? null;
+                return { data: row ?? null, error: null };
+              },
+            }),
+          }),
+        }),
+        upsert: async (row: Record<string, unknown>) => {
+          options.cacheWrites?.push(row);
+          if (options.cacheWriteError) return { error: options.cacheWriteError };
+          return { error: null };
+        },
       };
     }
     throw new Error(`unexpected table ${table}`);
@@ -379,27 +408,30 @@ const OWN_ATOMIC_ENTRY = {
   status: 'finished' as const,
 };
 
-describe('getReadingRecommendations service', () => {
+describe('getReadingRecommendations service (deterministic + persistent cache)', () => {
   beforeEach(() => clearReadingRecommendationCache());
 
-  it('returns [] and skips Open Library/AI when there are no finished/shelf books and no Crew books', async () => {
+  it('returns [] and skips Open Library when there are no finished/shelf books and no Crew books', async () => {
+    const cacheWrites: Array<Record<string, unknown>> = [];
     const fetcher = vi.fn();
-    const chatJson = vi.fn();
     const result = await getReadingRecommendations({
       userId: 'u-empty',
       skillId: 's1',
       entries: [],
-      admin: fakeAdmin(),
-      deps: { fetcher: fetcher as unknown as typeof fetch, chatJson },
+      admin: fakeAdmin({ cacheWrites }),
+      deps: { fetcher: fetcher as unknown as typeof fetch },
     });
     expect(result).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
-    expect(chatJson).not.toHaveBeenCalled();
+    expect(cacheWrites).toHaveLength(1);
+    expect(cacheWrites[0]?.recommendations_json).toEqual([]);
   });
 
-  it('builds candidates from Open Library, excludes shelf books, drops invalid AI picks, caches picks and caches per day', async () => {
+  it('builds candidates deterministically from Open Library, excludes shelf books, persists a per-user fingerprint cache, and reuses L1 + L2', async () => {
     const upserts: Array<Record<string, unknown>> = [];
-    const admin = fakeAdmin({ bookCache: [OWN_ATOMIC_CACHE], upserts });
+    const cacheReads: Array<Record<string, unknown>> = [];
+    const cacheWrites: Array<Record<string, unknown>> = [];
+    const admin = fakeAdmin({ bookCache: [OWN_ATOMIC_CACHE], upserts, cacheReads, cacheWrites });
     const fetcher = vi.fn(async () =>
       openLibraryJson([
         // Same book already on the learner's shelf — must be excluded.
@@ -409,28 +441,7 @@ describe('getReadingRecommendations service', () => {
         { key: '/works/OLOTHER', title: 'Random Atlas', author_name: ['Nobody'], subject: ['Maps'] },
       ]),
     );
-    const calls: Array<ChatJsonParams<unknown>> = [];
-    const chatJson = vi.fn(async (params: ChatJsonParams<unknown>) => {
-      calls.push(params);
-      return {
-        ok: true,
-        value: {
-          picks: [
-            { bookId: 'openlibrary:/works/INVENTED', reason: 'Invented book' },
-            { bookId: 'openlibrary:/works/OLTHEME', reason: 'Because you finished Atomic Habits. Similar theme.' },
-            { bookId: 'openlibrary:/works/OLHABITS', reason: 'Because you finished Atomic Habits. Same author.' },
-          ],
-        },
-        violations: [],
-        modelIds: ['fake'],
-        requestIds: ['req-1'],
-      };
-    });
-
-    const deps = {
-      fetcher: fetcher as unknown as typeof fetch,
-      chatJson: chatJson as unknown as <T>(p: ChatJsonParams<T>) => Promise<never>,
-    };
+    const deps = { fetcher: fetcher as unknown as typeof fetch };
     const result = await getReadingRecommendations({
       userId: 'u-own',
       skillId: 's-reading',
@@ -442,63 +453,109 @@ describe('getReadingRecommendations service', () => {
 
     expect(fetcher).toHaveBeenCalledTimes(3); // 2 subjects + 1 author from Atomic Habits
     expect(String((fetcher.mock.calls as unknown[][])[0]?.[0])).toContain('subject%3A%22Habits%22');
-    expect(calls[0]?.schemaName).toBe(RECOMMENDATIONS_SCHEMA_NAME);
-    const state = calls[0]?.state as { candidates: Array<{ bookId: string }> };
-    expect(state.candidates.some((c) => c.bookId === 'openlibrary:/works/OLATOMIC')).toBe(false); // own shelf excluded
-    expect(state.candidates.some((c) => c.bookId === 'openlibrary:/works/INVENTED')).toBe(false);
-
     expect(result).toHaveLength(3);
-    expect(result.map((r) => r.title)).toEqual(['Tiny Changes', 'Better Habits', 'Random Atlas']);
+    // Deterministic ranking: same-author match first, then subject match, then fallback.
+    expect(result.map((r) => r.title)).toEqual(['Better Habits', 'Tiny Changes', 'Random Atlas']);
     expect(result.some((r) => r.title === 'Atomic Habits')).toBe(false);
-    expect(result.some((r) => r.bookId.includes('INVENTED'))).toBe(false);
-    expect(result[0].reason).toBe('Because you finished Atomic Habits. Similar theme.');
+    expect(result[0].reason).toBe('You finished "Atomic Habits". Same author.');
+    expect(result[1].reason).toBe('You finished "Atomic Habits". Similar theme.');
     expect(result[2].reason).toBe('You finished "Atomic Habits". Try this next.');
 
     // Open Library candidates are cached in book_cache so "Add to shelf" by bookId works.
     expect(upserts.map((row) => row.provider_key).sort()).toEqual(['/works/OLHABITS', '/works/OLOTHER', '/works/OLTHEME']);
     expect(upserts.every((row) => row.provider === 'openlibrary' && Array.isArray(row.subjects))).toBe(true);
 
-    // Second call on the same day + same shelf hits the in-memory cache (no extra OL/AI work).
+    // Persistent cache row is keyed by user + fingerprint hex with a future expiry.
+    expect(cacheReads).toHaveLength(1);
+    expect(cacheReads[0]?.userId).toBe('u-own');
+    expect(String(cacheReads[0]?.fingerprint)).toMatch(/^[0-9a-f]{64}$/);
+    expect(cacheWrites).toHaveLength(1);
+    expect(cacheWrites[0]).toMatchObject({ user_id: 'u-own', recommendations_json: result });
+    expect(Date.parse(String(cacheWrites[0]?.expires_at))).toBeGreaterThan(Date.now());
+
+    // Second call on the same day + same shelf hits the in-memory L1 cache (no extra OL/cache reads).
     const again = await getReadingRecommendations({
       userId: 'u-own',
       skillId: 's-reading',
       entries: [OWN_ATOMIC_ENTRY],
       admin,
-      now: new Date('2026-12-27T15:00:00+05:30'),
+      now: new Date('2026-12-27T12:05:00+05:30'),
       deps,
     });
     expect(again).toEqual(result);
     expect(fetcher).toHaveBeenCalledTimes(3);
-    expect(chatJson).toHaveBeenCalledTimes(1);
+    expect(cacheReads).toHaveLength(1);
+
+    // Clear L1 (new serverless instance): persistent L2 cache serves the same result without OL calls.
+    clearReadingRecommendationCache();
+    const fromL2 = await getReadingRecommendations({
+      userId: 'u-own',
+      skillId: 's-reading',
+      entries: [OWN_ATOMIC_ENTRY],
+      admin: fakeAdmin({
+        bookCache: [OWN_ATOMIC_CACHE],
+        cacheRows: [
+          {
+            user_id: 'u-own',
+            fingerprint: cacheWrites[0]?.fingerprint,
+            recommendations_json: result,
+            expires_at: new Date(Date.now() + 60_000).toISOString(),
+          },
+        ],
+      }),
+      now: new Date('2026-12-27T12:10:00+05:30'),
+      deps,
+    });
+    expect(fromL2).toEqual(result);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
-  it('falls back deterministically when the AI call throws or fails validation', async () => {
+  it('ignores expired/corrupt persistent cache rows and gracefully continues on cache DB failures', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const admin = fakeAdmin({ bookCache: [OWN_ATOMIC_CACHE] });
       const fetcher = vi.fn(async () =>
         openLibraryJson([
           { key: '/works/OLHABITS', title: 'Better Habits', author_name: ['James Clear'], subject: ['Habits'] },
           { key: '/works/OLTHEME', title: 'Tiny Changes', author_name: ['Someone Else'], subject: ['Habits'] },
         ]),
       );
-      const chatJson = vi.fn(async () => {
-        throw Object.assign(new Error('AI disabled'), { code: 'ai_disabled' });
-      });
       const result = await getReadingRecommendations({
-        userId: 'u-fallback',
+        userId: 'u-expired',
         skillId: 's-reading',
         entries: [OWN_ATOMIC_ENTRY],
-        admin,
+        admin: fakeAdmin({
+          bookCache: [OWN_ATOMIC_CACHE],
+          cacheRows: [
+            {
+              user_id: 'u-expired',
+              fingerprint: 'expired-fingerprint',
+              recommendations_json: 'not-an-array',
+              expires_at: new Date(Date.now() - 60_000).toISOString(),
+            },
+          ],
+        }),
         now: new Date('2026-12-27T12:00:00+05:30'),
-        deps: {
-          fetcher: fetcher as unknown as typeof fetch,
-          chatJson: chatJson as unknown as <T>(p: ChatJsonParams<T>) => Promise<never>,
-        },
+        deps: { fetcher: fetcher as unknown as typeof fetch },
       });
       expect(result.map((r) => r.title)).toEqual(['Better Habits', 'Tiny Changes']);
       expect(result[0].reason).toBe('You finished "Atomic Habits". Same author.');
       expect(result[1].reason).toBe('You finished "Atomic Habits". Similar theme.');
+
+      // Cache table missing/erroring never breaks recommendations (read + write failures).
+      clearReadingRecommendationCache();
+      const failureResult = await getReadingRecommendations({
+        userId: 'u-cache-error',
+        skillId: 's-reading',
+        entries: [OWN_ATOMIC_ENTRY],
+        admin: fakeAdmin({
+          bookCache: [OWN_ATOMIC_CACHE],
+          cacheReadError: { code: '42P01' },
+          cacheWriteError: { code: '42P01' },
+        }),
+        now: new Date('2026-12-27T12:00:00+05:30'),
+        deps: { fetcher: fetcher as unknown as typeof fetch },
+      });
+      expect(failureResult.map((r) => r.title)).toEqual(['Better Habits', 'Tiny Changes']);
       expect(JSON.stringify(log.mock.calls)).not.toContain('Atomic Habits');
     } finally {
       log.mockRestore();

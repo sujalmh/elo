@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OllieChatMessage } from '@/lib/contracts';
 import type { SkillWithPlan } from '@/lib/services/profiles';
 import { mapOllieShelfState, trimOllieMessages } from '@/lib/services/ollie';
+import { deterministicFocusIdeas } from '@/lib/ai/ollie';
 
 describe('coach state shrink', () => {
   it('keeps the last 8 messages and caps each at 800 characters', () => {
@@ -84,5 +85,29 @@ describe('coach state shrink', () => {
       },
     });
     expect(mapped[1]?.focus).toBeNull();
+  });
+
+  it('builds three deterministic, distinct focus ideas excluding the current focus', () => {
+    const canDos = [
+      'I can hold the pick loosely.',
+      'I can switch from C to G slowly.',
+      'I can count four beats out loud.',
+      'I can play a full verse cleanly.',
+    ];
+    const ideas = deterministicFocusIdeas({
+      skillName: 'Guitar',
+      canDos,
+      currentFocus: 'Hold the pick loosely',
+    });
+    expect(ideas).toHaveLength(3);
+    expect(ideas[0]).not.toMatch(/hold the pick/i);
+    expect(new Set(ideas.map((i) => i.toLowerCase())).size).toBe(3);
+    expect(ideas.every((i) => i.length <= 70)).toBe(true);
+    expect(deterministicFocusIdeas({ skillName: 'Guitar', canDos, currentFocus: 'Hold the pick loosely' })).toEqual(ideas);
+    expect(deterministicFocusIdeas({ skillName: 'Guitar', canDos: [], currentFocus: null })).toEqual([
+      'Try a two-minute Guitar warm-up',
+      'Teach one Guitar idea to a friend',
+      'Practise one Guitar step slowly',
+    ]);
   });
 });

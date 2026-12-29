@@ -34,20 +34,90 @@ export interface GenerateLadderInput {
 
 export const LADDER_TIMEOUT_MS = 12_000;
 export const LADDER_DEADLINE_MS = 26_000;
+export const LADDER_CACHE_TTL_MS = 30 * 24 * 60 * 60_000;
 const MAX_CACHE_ENTRIES = 200;
-const ladderCache = new Map<string, Ladder>();
+const ladderCache = new Map<string, { ladder: Ladder; expiresAt: number }>();
 
 function cacheKey(input: Pick<GenerateLadderInput, 'skill' | 'declaredLevel' | 'minutes' | 'language'>): string {
-  // v2: invalidates any pre-hardening cached placeholder ladders (e.g. dev hot reload).
-  return `v2|${input.skill.trim().replace(/\s+/g, ' ').toLowerCase()}|${input.declaredLevel}|${input.minutes}|${input.language}`;
+  // v3: invalidates pre-hardening placeholder/legacy entries and keeps DB keys stable across instances.
+  return `v3|${input.skill.trim().replace(/\s+/g, ' ').toLowerCase()}|${input.declaredLevel}|${input.minutes}|${input.language}`;
 }
 
-function rememberLadder(key: string, ladder: Ladder): void {
+function rememberLadder(key: string, ladder: Ladder, nowMs: number = Date.now()): void {
   if (ladderCache.size >= MAX_CACHE_ENTRIES) {
     const oldest = ladderCache.keys().next().value;
     if (typeof oldest === 'string') ladderCache.delete(oldest);
   }
-  ladderCache.set(key, ladder);
+  ladderCache.set(key, { ladder, expiresAt: nowMs + LADDER_CACHE_TTL_MS });
+}
+
+function readMemoryLadder(key: string, nowMs: number = Date.now()): Ladder | null {
+  const entry = ladderCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= nowMs) {
+    ladderCache.delete(key);
+    return null;
+  }
+  return entry.ladder;
+}
+
+async function readPersistentLadder(admin: SupabaseClient, key: string): Promise<Ladder | null> {
+  try {
+    if (typeof (admin as { from?: unknown }).from !== 'function') return null;
+    const { data, error } = await admin
+      .from('ladder_cache')
+      .select('ladder_json, created_at')
+      .eq('cache_key', key)
+      .maybeSingle();
+    if (error) {
+      console.error('[ai/ladder] cache read skipped', { code: error.code });
+      return null;
+    }
+    if (!data || typeof data !== 'object') return null;
+    const row = data as { ladder_json?: unknown; created_at?: unknown };
+    const createdMs = typeof row.created_at === 'string' ? Date.parse(row.created_at) : NaN;
+    if (!Number.isFinite(createdMs) || createdMs + LADDER_CACHE_TTL_MS <= Date.now()) return null;
+    const ladder = row.ladder_json as Ladder | null;
+    if (!ladder || isPlaceholderLadder(ladder)) return null;
+    // AI ladders only; template rows should never exist but guard against stale data.
+    if (ladder.source !== 'ai') return null;
+    try {
+      if (typeof (admin as { rpc?: unknown }).rpc === 'function') {
+        const touch = await admin.rpc('touch_ladder_cache', { p_cache_key: key, p_now: new Date().toISOString() });
+        if (touch.error) console.error('[ai/ladder] cache touch skipped', { code: touch.error.code });
+      }
+    } catch {
+      // best-effort metadata touch only
+    }
+    return ladder;
+  } catch (error) {
+    console.error('[ai/ladder] cache read skipped', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+    return null;
+  }
+}
+
+async function writePersistentLadder(admin: SupabaseClient, key: string, ladder: Ladder): Promise<void> {
+  try {
+    if (typeof (admin as { from?: unknown }).from !== 'function') return;
+    const nowIso = new Date().toISOString();
+    const { error } = await admin.from('ladder_cache').upsert(
+      {
+        cache_key: key,
+        ladder_json: ladder,
+        source: 'ai',
+        created_at: nowIso,
+        last_used_at: nowIso,
+      },
+      { onConflict: 'cache_key' },
+    );
+    if (error) console.error('[ai/ladder] cache write skipped', { code: error.code });
+  } catch (error) {
+    console.error('[ai/ladder] cache write skipped', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
 }
 
 /** Test seam. */
@@ -147,7 +217,7 @@ export function isPlaceholderLadder(ladder: Ladder): boolean {
   return false;
 }
 
-function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation<RawLadder> {
+export function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation<RawLadder> {
   const violations: string[] = [];
   if (!isRecord(parsed)) return { ok: false, violations: ['output is not a JSON object'] };
 
@@ -190,21 +260,28 @@ function validateRawLadder(parsed: unknown, language: OllieLang): ChatValidation
     });
   }
 
-  // Indic languages must come back in their native script (not romanised).
-  if (language !== 'en-IN' && Array.isArray(parsed.levels) && parsed.levels.length > 0) {
-    const first = parsed.levels[0];
-    if (isRecord(first)) {
-      const sample = [
-        first.title,
-        Array.isArray(first.can_do) ? first.can_do[0] : null,
-        first.example_proof,
-        parsed.starter_task,
-      ]
-        .filter((value): value is string => typeof value === 'string')
-        .join(' ');
-      if (!hasNativeScript(sample, language)) {
-        violations.push(`ladder must be written in the native script for ${language}`);
+  // Indic languages must come back in their native script (not romanised) across every level,
+  // scaffold and cheat-sheet item — not only level 1's title/can-do.
+  if (language !== 'en-IN') {
+    const checkNative = (label: string, value: unknown) => {
+      if (typeof value === 'string' && value.trim() && !hasNativeScript(value, language)) {
+        violations.push(`${label} must be written in the native script for ${language}`);
       }
+    };
+    if (Array.isArray(parsed.levels)) {
+      parsed.levels.forEach((level, index) => {
+        if (!isRecord(level)) return;
+        checkNative(`levels[${index}].title`, level.title);
+        if (Array.isArray(level.can_do)) {
+          level.can_do.forEach((item, j) => checkNative(`levels[${index}].can_do[${j}]`, item));
+        }
+        checkNative(`levels[${index}].example_proof`, level.example_proof);
+      });
+    }
+    checkNative('starter_task', parsed.starter_task);
+    checkNative('first_week_plan', parsed.first_week_plan);
+    if (Array.isArray(parsed.cheat_sheet)) {
+      parsed.cheat_sheet.forEach((item, index) => checkNative(`cheat_sheet[${index}]`, item));
     }
   }
 
@@ -332,8 +409,13 @@ export function buildTemplateLadder(input: {
 
 export async function generateLadder(input: GenerateLadderInput): Promise<Ladder> {
   const key = cacheKey(input);
-  const cached = ladderCache.get(key);
-  if (cached) return cached;
+  const memoryCached = readMemoryLadder(key);
+  if (memoryCached) return memoryCached;
+  const persistentCached = await readPersistentLadder(input.admin, key);
+  if (persistentCached) {
+    rememberLadder(key, persistentCached);
+    return persistentCached;
+  }
 
   const templateInput = {
     skill: input.skill,
@@ -378,6 +460,7 @@ export async function generateLadder(input: GenerateLadderInput): Promise<Ladder
       const mapped = mapLadder(outcome.value);
       if (mapped) {
         rememberLadder(key, mapped);
+        await writePersistentLadder(input.admin, key, mapped);
         return mapped;
       }
     }

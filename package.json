@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "bun run typegen && bun run typecheck && bun run test && bun run build",
-    "probes": "bun run scripts/day0-probes.ts"
+    "probes": "bun run scripts/day0-probes.ts",
+    "ai:usage": "bun run scripts/ai-usage-report.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",

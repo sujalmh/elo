@@ -110,3 +110,63 @@ does not override any `SARVAM_*_MODEL` and keeps `SARVAM_VOICE_CALLS_ENABLED=0`.
 - Deterministic fallbacks and reuse: Ollie onboarding/coach regex fallback, ladder template, recall warm-up,
   reading deterministic reasons, deterministic feedback/2-min plan/notebook title, Vouch reusing stored
   tiers, custom quote blocklist, static translated dictionaries (no paid translate API).
+
+## Implementation (batch 25)
+
+Implemented on branch `backend-ai` in incremental commits (migration 0010 is written but **not applied**;
+all new table/RPC/column usage fails open when missing so runtime code is deploy-safe before the SQL runs).
+
+| Area | What changed |
+|---|---|
+| Model + retry/deadline policy (P0) | Structured chat is DeepSeek-only (`deepseekv4.1-flash-1214`, `reasoning_effort: "none"`); `chatModelSpecs()` skips `sarvam-105b` in all slots and `ladderModelSpecs()` aliases it. `callChatJson` makes at most 2 HTTP calls on one model: initial + one strict schema repair OR one transport retry (network/timeout/5xx only); 429 is never retried and there is no second model; 402 maps to `credits_exhausted`. Per-route deadlines keep chat/ladders/proofs inside `maxDuration` (Ollie chat 10s×2 + backoff ≤ 30s; ladders share a 28s onboarding budget with concurrency ≤2; proofs 45s). Prism/STT/TTS each allow one network/5xx retry, no 429 retry, with deadlines. |
+| Guards, quota, rate limits, shelf cap (P0/P2) | `0010_ai_governance.sql` adds `ai_budget_holds` + `ai_budget_reserve`/`release_ai_budget_hold`, `rate_limits` + `check_rate_limit`, `tts_cache`, `ladder_cache`, `reading_recommendation_cache`, `api_usage.meta`; all deny-all RLS service-role-only, security definer with pinned `search_path`, idempotent SQL. `assertAiAllowed` order: `AI_DISABLED` → atomic hold (`AI_USER_DAILY_BUDGET_INR=25`, `AI_USER_DAILY_REQUEST_LIMIT=120`, global budget) → key check; holds released in `finally`; RPC/table errors fail open. New `user_budget_guard` / `user_quota_guard` codes (429 non-retryable). DB-backed rate limits with in-memory fallback: `/api/onboarding/complete` 6/10m, `/api/onboarding/ladder` 10/min, `POST /api/skills` 10/min, recall-questions 10/min, reading overview 60/min, Ollie chat 20/min, speak/brief/transcribe 30/min. `completeOnboarding` enforces existing+new shelf ≤5, skips AI for same-name updates, bounds ladder concurrency ≤2 and uses one 28s budget; templates are never cached; only AI ladders use a 30-day cache. Cold Recall reuses the latest unexpired unconsumed prompt for a check-in (re-signs stored audio, same id/expiry/questions/sourceProofIds, no LLM/TTS). Guard semantics standardized: deterministic degrade for Ollie chat, ladders, reading recs, Cold Recall warm-up/null question TTS; errors surface for STT and proof submit/answer/retry (proof failed/refunded). |
+| TTS cache, retention, speak allowlist (P0/P2) | `synthesizeAndStoreCached` content-addresses Bulbul audio by `sha256(model|language|speaker|text)` at `tts/cache/<hash>.mp3` for Ollie chat/speak/brief; hits sign URL + bump `last_used_at`/`use_count` with no provider call, budget hold or `api_usage` row; misses synthesize→upload→cache row→sign. Proof follow-ups and recall prompts keep per-record paths. Retention adds `tts_cache` >45d objects+rows, legacy `ollie/chat|speak|brief/*.mp3` >30d via Storage pagination, previous-Proof-Day budget holds, expired rate-limit windows, `ladder_cache` >30d, expired `reading_recommendation_cache`; new steps tolerate missing tables/prefixes. `/api/ollie/speak` now rejects unknown text with `403 forbidden` and only allows known greeting lines, recorder prompt templates for the user's shelf skills (+ "this skill"), or exact trimmed `ollieLines` from the user's own proof feedback. |
+| Cost accounting + Prism calibration (P0/P1) | `estimateAudioDurationSec` parses WAV, M4A/MP4, OGG/Vorbis/Opus, WebM/Matroska and MP3, with a bytes/bitrate fallback; STT cost logs duration for proof submit/answer/retry/voice route (`durationMs` or estimated, including failed provider attempts). Outbound voice calls log `api_usage` rows: dial attempt cost 0; webhook completion stores duration + cost using `SARVAM_VOICE_INR_PER_MINUTE` (default 0); dialing is gated by `assertVoiceCallAllowed` with hold release and guard errors mark the job `skipped` with the error code. `PRISM_VERIFY_THRESHOLD` is wired into `applyGates` via `verifyThreshold` (called by proof gating); default remains 0.70. |
+| Proof pipeline + recall + coach state (P1) | Typed standard proofs skip follow-up/`awaiting_answer`, run typed Phase B immediately alongside Phase A + Prism-A safety, merge safety and finalize to a resolved receipt. Phase A state is trimmed to `event`/`ollie_lang`/`transcript`/`reference_proof`; `PROMPTS_VERSION` bumped to `batch25-v1`. `runPhaseB` asks `phaseBQuestions()` (tiers + safety nouls) and returns `safetySignals`; Phase A/Phase B safety merge takes `on_task` min, injection/nsfw max and fails closed on missing nouls while preserving known rejection signals; `prism_json` persists `phaseA`, `phaseB`, `merged_safety` and raw payloads with compatible top-level fields. Voice Phase A JSON-failure/no-follow-up uses `runProofOnlyPrism` (`tierQuestions('rescue') + safetyQuestions()`) for fair stored tiers then forces `needs_witness` (old empty-answer `runPhaseB` path removed). Cold Recall validator requires non-empty subset `source_proof_ids`, expected_fact ≥8 chars, ≥60% content-token coverage and ≥2 overlapping tokens in cited proofs' transcripts/quotes; violations trigger repair then warm-up fallback. Coach state shelf entries omit `canDo`; target `ladder_can_do` is sent once; messages trimmed to last 8 × 800 chars. Focus ideas use deterministic ladder rotation (no LLM call); ladder native-script validation covers every level, scaffold and cheat-sheet item. |
+| Reading + observability (P1/P2) | Reading recommendations no longer call an LLM: deterministic `selectRecommendations(..., aiPicks: null)` with grounded reasons, L1 in-memory cache + persistent `reading_recommendation_cache` by user + sha256 fingerprint with expiry (read/write failures skipped); `getReadingOverview(..., includeRecommendations=true)` and `?recommendations=0` skip the lookup. `api_usage.meta` stores only whitelisted small primitives and `logUsage` retries without `meta` if the column is not applied yet; `callChatJson` logs each HTTP attempt after validation with `{attempt, repair, schema_valid, model_role}`. `lib/services/aiUsage.ts` exports pure `summarizeAiUsage` (`byRoute`/`byModel`/`byDay`/`topErrors`/repair + schema + cache telemetry); `GET /api/admin/ai-usage?days=7` and `bun run ai:usage` report it using shared constant-time Bearer `CRON_SECRET` auth (`lib/auth/cron.ts`). README/.env.example record DeepSeek-only policy, Prism threshold wiring and migration notes. |
+
+### Migration 0010 objects (not applied here)
+
+Tables: `ai_budget_holds`, `rate_limits`, `tts_cache`, `ladder_cache`, `reading_recommendation_cache`; additive column `api_usage.meta jsonb` with `api_usage_meta_is_object` check. Functions: `release_ai_budget_hold(uuid, timestamptz)`, `ai_budget_reserve(uuid, text, numeric, numeric, numeric, int, text, timestamptz, timestamptz)`, `check_rate_limit(text, int, int, timestamptz)`, `touch_tts_cache(text, timestamptz)`, `touch_ladder_cache(text, timestamptz)`. All tables have RLS enabled with zero policies and grants/revokes limited to `service_role`.
+
+### Post-migration smoke queries
+
+```sql
+-- Structure + RLS
+select table_name from information_schema.tables
+ where table_schema = 'public'
+   and table_name in ('ai_budget_holds','rate_limits','tts_cache','ladder_cache','reading_recommendation_cache')
+ order by table_name;
+select column_name, data_type from information_schema.columns
+ where table_schema = 'public' and table_name = 'api_usage' and column_name = 'meta';
+select relname, relrowsecurity from pg_class
+ where relnamespace = 'public'::regnamespace
+   and relname in ('ai_budget_holds','rate_limits','tts_cache','ladder_cache','reading_recommendation_cache');
+select proname, pg_get_function_identity_arguments(oid) as args
+  from pg_proc where pronamespace = 'public'::regnamespace
+   and proname in ('ai_budget_reserve','release_ai_budget_hold','check_rate_limit','touch_tts_cache','touch_ladder_cache')
+ order by proname;
+
+-- Safe function smoke tests (no FK dependency; no persistent writes)
+select * from public.ai_budget_reserve(null, 'chat', 0.1, 25, 150, 120, 'smoke', now() - interval '1 day', now());
+select * from public.check_rate_limit('smoke:rate', 100, 60, now());
+select public.release_ai_budget_hold(gen_random_uuid(), now());
+select public.touch_tts_cache('0000000000000000000000000000000000000000000000000000000000000000', now());
+select public.touch_ladder_cache('smoke', now());
+
+-- Row-level check after applying (service role writes; expect 0 initially)
+select (select count(*) from public.tts_cache) as tts_cache_rows,
+       (select count(*) from public.ladder_cache) as ladder_cache_rows,
+       (select count(*) from public.reading_recommendation_cache) as reading_cache_rows;
+```
+
+### Tests
+
+Unit tests added/updated across `tests/ai/transport.test.ts`, `tests/services/rateLimit.test.ts`, `tests/ai/ttsCache.test.ts`, `tests/ai/speakAllowlist.test.ts`, `tests/ai/audioDuration.test.ts`, `tests/ai/pipelineBatch25.test.ts`, `tests/ai/recallGrounding.test.ts`, `tests/proofs/pipelineJson.test.ts`, `tests/services/ollieState.test.ts`, `tests/services/activityCallAccounting.test.ts`, `tests/services/retention.test.ts`, `tests/services/retentionRun.test.ts`, `tests/services/recallReuse.test.ts`, `tests/services/readingRecommendations.test.ts`, `tests/services/readingOverviewFlags.test.ts`, `tests/services/aiUsage.test.ts`, `tests/auth/cron.test.ts`, plus scoring/gates and ladder native-script coverage. Full `bun run typecheck`, `bun run test`, `bun run build` are run before the final local commit (no deploy/prod smoke).
+
+### Residual notes
+
+- Migration `0010_ai_governance.sql` must be applied by the operator (this environment's Supabase MCP points at a different project). Until then budget/rate-limit RPCs fail open, caches are skipped, `api_usage` logs retry without `meta`, and retention skips missing new tables/prefixes.
+- Historical Day-0 105B probe numbers remain in the README table as pre-batch-25 evidence; `sarvam-105b` is no longer called from any active chain.
+- Prism calibration should be re-measured against `PRISM_VERIFY_THRESHOLD` (default 0.70) on live outputs; `applyGates` honors the env override, with invalid/missing values falling back to 0.70.
+- Mobile Receipt auto-speak-on-mount remains a mobile client concern (outside this backend worktree); server-side `/api/ollie/speak` is now restricted + cached so repeated calls are free and arbitrary TTS is blocked.

@@ -36,6 +36,7 @@ import {
   cleanSpeechText,
   defaultCoachSuggestions,
   defaultOnboardingSuggestions,
+  deterministicFocusIdeas,
   fallbackCoachReply,
   fallbackOnboardingReply,
   isAllowedOllieSpeakText,
@@ -484,6 +485,31 @@ async function handleCoachChat(params: {
   });
   const messages = trimOllieMessages(Array.isArray(request.messages) ? request.messages : []);
   const targetCanDo = ladderCanDos(target.skill.ladder).slice(0, 15);
+
+  // "Ask Ollie for ideas" (mobile skipAudio brainstorm) is deterministic rotation over the
+  // target ladder — no LLM call, no arbitrary spinner, natural fallback if the ladder is thin.
+  const wantsFocusIdeas =
+    request.skipAudio === true &&
+    Array.isArray(request.messages) &&
+    request.messages.some((message) => message.role === 'user' && /focus ideas/i.test(message.content));
+  if (wantsFocusIdeas) {
+    const ideas = deterministicFocusIdeas({
+      skillName: target.skill.name,
+      canDos: targetCanDo,
+      currentFocus: target.skill.focusMilestone || null,
+    });
+    if (ideas.length === 3) {
+      const reply = ideas.map((idea, index) => `${index + 1}. ${idea}`).join('\n');
+      const replyLanguage = replyLanguageFor(reply, request.messages, language);
+      return {
+        reply,
+        audioUrl: null,
+        languageCode: replyLanguage,
+        suggestions: sanitizeSuggestions(ideas, defaultCoachSuggestions(state)),
+        actions: [],
+      };
+    }
+  }
 
   let reply = '';
   let suggestions: string[] = [];

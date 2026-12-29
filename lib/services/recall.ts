@@ -133,6 +133,84 @@ async function synthesizeQuestionAudio(params: {
   }
 }
 
+interface RecallPromptReuseRow {
+  id: string;
+  questions_json: unknown;
+  source_proof_ids: unknown;
+  question_audio_paths_json: unknown;
+  expires_at: string;
+}
+
+/**
+ * Find the latest unexpired, unconsumed recall prompt for this check-in and re-sign its stored
+ * question audio. Returns null (caller generates fresh) if none exists or the stored shape is
+ * unusable; read/sign errors never block generation.
+ */
+async function findReusableRecallPrompt(
+  admin: SupabaseClient,
+  userId: string,
+  checkinId: string,
+  now: Date,
+): Promise<RecallQuestionsResponse | null> {
+  try {
+    const { data, error } = await admin
+      .from('recall_prompts')
+      .select('id, questions_json, source_proof_ids, question_audio_paths_json, expires_at')
+      .eq('user_id', userId)
+      .eq('checkin_id', checkinId)
+      .is('consumed_at', null)
+      .gt('expires_at', now.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error) {
+      console.error('[recall] existing prompt read failed', { code: error.code });
+      return null;
+    }
+    const row = (Array.isArray(data) ? data[0] : null) as RecallPromptReuseRow | null | undefined;
+    if (!row || typeof row.id !== 'string' || typeof row.expires_at !== 'string') return null;
+    if (!(Date.parse(row.expires_at) > now.getTime())) return null;
+    const rawQuestions = Array.isArray(row.questions_json) ? row.questions_json : [];
+    if (rawQuestions.length < 2) return null;
+    const rawPaths = Array.isArray(row.question_audio_paths_json) ? row.question_audio_paths_json : [];
+    const questions: RecallQuestion[] = [];
+    for (let index = 0; index < 2; index++) {
+      const record = isRecord(rawQuestions[index]) ? rawQuestions[index] : null;
+      if (!record) return null;
+      const textEn = typeof record.textEn === 'string' ? record.textEn.trim() : '';
+      const nativeRaw = typeof record.textNative === 'string' ? record.textNative.trim() : '';
+      const textNative = nativeRaw || textEn;
+      if (!textEn) return null;
+      const pathCandidate =
+        (typeof rawPaths[index] === 'string' && rawPaths[index].trim()) ||
+        (typeof record.audioPath === 'string' && record.audioPath.trim()) ||
+        null;
+      const audioUrl = pathCandidate
+        ? await signTtsAudio(admin, pathCandidate.trim(), RECALL_AUDIO_URL_TTL_SECONDS)
+        : null;
+      questions.push({ textEn, textNative, audioUrl });
+    }
+    const sourceProofIds: string[] = [];
+    if (Array.isArray(row.source_proof_ids)) {
+      for (const raw of row.source_proof_ids) {
+        if (typeof raw === 'string' && raw.trim() && !sourceProofIds.includes(raw.trim())) {
+          sourceProofIds.push(raw.trim());
+        }
+      }
+    }
+    return {
+      promptId: row.id,
+      expiresAt: row.expires_at,
+      questions: [questions[0], questions[1]],
+      sourceProofIds,
+    };
+  } catch (error) {
+    console.error('[recall] existing prompt reuse skipped', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+    return null;
+  }
+}
+
 export async function getRecallQuestions(
   userId: string,
   rawInput: RecallQuestionsRequest,
@@ -209,6 +287,11 @@ export async function getRecallQuestions(
       "Today's ranked proof is already in. Your practice is saved in the log.",
     );
   }
+
+  // Reuse the latest unexpired unconsumed recall prompt for this check-in: re-sign stored audio
+  // and return the same promptId/expiresAt/questions/sourceProofIds with no LLM/TTS work.
+  const reused = await findReusableRecallPrompt(admin, userId, input.checkinId, now);
+  if (reused) return reused;
 
   // The check-in's own skill + ladder + plan + profile language + Season anchor.
   const [skillEntry, profile, seasonAnchor] = await Promise.all([

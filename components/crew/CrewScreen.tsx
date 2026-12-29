@@ -28,6 +28,18 @@ import { fallbackSkillLook } from '@/components/skills/skillTheme';
 import { CopyInviteButton } from './CopyInviteButton';
 import { CrewActivities } from './CrewActivities';
 import { ManageCrew } from './ManageCrew';
+import { CrewStories } from './CrewStories';
+import { CrewUpdateDeck } from './CrewUpdateDeck';
+import { CrewPersonSheet } from './CrewPersonSheet';
+import { FlagReasonDialog } from './FlagReasonDialog';
+import { useCrewInteractions } from './useCrewInteractions';
+import {
+  findMemberStoryEntry,
+  isSoloCrew,
+  memberDayStatus,
+  selectCrewUpdates,
+  sortMembersYouFirst,
+} from './crewUtils';
 import styles from './CrewScreen.module.css';
 
 export interface CrewScreenProps {
@@ -319,6 +331,19 @@ export function CrewScreen({
     setOverview(initialOverview);
   }, [initialOverview]);
 
+  /* Crew updates deck + person sheet state. */
+  const [storyMemberId, setStoryMemberId] = useState<string | null>(null);
+  const closeStory = useCallback(() => setStoryMemberId(null), []);
+  const refreshRoute = useCallback(() => {
+    router.refresh();
+  }, [router]);
+  const crewActions = useCrewInteractions({
+    overview,
+    setOverview,
+    preview,
+    onRefresh: refreshRoute,
+  });
+
   /* Cheer */
   const [cheeringId, setCheeringId] = useState<string | null>(null);
   const [cheerError, setCheerError] = useState<{ proofId: string; message: string } | null>(null);
@@ -564,6 +589,26 @@ export function CrewScreen({
   const streakTotal =
     crewStreak.todayScheduled > 0 ? crewStreak.todayScheduled : crewStreak.todayRequired;
 
+  const updatesSelection = selectCrewUpdates(overview);
+  const soloCrew = isSoloCrew(members);
+  const membersSorted = sortMembersYouFirst(members);
+  const crewDeckHandlers = {
+    witnessBusyId: crewActions.witnessBusyId,
+    cheeringId: crewActions.cheeringId,
+    onVouch: crewActions.vouch,
+    onFlag: crewActions.requestFlag,
+    onCheer: crewActions.cheer,
+  };
+  const storyMember = storyMemberId
+    ? members.find((member) => member.userId === storyMemberId) ?? null
+    : null;
+  const storyStatus = storyMember
+    ? memberDayStatus(storyMember.userId, todayBoard, practiceFeed, season.proofDate)
+    : null;
+  const storyEntry = storyMember
+    ? findMemberStoryEntry(storyMember.userId, overview, updatesSelection.usingToday)
+    : null;
+
   return (
     <div className={styles.screen} data-testid="crew-screen">
       <CrewField />
@@ -571,7 +616,7 @@ export function CrewScreen({
       <div className={styles.column}>
         {topbar}
 
-        <main>
+        <main className={styles.layout}>
           {/* ---------- Hero ---------- */}
           <section className={styles.hero} aria-labelledby="crew-hero-title">
             <Ribbon tone="marigold" className={styles.ribbon}>
@@ -597,6 +642,7 @@ export function CrewScreen({
             </div>
           </section>
 
+          <aside className={styles.railCol} aria-label="Crew context">
           {/* ---------- Crew streak ---------- */}
           <section
             className={`${styles.creamCard} ${styles.streakCard}`}
@@ -927,6 +973,51 @@ export function CrewScreen({
             </details>
           </section>
 
+          </aside>
+
+          <div className={styles.mainCol}>
+            {/* ---------- Crew updates (stories + shared deck) ---------- */}
+            <section
+              className={styles.section}
+              aria-labelledby="crew-updates-title"
+              data-testid="crew-updates-section"
+            >
+              <div className={styles.sectionHead}>
+                <h2 id="crew-updates-title" className={styles.sectionTitle}>
+                  Crew updates
+                </h2>
+                <p className={styles.sectionSub}>
+                  What your Crew shared today. Cheer the ones that land.
+                </p>
+              </div>
+              <CrewStories
+                members={members}
+                todayBoard={todayBoard}
+                practiceFeed={practiceFeed}
+                proofDate={season.proofDate}
+                onSelectMember={setStoryMemberId}
+                testId="crew-stories"
+                storyTestIdPrefix="crew-story"
+              />
+              <div className={styles.updatesDeck}>
+                <CrewUpdateDeck
+                  items={updatesSelection.items}
+                  solo={soloCrew}
+                  preview={preview}
+                  testId="crew-updates"
+                  cardTestIdPrefix="crew-update-card"
+                  actionTestIdPrefix="crew-update"
+                  onCardPress={setStoryMemberId}
+                  actionsFor={() => crewDeckHandlers}
+                />
+              </div>
+              {crewActions.actionError ? (
+                <p role="alert" className={styles.inlineError}>
+                  {crewActions.actionError}
+                </p>
+              ) : null}
+            </section>
+
           {/* ---------- Proof feed ---------- */}
           <section className={styles.section} aria-labelledby="crew-feed-title" data-testid="crew-feed">
             <div className={styles.sectionHead}>
@@ -1150,6 +1241,17 @@ export function CrewScreen({
                               Vouch for {first}
                             </ButtonLink>
                           ) : null}
+                          {item.canFlag ? (
+                            <button
+                              type="button"
+                              className={styles.flagBtn}
+                              data-testid={`crew-flag-${item.proofId}`}
+                              disabled={crewActions.witnessBusyId !== null}
+                              onClick={() => crewActions.requestFlag(item)}
+                            >
+                              Flag
+                            </button>
+                          ) : null}
                           {receiptAvailable ? (
                             <ButtonLink
                               href={PAGES.receipt(item.proofId)}
@@ -1214,39 +1316,53 @@ export function CrewScreen({
               </p>
             </div>
             <ul className={styles.memberGrid}>
-              {members.map((member) => {
+              {membersSorted.map((member) => {
                 const look = member.skillName ? fallbackSkillLook(member.skillName) : null;
+                const memberStatus = memberDayStatus(
+                  member.userId,
+                  todayBoard,
+                  practiceFeed,
+                  season.proofDate,
+                );
                 return (
-                  <li
-                    key={member.userId}
-                    className={[styles.creamCard, styles.memberCard, member.isMe ? styles.rowMe : '']
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    <Medallion initial={member.displayName} color={member.avatarColor} size="md" title="" />
-                    <div className={styles.memberWho}>
-                      <p className={styles.memberName}>
-                        {member.displayName}
-                        {member.isMe ? ' (you)' : ''}
-                      </p>
-                      {member.skillName && look ? (
-                        <p className={styles.memberSkill}>
-                          <SkillGlyph icon={look.icon} className={styles.memberGlyph} />
-                          <span>{member.skillName}</span>
-                        </p>
-                      ) : (
-                        <p className={styles.memberSkillQuiet}>No skill on the shelf yet</p>
-                      )}
-                      <p className={styles.memberFoot}>
-                        {member.role === 'admin' ? (
-                          <span className={styles.rolePlate}>Admin</span>
-                        ) : null}
-                        <span className={styles.rowStreak}>
-                          <FlameIcon className={styles.rowFlame} />
-                          {dayStreakText(member.currentStreak)}
+                  <li key={member.userId}>
+                    <button
+                      type="button"
+                      className={[styles.creamCard, styles.memberCard, member.isMe ? styles.rowMe : '']
+                        .filter(Boolean)
+                        .join(' ')}
+                      data-testid={`crew-person-${member.userId}`}
+                      aria-label={`${member.displayName}, ${memberStatus.badge}`}
+                      onClick={() => setStoryMemberId(member.userId)}
+                    >
+                      <Medallion initial={member.displayName} color={member.avatarColor} size="md" title="" />
+                      <span className={styles.memberWho}>
+                        <span className={styles.memberName}>
+                          {member.displayName}
+                          {member.isMe ? ' (you)' : ''}
                         </span>
-                      </p>
-                    </div>
+                        {member.skillName && look ? (
+                          <span className={styles.memberSkill}>
+                            <SkillGlyph icon={look.icon} className={styles.memberGlyph} />
+                            <span>{member.skillName}</span>
+                          </span>
+                        ) : (
+                          <span className={styles.memberSkillQuiet}>No skill on the shelf yet</span>
+                        )}
+                        <span className={styles.memberFoot}>
+                          {member.role === 'admin' ? (
+                            <span className={styles.rolePlate}>Admin</span>
+                          ) : null}
+                          <span className={styles.rowStreak}>
+                            <FlameIcon className={styles.rowFlame} />
+                            {dayStreakText(member.currentStreak)}
+                          </span>
+                        </span>
+                      </span>
+                      <span className={styles.memberBadge} data-tone={memberStatus.tone}>
+                        {memberStatus.badge}
+                      </span>
+                    </button>
                   </li>
                 );
               })}
@@ -1284,8 +1400,25 @@ export function CrewScreen({
               Back to Today
             </ButtonLink>
           </footer>
+          </div>
         </main>
       </div>
+
+      <CrewPersonSheet
+        member={storyMember}
+        status={storyStatus}
+        entry={storyEntry}
+        handlers={crewDeckHandlers}
+        preview={preview}
+        onClose={closeStory}
+      />
+
+      <FlagReasonDialog
+        open={crewActions.flagTarget !== null}
+        busy={crewActions.witnessBusyId !== null}
+        onCancel={crewActions.cancelFlag}
+        onPick={crewActions.confirmFlag}
+      />
 
       <Dock active="crew" />
     </div>

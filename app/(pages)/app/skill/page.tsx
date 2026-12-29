@@ -4,6 +4,7 @@ import { getSessionUserId } from '@/lib/authz';
 import { PAGES, type SkillOverviewResponse } from '@/lib/contracts';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import { SkillShelfScreen } from '@/components/skill/SkillShelfScreen';
+import { getSkillOverview } from '@/lib/services/skillOverview';
 import { ensureSkills } from '@/components/skill/synthesizeSkill';
 import { alignOverviewToSummary } from '@/components/skill/overviewFallback';
 import {
@@ -73,6 +74,15 @@ export default async function SkillPage({
   /* Older backends omit bootstrap.skills; synthesize one summary from today so the shelf still renders. */
   const skills = ensureSkills(boot.skills, boot.today);
 
+  /* Prefetch the selected skill overview on the server so the page arrives complete
+     (no second "Opening your shelf" interstitial after the route skeleton). */
+  let initialOverview: SkillOverviewResponse | null = null;
+  try {
+    initialOverview = await getSkillOverview(userId, undefined, new Date(), params.skill ?? null);
+  } catch {
+    initialOverview = null;
+  }
+
   return (
     <SkillShelfScreen
       profile={boot.profile}
@@ -80,7 +90,7 @@ export default async function SkillPage({
       skills={skills}
       preview={false}
       initialSkillId={params.skill ?? null}
-      initialOverview={null}
+      initialOverview={initialOverview}
     />
   );
 }

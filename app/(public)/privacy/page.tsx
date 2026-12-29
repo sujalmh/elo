@@ -161,7 +161,7 @@ export default function PrivacyPage() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <span className={styles.footerBrand}>Elo / Painted League</span>
+          <span className={styles.footerBrand}>Elo</span>
           <nav className={styles.footerLinks} aria-label="Footer">
             <a
               href="https://github.com/sujalmh/elo"

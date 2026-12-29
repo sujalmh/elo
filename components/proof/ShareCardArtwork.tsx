@@ -44,7 +44,7 @@ function padIssue(issueNo: number): string {
 /**
  * Compact painted Proof Card used inside the share sheet and the PNG capture.
  * Mirrors mobile's PaintedProofCard compact layout: ribbon, wax seal, arch
- * photo, score, Proof 5, quote, issued footer, streak and Elo watermark.
+ * photo, score, Proof 5, quote, issued footer, streak and the elo wordmark inside the card.
  */
 export function ShareCardArtwork({
   issueNo,
@@ -186,11 +186,6 @@ export function ShareCardArtwork({
           <Wordmark tone="ink" className={styles.brandWordmark} />
         </div>
       </article>
-
-      <div className={styles.watermark} data-testid="share-watermark">
-        <Wordmark tone="ink" className={styles.watermarkMark} />
-        <span className={styles.watermarkUrl}>elo-lyart-ten.vercel.app</span>
-      </div>
     </div>
   );
 }

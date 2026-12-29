@@ -535,3 +535,42 @@ Built on the Mac (`~/elo-apk`, `origin/main` @ `66b3683`) with `./gradlew assemb
 - Mobile app was not modified (per instruction). Share card wordmark + week strip are implemented on the web Receipt, web PNG share/download and public `/share` page; the Android APK share card still uses the previous painted card (serial + bottom watermark, no week strip).
 - Web translations are partial for dynamic/server copy (dates and some Ollie lines remain English); README states that the web app translates navigation and UI labels.
 - README demo video placeholder is still pending the video agent/public URL.
+
+---
+
+## R. Judge test run, Ember Muse 1.1 review and fixes (29 Dec 2026)
+
+### Recorded judge run
+- Production judge flow recorded at 1440x900, 30 fps, H.264, 2:39 (`research/media/judge-run/judge-flow.mp4`, 12,661,170 B; contact sheet + README alongside). Flow: landing scroll tour -> Sign in with demo account -> Today dashboard -> See today's card receipt -> Share Proof Card modal -> Download image -> Crew stories/person dialog/updates arrows/scroll -> Skills shelf + tracker/chart -> You/Settings -> Ollie chat question/reply -> public `/share/YGemxMNcR18I7McZ` page. No demo Crew mutations; `verify-demo-seed.ts` still PASS afterwards.
+- First recording (pre-fix) reviewed by **Ember Muse 1.1** (`opencode-go/muse-ember-1.1`) via delegated review task. Verdict: **Fix first**. Findings:
+  - BLOCKER B1 share modal taller than viewport; actions/quote list clipped; card-face URL truncated.
+  - BLOCKER B2 receipt exposed intermediate `2.4/10` count-up + blank dark arch for ~3 s; "Practice photo" pill left on final cards.
+  - MAJOR M1 blank full-page loaders on Crew/Skills/Receipt; double-active nav impression.
+  - MAJOR M2 demo Riya photo mismatch (man with mandolin) + placeholder pill (photo left unchanged this pass; pill removed).
+  - MAJOR M3 Today duplicate amber CTAs, triple streak display, duplicate elo logos, duplicated "Ollie is thinking..." text.
+  - MAJOR M4 public share page taller than viewport, clipped footer, no heading/CTA in frame, stray corner decorations.
+  - MAJOR M5 Crew story arrows small, low-contrast story names, flower sticker overlapping avatar, duplicate back/wordmark chrome.
+  - MAJOR M6 Skills duplicate shelf/detail, single-letter chart labels `W T F S S M T` with unexplained red today bar, "Total minutes 120" contradicting "This week 180 of 210 min".
+  - MAJOR M7 Ollie sheet mostly empty height, long thinking wait, focus ring on heading, pale send.
+  - MINOR/NIT: 8.3 score from different gem rows (formula), three 8.3 ties on Daily Champs, landing "neutral 1 when unsure" copy, Settings duplicate You heading/wavy dividers/`You're editing Guitar` copy, small underline-only links, repeated elo logo/decoration overlap/jargon.
+  - Recording artifacts (not app): silent capture, no cursor, frame extraction softening.
+
+### Fixes shipped
+- **Share sheet (`77112ee`)**: desktop two-column modal (preview left, controls right, sticky footer actions always visible); removed card-face URL (watermark keeps domain); reused existing card preview; skipped repeat share-card POSTs when saved selection unchanged; image download ~1 s after warm card; share text box capped and scrollable.
+- **Receipt**: removed score count-up (final score immediate); PracticeArch gets painted placeholder underlay while real photo loads; `showPhotoNote` removed from receipt/public cards; elo wordmark + Mon-Sun week strip kept.
+- **Route loaders**: new `components/ui/RouteSkeleton.tsx` + module CSS with route `loading.tsx` for Today, Crew, Skills, Receipt (`loading.tsx` under `app/(pages)/app/...`); page-shaped field-coloured skeletons instead of blank main.
+- **Today**: deck CTA demoted to secondary "View card", action card keeps one amber "See today's card"; action-card duplicate streak hidden on desktop; in-content wordmark hidden on desktop; Ollie brief loading text shown once ("Your daily brief" removed as duplicate; sub stays "Ollie's daily brief").
+- **Crew**: topbar back/wordmark hidden on desktop; story names cream and readable; arrows 44 px butter; decorative rosette/leaf hidden on desktop; rail set to normal page flow (no nested scrollbar); mobile order remains updates -> streak -> board -> ladder -> feed -> activities -> Crewmates.
+- **Skills**: chart labels 3-letter (`Wed Thu Fri Sat Sun Mon Tue`), Today label under today bar, today bar marigold; "Season minutes" replaces "Total minutes"; topbar/doodles hidden on desktop.
+- **Ollie**: desktop sheet auto-height (about 460 px initially, capped 680), heading focus outline removed, existing animated thinking dots kept, Send primary.
+- **Public share**: desktop 2-col fits 900 px viewport with kicker "Proof Card on Elo", "Riya's Proof Card" heading, score line, CTA "Start your own proof" and How Elo works; field decorations hidden desktop; mobile layout unchanged and CTA text updated.
+- **Settings**: first section renamed Account; solid section dividers replace wavy hand-drawn lines; single-skill plan lede; doodles moved into page gutters.
+- **Landing (`4dd2c8a`)**: hero renders the real in-app `ShareCardArtwork` (painted practice placeholder, ribbon, Proof Score, Proof 5, quote, week strip, elo wordmark) instead of bespoke sample card/deck back; removed PAINTED LEAGUE pill, skill chips, Ollie follow-up/voice float tags, rosette, sample flag, formula chip; language pills restyled as plain dot-separated list; hero/showcase watermark hidden; "Painted League" footer label simplified to "Elo" there and in how-it-works/privacy; landing copy no longer promises a neutral 1 for Growth.
+- **README/marketing**: refreshed `design/assets/elo/readme/hero.png`, `web-today.png`, `web-crew.png`, `proof-card-web.png`; hero alt text updated.
+
+### Verification
+- `bun run verify` exit 0: 86 test files / 743 tests, Next production build OK (one flaky league exhaustive timeout on a loaded run; passed alone and on rerun).
+- Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
+- Preview browser QA at 1440x900 after fixes: Today hierarchy; two-column modal fits with no control-column scroll; screenshot of Settings/Skills/Crew/Public share approved; real `ShareProofCard` download completes ~1 s; Ollie sheet 520x460 with no heading outline; public share height exactly 900 px.
+- Final judge flow re-recorded from production commit `4dd2c8a`: `research/media/judge-run/judge-flow.mp4` (2:39, 12.66 MB) + `judge-flow-contact-sheet.jpg`; run completed with no app errors. Ember Muse re-review requested on the final video; see follow-up note.
+- Mobile app untouched per instruction; Android share card remains previous artwork, and Riya demo photo mismatch is unchanged.

@@ -11,7 +11,7 @@
 
   **Demo video:** _link added before final submission_
 
-  <img src="design/assets/elo/readme/hero.png" alt="Elo landing page and the Elo Android app on a phone" width="100%" />
+  <img src="design/assets/elo/readme/hero.png" alt="Elo landing page with a sample Proof Card" width="100%" />
 </div>
 
 Elo turns practice into a daily proof. Name a skill, spend a few minutes on it, tell Ollie what you did, and get a rated Proof Card. Small friend groups compete in a five-day Season League that rewards steady practice and honest explanation, not one loud day.

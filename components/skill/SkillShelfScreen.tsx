@@ -141,9 +141,6 @@ function statItemsFor(stats: SkillStats | null | undefined): Array<{ label: stri
   if (stats.consistency != null) {
     items.push({ label: 'Consistency', value: `${Math.round(stats.consistency * 100)}%` });
   }
-  if (typeof stats.totalMinutes === 'number' && Number.isFinite(stats.totalMinutes)) {
-    items.push({ label: 'Season minutes', value: `${stats.totalMinutes} min` });
-  }
   if (typeof stats.proofsFull === 'number' || typeof stats.proofsRescue === 'number') {
     items.push({
       label: 'Proofs',
@@ -233,11 +230,12 @@ export function SkillShelfScreen({
     skillsState[0];
 
   const [overview, setOverview] = useState<SkillOverviewResponse | null>(() => {
-    if (!preview || !initialOverview) return null;
-    const first = normalizedSkills.find((skill) => skill.id === initialSelectedId);
-    return alignOverviewToSummary(initialOverview, first, today);
+    if (!initialOverview) return null;
+    const first =
+      normalizedSkills.find((skill) => skill.id === initialSelectedId) ?? normalizedSkills[0];
+    return first ? alignOverviewToSummary(initialOverview, first, today) : initialOverview;
   });
-  const [loading, setLoading] = useState(!preview);
+  const [loading, setLoading] = useState(!initialOverview);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -320,6 +318,18 @@ export function SkillShelfScreen({
         next = { ...next, skill: { ...next.skill, focusMilestone: summary.focusMilestone } };
       }
       setOverview(next);
+      setError(null);
+      setLoading(false);
+      return undefined;
+    }
+
+    /* The server prefetched this skill's overview: show it immediately, no client fetch flash. */
+    if (
+      initialOverview &&
+      reloadKey === 0 &&
+      (initialOverview.skill.id === selectedId || initialOverview.skill.id === summary?.id)
+    ) {
+      setOverview(alignOverviewToSummary(initialOverview, summary, latest.today));
       setError(null);
       setLoading(false);
       return undefined;

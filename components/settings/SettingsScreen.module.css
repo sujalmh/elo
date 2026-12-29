@@ -770,6 +770,10 @@
     display: none;
   }
 
+  .doodles {
+    display: none;
+  }
+
   .doodleLeaf {
     top: 62vh;
     left: 4px;

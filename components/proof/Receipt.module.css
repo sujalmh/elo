@@ -1353,6 +1353,10 @@
     padding: 0 28px 72px;
   }
 
+  .scatter {
+    display: none;
+  }
+
   .topBar {
     padding-top: 24px;
   }

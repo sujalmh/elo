@@ -308,11 +308,6 @@
   max-width: 356px;
 }
 
-.heroCard [class*='watermark'],
-.showcaseCard [class*='watermark'] {
-  display: none;
-}
-
 .deckBack {
   position: absolute;
   right: 5%;

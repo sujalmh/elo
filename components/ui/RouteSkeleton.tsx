@@ -1,6 +1,6 @@
 import styles from './RouteSkeleton.module.css';
 
-export type RouteSkeletonVariant = 'crew' | 'skill' | 'receipt' | 'today';
+export type RouteSkeletonVariant = 'crew' | 'skill' | 'receipt' | 'today' | 'settings' | 'share';
 
 /**
  * Static page-shaped skeleton shown by route `loading.tsx` files while the next
@@ -15,7 +15,11 @@ export function RouteSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
         ? 'Loading Skills'
         : variant === 'receipt'
           ? 'Loading Proof Card'
-          : 'Loading Today';
+          : variant === 'settings'
+            ? 'Loading Settings'
+            : variant === 'share'
+              ? 'Loading shared Proof Card'
+              : 'Loading Today';
 
   return (
     <div
@@ -31,7 +35,7 @@ export function RouteSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
           <span className={`${styles.block} ${styles.titleBlock}`} />
           <span className={`${styles.block} ${styles.pillBlock}`} />
         </div>
-        {variant === 'receipt' ? (
+        {variant === 'receipt' || variant === 'share' ? (
           <div className={styles.receiptLayout}>
             <span className={`${styles.block} ${styles.receiptCard}`} />
             <div className={styles.receiptSide}>

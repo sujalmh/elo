@@ -59,8 +59,8 @@ const STATUS_BY_CTA: Record<string, string> = {
   rest: 'Rest day',
   practice_logged: 'Logged',
   continue_checkin: 'In progress',
-  awaiting_answer: 'Proof in',
-  see_card: 'Proof in',
+  awaiting_answer: 'Proof open',
+  see_card: 'Proof scored',
   see_bonus_receipt: 'Bonus',
   waiting_for_crewmate: 'Waiting',
   bonus_in_progress: 'Bonus',
@@ -899,7 +899,7 @@ export function TodayScreen({
     const statusLabel = showActive
       ? (STATUS_BY_CTA[today.cta] ?? 'Today')
       : skill.todayHasProof
-        ? 'Proof in'
+        ? 'Proof scored'
         : skill.todayCheckinId
           ? 'Logged'
           : skill.scheduledToday

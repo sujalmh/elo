@@ -7,7 +7,8 @@
 }
 
 .skill,
-.today {
+.today,
+.settings {
   background: var(--paper, #f3e4cb);
 }
 
@@ -19,7 +20,8 @@
     var(--leaf-deep, #155c3d);
 }
 
-.receipt {
+.receipt,
+.share {
   --sk: rgba(251, 241, 222, 0.16);
   --sk-line: rgba(251, 241, 222, 0.09);
   background: var(--indigo);

@@ -707,7 +707,6 @@ export function CrewScreen({
 
             {champs.length > 0 ? (
               <div className={styles.champCard}>
-                <Rosette className={styles.champRosette} />
                 <p className={styles.champKicker}>
                   {champs.length > 1 ? 'Daily Champs' : 'Daily Champ'}
                 </p>

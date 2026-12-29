@@ -130,4 +130,8 @@
     padding: 8px 0 2px;
     background: var(--paper, #f3e4cb);
   }
+
+  .modalFooter .statusArea {
+    min-height: 36px;
+  }
 }

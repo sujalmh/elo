@@ -456,7 +456,7 @@ export default function HowItWorksPage() {
         <div className={styles.footerInner}>
           <div className={styles.footerBrand}>
             <Wordmark tone="cream" />
-            <span className={styles.footerName}>Elo / Painted League</span>
+            <span className={styles.footerName}>Elo</span>
           </div>
           <nav className={styles.footerLinks} aria-label="Footer">
             <Link href={PAGES.landing} className={styles.footerLink}>

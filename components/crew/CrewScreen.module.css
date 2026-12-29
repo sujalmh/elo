@@ -1987,6 +1987,10 @@ main > .section:nth-of-type(n + 6) {
     display: none;
   }
 
+  .field {
+    display: none;
+  }
+
   .column {
     max-width: 1160px;
     padding: 26px clamp(20px, 2.6vw, 32px) 72px;

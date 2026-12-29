@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { OnboardingProposal } from '@/lib/contracts';
 import {
+  COACH_SCHEMA,
   COACH_SYSTEM,
+  OLLIE_PROMPT_VERSION,
   PROGRESS_SYSTEM,
   cleanSpeechText,
   defaultCoachSuggestions,
@@ -370,6 +372,7 @@ describe('fallbackCoachReply', () => {
       today: {
         proofDate: '2026-12-25',
         cta: 'see_card',
+        checkinLogged: true,
         checkinMinutes: 20,
         checkinMode: 'full',
         proofStatus: 'scored',
@@ -396,6 +399,7 @@ describe('fallbackCoachReply', () => {
       today: {
         proofDate: '2026-12-25',
         cta: 'start',
+        checkinLogged: false,
         checkinMinutes: null,
         checkinMode: null,
         proofStatus: null,
@@ -556,6 +560,74 @@ describe('normalizeOllieAction + matchShelfSkill', () => {
       type: 'update_plan',
       minutesTarget: 120,
     });
+  });
+
+  it('normalizes log_practice with whitespace collapsing, clamping and a capped note', () => {
+    expect(
+      normalizeOllieAction({
+        type: 'log_practice',
+        skillName: '  Python  ',
+        minutesTarget: ' 25 ',
+        note: '  Did   the  daily temperatures problem using stack.  ',
+      }),
+    ).toEqual({
+      type: 'log_practice',
+      skillName: 'Python',
+      minutesTarget: 25,
+      note: 'Did the daily temperatures problem using stack.',
+    });
+    expect(
+      normalizeOllieAction({
+        type: 'log_practice',
+        skillName: null,
+        minutesTarget: null,
+        note: '   ',
+        name: null,
+        declaredLevel: null,
+        daysOfWeek: null,
+        preferredTime: null,
+        cueAfter: null,
+        cuePlace: null,
+        ifThenText: null,
+        focusMilestone: null,
+      }),
+    ).toEqual({ type: 'log_practice' });
+    expect(normalizeOllieAction({ type: 'log_practice', minutesTarget: 2, note: null })).toEqual({
+      type: 'log_practice',
+      minutesTarget: 5,
+    });
+    expect(normalizeOllieAction({ type: 'log_practice', minutesTarget: 999 })).toEqual({
+      type: 'log_practice',
+      minutesTarget: 180,
+    });
+    const capped = normalizeOllieAction({ type: 'log_practice', note: 'x'.repeat(300) });
+    expect(capped).toEqual({ type: 'log_practice', note: 'x'.repeat(280) });
+  });
+
+  it('declares log_practice + flat nullable note in the coach action schema', () => {
+    expect(OLLIE_PROMPT_VERSION).toBe('ollie-v2');
+    const action = COACH_SCHEMA.properties as Record<string, Record<string, unknown>>;
+    const actionSchema = action.action as Record<string, unknown>;
+    const properties = actionSchema.properties as Record<string, Record<string, unknown>>;
+    expect(properties.type?.enum).toContain('log_practice');
+    expect(properties.note).toMatchObject({ maxLength: 280 });
+    expect(actionSchema.required).toContain('note');
+  });
+
+  it('tells coach and progress to log real practice truthfully and never claim unbacked actions', () => {
+    for (const prompt of [COACH_SYSTEM, PROGRESS_SYSTEM]) {
+      expect(prompt).toContain('log_practice');
+      expect(prompt).toContain('Did the daily temperatures problem using stack.');
+      expect(prompt).toContain('Logged that LeetCode practice for today.');
+      expect(prompt).toContain('Why did stack fit here?');
+      expect(prompt).toContain('log it and move on');
+      expect(prompt).toContain('follow-up');
+      expect(prompt).toContain('Never claim a proof was submitted');
+      expect(prompt).toContain(
+        'logged, saved, recorded, noted, marked, done, added, updated, changed, set or scheduled',
+      );
+      expect(prompt).toContain('Log practice');
+    }
   });
 
   it('tells coach and progress to ask before add_skill and carry plan/name rules', () => {

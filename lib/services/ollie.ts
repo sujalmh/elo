@@ -6,6 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  CheckinRequest,
   OllieActionSummary,
   OllieChatMessage,
   OllieChatRequest,
@@ -29,6 +30,10 @@ import {
 import {
   COACH_SCHEMA,
   COACH_SCHEMA_NAME,
+  OLLIE_LOG_MINUTES_MAX,
+  OLLIE_LOG_MINUTES_MIN,
+  OLLIE_LOG_NOTE_MAX,
+  OLLIE_PROMPT_VERSION,
   ONBOARDING_SCHEMA,
   ONBOARDING_SCHEMA_NAME,
   PROGRESS_SCHEMA,
@@ -72,6 +77,7 @@ import {
   type SkillWithPlan,
 } from '@/lib/services/profiles';
 import { getSkillOverview } from '@/lib/services/skillOverview';
+import { createCheckin } from '@/lib/services/checkins';
 
 /* ------------------------------------------------------------------ */
 /* Internal helpers                                                     */
@@ -170,7 +176,7 @@ async function handleOnboardingChat(params: {
         prior_proposal: prior,
         messages,
         starter_skills: [...STARTER_SKILL_NAMES],
-        prompt_version: 'ollie-v1',
+        prompt_version: OLLIE_PROMPT_VERSION,
       },
       schemaName: ONBOARDING_SCHEMA_NAME,
       schema: ONBOARDING_SCHEMA,
@@ -255,6 +261,29 @@ async function buildGroundState(params: {
   const bootstrap = await getBootstrap(userId, now, admin);
   const today = bootstrap.today;
   const overview = surface === 'progress' ? await getSkillOverview(userId, admin, now, target.skill.id) : null;
+  const summaryBySkillId = new Map((bootstrap.skills ?? []).map((summary) => [summary.id, summary]));
+  const targetSummary = summaryBySkillId.get(target.skill.id) ?? null;
+  const selectedIsTarget = Boolean(today && today.skillId === target.skill.id);
+  const checkinLogged = today
+    ? selectedIsTarget
+      ? Boolean(today?.checkin)
+      : Boolean(targetSummary?.todayCheckinId)
+    : Boolean(targetSummary?.todayCheckinId);
+  const targetWeekMinutes = targetSummary?.weekMinutes;
+  const targetMinutesToday = today
+    ? selectedIsTarget
+      ? today.checkin?.loggedMinutes ?? null
+      : checkinLogged && Array.isArray(targetWeekMinutes) && targetWeekMinutes.length > 0
+        ? targetWeekMinutes[targetWeekMinutes.length - 1] ?? null
+        : null
+    : null;
+  const shelfState = mapOllieShelfState(shelf).map((entry) => {
+    const summary = summaryBySkillId.get(entry.id);
+    return {
+      ...entry,
+      checkinLogged: today?.skillId === entry.id ? Boolean(today.checkin) : Boolean(summary?.todayCheckinId),
+    };
+  });
 
   const state: OllieGroundState = {
     surface,
@@ -266,13 +295,14 @@ async function buildGroundState(params: {
     targetSkillName: target.skill.name,
     // Shelf entries stay small; the target skill's ladder can-dos are sent once as
     // `ladder_can_do` in the coach state (see handleCoachChat).
-    shelf: mapOllieShelfState(shelf),
+    shelf: shelfState,
     today: today
       ? {
           proofDate: today.proofDate,
           cta: today.cta,
-          checkinMinutes: today.checkin ? today.checkin.loggedMinutes : null,
-          checkinMode: today.checkin ? today.checkin.mode : null,
+          checkinLogged,
+          checkinMinutes: targetMinutesToday,
+          checkinMode: selectedIsTarget && today.checkin ? today.checkin.mode : null,
           proofStatus: today.proof ? today.proof.status : null,
           proofScore: today.proof && typeof today.proof.proofScore === 'number' ? today.proof.proofScore : null,
           proofAlreadySubmitted: today.proofAlreadySubmitted === true,
@@ -351,6 +381,18 @@ export interface OllieActionDeps {
   addSkill?: typeof addSkill;
   updatePlan?: typeof updatePlan;
   updateSkillDeclaredLevel?: typeof updateSkillDeclaredLevel;
+  createCheckin?: typeof createCheckin;
+}
+
+function logPracticeFailure(error: unknown, skillName: string): OllieActionSummary {
+  if (error instanceof AppError) {
+    if (error.code === 'already_checked_in') {
+      return { type: 'log_practice', detail: `Already logged ${skillName} today.` };
+    }
+    return { type: 'error', detail: error.message || "Couldn't log that practice." };
+  }
+  logFallback('log_practice', error);
+  return { type: 'error', detail: "Couldn't log that practice." };
 }
 
 export async function applyOllieAction(params: {
@@ -360,11 +402,14 @@ export async function applyOllieAction(params: {
   target: SkillWithPlan;
   admin: SupabaseClient;
   deps?: OllieActionDeps;
+  now?: Date;
 }): Promise<OllieActionSummary> {
   const { userId, action, shelf, target, admin, deps } = params;
+  const now = params.now ?? new Date();
   const addSkillImpl = deps?.addSkill ?? addSkill;
   const updatePlanImpl = deps?.updatePlan ?? updatePlan;
   const updateLevelImpl = deps?.updateSkillDeclaredLevel ?? updateSkillDeclaredLevel;
+  const createCheckinImpl = deps?.createCheckin ?? createCheckin;
 
   const resolve = (skillName: string | null | undefined): SkillWithPlan | null => {
     if (skillName === null || skillName === undefined) return target;
@@ -456,12 +501,98 @@ export async function applyOllieAction(params: {
         }
         return { type: 'set_focus', detail: `Focus set for ${matched.skill.name}.` };
       }
+      case 'log_practice': {
+        const matched = matchShelfSkill(action.skillName, shelf) ?? target;
+        const requestedMinutes = action.minutesTarget;
+        const minutes =
+          typeof requestedMinutes === 'number' &&
+          Number.isInteger(requestedMinutes) &&
+          requestedMinutes >= OLLIE_LOG_MINUTES_MIN &&
+          requestedMinutes <= OLLIE_LOG_MINUTES_MAX
+            ? requestedMinutes
+            : matched.plan.minutesTarget;
+        const cleanNote =
+          typeof action.note === 'string'
+            ? action.note.replace(/\s+/g, ' ').trim().slice(0, OLLIE_LOG_NOTE_MAX).trim()
+            : '';
+        const input: CheckinRequest = {
+          skillId: matched.skill.id,
+          minutes,
+          ...(cleanNote ? { note: cleanNote } : {}),
+        };
+        try {
+          await createCheckinImpl(userId, input, admin, now);
+        } catch (error) {
+          if (error instanceof AppError && error.code === 'not_scheduled') {
+            try {
+              await createCheckinImpl(userId, { ...input, bonus: true }, admin, now);
+            } catch (retryError) {
+              return logPracticeFailure(retryError, matched.skill.name);
+            }
+          } else {
+            return logPracticeFailure(error, matched.skill.name);
+          }
+        }
+        return { type: 'log_practice', detail: `Logged ${minutes} min of ${matched.skill.name} today.` };
+      }
     }
   } catch (error) {
     if (error instanceof AppError) return { type: 'error', detail: error.message };
     logFallback('action', error);
     return { type: 'error', detail: "Couldn't save that change. Try again." };
   }
+}
+
+export const UNBACKED_ACTION_FALLBACK_REPLY =
+  "I can't save that from chat yet. Tell me the skill and minutes, or use Log practice to record it.";
+
+const COMPLETION_WORDS = 'logged|saved|recorded|noted|marked|scheduled|added|updated|changed|set|done';
+const COMPLETION_CLAIM_PATTERNS: readonly RegExp[] = [
+  new RegExp(`\\bI(?:'ve| have| just| already|'d)?\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
+  new RegExp(`\\b(?:have|has|had)\\s+(?:just\\s+|already\\s+)?(?:${COMPLETION_WORDS})\\b`, 'i'),
+  new RegExp(`\\b(?:that's|it's|it is|that is|now|already|all)\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
+  new RegExp(`\\b(?:is|are|was|were|has been|have been)\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
+  new RegExp(`(?:^|[.!?]\\s+)(?:${COMPLETION_WORDS})\\b`, 'i'),
+  new RegExp(`\\b(?:${COMPLETION_WORDS})\\s*[.!]?\\s*$`, 'i'),
+  /\byou(?:'re| are)\s+all set\b/i,
+];
+
+/** True when a reply claims an app action completed (used only when no action was applied). */
+export function replyClaimsCompletedAction(reply: string): boolean {
+  if (typeof reply !== 'string' || !reply.trim()) return false;
+  return COMPLETION_CLAIM_PATTERNS.some((pattern) => pattern.test(reply));
+}
+
+/**
+ * Truthfulness guard applied after action application and before TTS.
+ * - Failed action: replace with a truthful error line.
+ * - log_practice already logged: replace with "You already logged <skill> today."
+ * - Successful action (including log_practice): keep the model reply.
+ * - No action: replace any completion claim with a deterministic fallback.
+ */
+export function guardCoachReply(params: {
+  reply: string;
+  action: OllieAction | null;
+  summary: OllieActionSummary | null;
+}): string {
+  const { reply, action, summary } = params;
+  if (summary) {
+    if (summary.type === 'error') {
+      const detail = summary.detail.trim();
+      const prefix = action?.type === 'log_practice' ? "I couldn't log that practice." : "I couldn't save that change.";
+      return sanitizeReplyText(detail ? `${prefix} ${detail}` : prefix, prefix);
+    }
+    if (summary.type === 'log_practice') {
+      const alreadyMatch = /^Already logged (.+?) today\.?$/i.exec(summary.detail.trim());
+      if (alreadyMatch) {
+        const skill = alreadyMatch[1].trim() || 'that skill';
+        return sanitizeReplyText(`You already logged ${skill} today.`, 'You already logged that skill today.');
+      }
+    }
+    return reply;
+  }
+  if (replyClaimsCompletedAction(reply)) return UNBACKED_ACTION_FALLBACK_REPLY;
+  return reply;
 }
 
 async function handleCoachChat(params: {
@@ -535,7 +666,7 @@ async function handleCoachChat(params: {
         ...(state.overview ? { overview: state.overview } : {}),
         messages,
         max_shelf_skills: MAX_SKILLS_PER_USER,
-        prompt_version: 'ollie-v1',
+        prompt_version: OLLIE_PROMPT_VERSION,
       },
       schemaName: surface === 'progress' ? PROGRESS_SCHEMA_NAME : COACH_SCHEMA_NAME,
       schema: COACH_SCHEMA,
@@ -570,10 +701,13 @@ async function handleCoachChat(params: {
   }
 
   let actions: OllieActionSummary[] = [];
+  let actionSummary: OllieActionSummary | null = null;
   if (action) {
     const summary = await applyOllieAction({ userId, action, shelf, target, admin });
-    actions = [summary];
+    actionSummary = summary;
+    actions = [{ type: summary.type, detail: summary.detail }];
   }
+  reply = guardCoachReply({ reply, action, summary: actionSummary });
 
   const replyLanguage = replyLanguageFor(reply, request.messages, language);
   /* Brainstorm helpers (e.g. mobile "Ask Ollie for ideas") only need text: skipping Bulbul

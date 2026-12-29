@@ -29,6 +29,10 @@ export const OLLIE_DEFAULT_MINUTES = 20;
 export const OLLIE_DEFAULT_TIME = '19:30';
 export const OLLIE_MINUTES_MIN = 5;
 export const OLLIE_MINUTES_MAX = 120;
+export const OLLIE_LOG_MINUTES_MIN = 5;
+export const OLLIE_LOG_MINUTES_MAX = 180;
+export const OLLIE_LOG_NOTE_MAX = 280;
+export const OLLIE_PROMPT_VERSION = 'ollie-v2';
 
 /** Known server-owned Ollie greeting lines that `/api/ollie/speak` may voice. */
 export const OLLIE_GREETING_LINES: readonly string[] = [
@@ -219,7 +223,13 @@ export type OllieAction =
       ifThenText?: string;
     }
   | { type: 'select_skill'; skillName: string }
-  | { type: 'set_focus'; skillName?: string | null; focusMilestone: string };
+  | { type: 'set_focus'; skillName?: string | null; focusMilestone: string }
+  | {
+      type: 'log_practice';
+      skillName?: string | null;
+      minutesTarget?: number | null;
+      note?: string | null;
+    };
 
 export interface OllieOnboardingModelOutput {
   reply: string;
@@ -239,6 +249,8 @@ export interface OllieGroundShelfSkill {
   name: string;
   declaredLevel: DeclaredLevel;
   focus: string | null;
+  /** True when this skill already has a practice log today. */
+  checkinLogged?: boolean;
   plan: {
     minutesTarget: number;
     daysOfWeek: boolean[];
@@ -260,6 +272,8 @@ export interface OllieGroundState {
   today: {
     proofDate: string;
     cta: string;
+    /** True when the target skill has a practice log today. */
+    checkinLogged: boolean;
     checkinMinutes: number | null;
     checkinMode: string | null;
     proofStatus: string | null;
@@ -342,17 +356,33 @@ const ADD_SKILL_RULES = `- When the learner wants to add a new skill:
   * Existing skill: if the learner asks to add a skill already on the shelf (match ignoring frequency words and case, for example "daily workout" when "Workout" exists), still emit add_skill with the fields they want updated. The app updates the existing skill.
   * When add_skill applies, confirm briefly without listing defaults they did not ask for: "Added Workout." or "Updated Workout."`;
 
+const PRACTICE_LOG_RULES = `- Practice logging (log_practice):
+  * When the learner reports practice they did today (in any phrasing, including a short reply that answers your earlier follow-up), or says "log it", "log that", "log it and move on" or "add it" (including a follow-up answer referencing earlier practice), emit log_practice with the target or named shelf skill, minutesTarget only when they state minutes (otherwise null for the plan default), and a short note from their own words.
+  * Example: "Did the daily temperatures problem using stack." -> {"type":"log_practice","skillName":null,"minutesTarget":null,"note":"Did the daily temperatures problem using stack.","name":null,"declaredLevel":null,"daysOfWeek":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null}. Only then reply like "Logged that LeetCode practice for today."
+  * If the learner said "log it" and you asked a short follow-up (which problem, or how many minutes), the next turn where they answer is still a logging turn: emit log_practice using their answer and the earlier practice context. You may suggest "Log it and move on" only because that next-turn rule can emit log_practice; never claim it is logged before the action applies.
+  * A question about the practice such as "Why did stack fit here?" is not a logging request: answer briefly with action null and do not say it was logged.
+  * If the skill is missing or not on the shelf, or the request is too unclear to log, ask one short question or point the learner to Log practice without claiming it was logged. Never invent a skill.
+  * log_practice schema: {"type":"log_practice","skillName":"<exact shelf skill or null for today's skill>","minutesTarget":<int 5-180 or null>,"note":<short note from the learner's words or null>,"name":null,"declaredLevel":null,"daysOfWeek":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null}. minutesTarget 5-180; note max 280 chars; all other flat fields null.`;
+
+const TRUTHFULNESS_RULES = `- Truthfulness (strict):
+  * Only claim something was logged, saved, recorded, noted, marked, done, added, updated, changed, set or scheduled if action is non-null AND the app applies it successfully. If action is null or fails, do not claim completion: answer the question or ask instead.
+  * Only say "Logged that practice for today." (or similar) when you emitted log_practice for that practice. Never claim a proof was submitted, recorded or scored.
+  * Never claim a log or change happened because you suggested it; suggestions are only offers for a later turn.`;
+
 export const COACH_SYSTEM = `${OLLIE_PREAMBLE}
 
-Task (coach): answer the learner's message from state. Use their real skills and today's status. Quote only numbers that appear in state.
+Task (coach): answer the learner's message from state. Use their real skills and today's status. Quote only numbers that appear in state. state.today.checkinLogged and state.today.checkinMinutes describe whether the target skill is logged today; state.shelf[].checkinLogged shows per-skill status.
 Rules:
 - suggestions: 2-4 short tappable replies (each at most 40 characters) that fit this learner's shelf and plan, in the same reply language as above.
-- action: propose AT MOST ONE concrete change, and ONLY when the learner clearly asks you to change something. Otherwise set action to null. Never invent skills that are not on the shelf for select_skill or update_plan.
-  * {"type":"add_skill","name":"<2-40 char clean skill title>","declaredLevel":"new"|"some"|"comfortable"|null,"daysOfWeek":<7 booleans or null>,"minutesTarget":<int 5-120 or null>,"preferredTime":"HH:MM" or null,"skillName":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null} when adding a skill or updating an existing one; fill only fields the learner gave or confirmed.
-  * {"type":"update_plan","skillName":"<shelf skill or null for today's skill>","minutesTarget":<int 5-120 or null>,"daysOfWeek":<7 booleans or null>,"preferredTime":"HH:MM" (06:00-21:59) or null,"cueAfter":<short string or null>,"cuePlace":<short string or null>,"ifThenText":null,"name":null,"declaredLevel":null,"focusMilestone":null} when they ask to change minutes, days, time, cues or their plan. Fill only the fields they asked to change; leave the rest null.
-  * {"type":"select_skill","skillName":"<exact name from state.shelf>"} when they ask to switch Today to another skill; all other fields null.
-  * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<1-300 char focus statement in the learner's own words; fall back to a canDo option if they didn't give one>"} when they ask to change their focus; all other fields null.
+- action: propose AT MOST ONE concrete change or practice log, and ONLY when the learner clearly asks you to change something or reports practice / asks to log it. Otherwise set action to null. Never invent skills that are not on the shelf for select_skill, update_plan or log_practice.
+  * {"type":"add_skill","name":"<2-40 char clean skill title>","declaredLevel":"new"|"some"|"comfortable"|null,"daysOfWeek":<7 booleans or null>,"minutesTarget":<int 5-120 or null>,"preferredTime":"HH:MM" or null,"skillName":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null,"note":null} when adding a skill or updating an existing one; fill only fields the learner gave or confirmed.
+  * {"type":"update_plan","skillName":"<shelf skill or null for today's skill>","minutesTarget":<int 5-120 or null>,"daysOfWeek":<7 booleans or null>,"preferredTime":"HH:MM" (06:00-21:59) or null,"cueAfter":<short string or null>,"cuePlace":<short string or null>,"ifThenText":null,"name":null,"declaredLevel":null,"focusMilestone":null,"note":null} when they ask to change minutes, days, time, cues or their plan. Fill only the fields they asked to change; leave the rest null.
+  * {"type":"select_skill","skillName":"<exact name from state.shelf>","name":null,"declaredLevel":null,"daysOfWeek":null,"minutesTarget":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null,"note":null} when they ask to switch Today to another skill; all other fields null.
+  * {"type":"set_focus","skillName":"<exact shelf skill or null for today's skill>","focusMilestone":"<1-300 char focus statement in the learner's own words; fall back to a canDo option if they didn't give one>","name":null,"declaredLevel":null,"daysOfWeek":null,"minutesTarget":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"note":null} when they ask to change their focus; all other fields null.
+  * {"type":"log_practice","skillName":"<exact shelf skill or null for today's skill>","minutesTarget":<int 5-180 or null>,"note":<short note from the learner's words or null>,"name":null,"declaredLevel":null,"daysOfWeek":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null} when the learner reports practice they did today or asks to log it.
 - If no action is clearly requested, set action to null. Never apply more than one change.
+${PRACTICE_LOG_RULES}
+${TRUTHFULNESS_RULES}
 ${ADD_SKILL_RULES}
 - When the learner asks for focus ideas or suggestions: ignore the 1-2 sentence rule for this request. Reply with exactly 3 short imperative ideas, 4-9 words each, one per line. Make each idea a concrete action and make all three distinct. Do not restate, quote or paraphrase the learner's current focus or any statement in state.ladder_can_do (the target skill's ladder can-dos). No numbering, no explanation, no "Here are three ideas", no trailing filler. Set action to null.`;
 
@@ -363,7 +393,9 @@ Rules:
 - reply: at most 2 short sentences. Name the skill and quote only numbers that appear in state. Give ONE practical next step for today or the next session. Never invent or average numbers yourself.
 - If there is little or no data yet, suggest one concrete first step instead of analysing.
 - suggestions: 2-4 short tappable replies (each at most 40 characters) that fit this skill and these numbers, in the same reply language as above.
-- action: apply the same action rules as the coach. Propose AT MOST ONE concrete change only when the learner clearly asks for it. Otherwise action is null. add_skill uses name + optional declaredLevel, daysOfWeek, minutesTarget and preferredTime; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone (1-300 chars, the learner's own words or a canDo option).
+- action: apply the same action rules as the coach. Propose AT MOST ONE concrete change or practice log only when the learner clearly asks for it or reports practice. Otherwise action is null. add_skill uses name + optional declaredLevel, daysOfWeek, minutesTarget and preferredTime; update_plan uses skillName + only the changed plan fields; select_skill uses skillName; set_focus uses skillName + focusMilestone (1-300 chars, the learner's own words or a canDo option); log_practice uses optional skillName + optional minutesTarget (5-180) + optional note (max 280 chars) with all other fields null.
+${PRACTICE_LOG_RULES}
+${TRUTHFULNESS_RULES}
 ${ADD_SKILL_RULES}`;
 
 /* ------------------------------------------------------------------ */
@@ -430,11 +462,15 @@ export const ONBOARDING_SCHEMA: Record<string, unknown> = {
 const ACTION_SCHEMA: Record<string, unknown> = {
   type: ['object', 'null'],
   properties: {
-    type: { type: 'string', enum: ['add_skill', 'update_plan', 'select_skill', 'set_focus'] },
+    type: { type: 'string', enum: ['add_skill', 'update_plan', 'select_skill', 'set_focus', 'log_practice'] },
     name: { type: ['string', 'null'], maxLength: 60 },
     skillName: { type: ['string', 'null'], maxLength: 60 },
     declaredLevel: { type: ['string', 'null'], enum: [...DECLARED_LEVELS, null] },
-    minutesTarget: { type: ['integer', 'null'], minimum: OLLIE_MINUTES_MIN, maximum: OLLIE_MINUTES_MAX },
+    minutesTarget: {
+      type: ['integer', 'null'],
+      minimum: OLLIE_LOG_MINUTES_MIN,
+      maximum: OLLIE_LOG_MINUTES_MAX,
+    },
     daysOfWeek: {
       type: ['array', 'null'],
       items: { type: 'boolean' },
@@ -446,6 +482,7 @@ const ACTION_SCHEMA: Record<string, unknown> = {
     cuePlace: { type: ['string', 'null'], maxLength: 80 },
     ifThenText: { type: ['string', 'null'], maxLength: 200 },
     focusMilestone: { type: ['string', 'null'], maxLength: 300 },
+    note: { type: ['string', 'null'], maxLength: OLLIE_LOG_NOTE_MAX },
   },
   required: [
     'type',
@@ -459,6 +496,7 @@ const ACTION_SCHEMA: Record<string, unknown> = {
     'cuePlace',
     'ifThenText',
     'focusMilestone',
+    'note',
   ],
   additionalProperties: false,
 };
@@ -585,6 +623,15 @@ export function normalizeMinutesTarget(raw: unknown): number | null {
   else if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) value = Number(raw);
   if (value === null || !Number.isFinite(value)) return null;
   return Math.max(OLLIE_MINUTES_MIN, Math.min(OLLIE_MINUTES_MAX, Math.round(value)));
+}
+
+/** Practice-log minutes clamp to 5-180 (plans stay 5-120 via normalizeMinutesTarget). */
+export function normalizeLogMinutesTarget(raw: unknown): number | null {
+  let value: number | null = null;
+  if (typeof raw === 'number') value = raw;
+  else if (typeof raw === 'string' && raw.trim() !== '' && Number.isFinite(Number(raw))) value = Number(raw);
+  if (value === null || !Number.isFinite(value)) return null;
+  return Math.max(OLLIE_LOG_MINUTES_MIN, Math.min(OLLIE_LOG_MINUTES_MAX, Math.round(value)));
 }
 
 /** Exactly 7 booleans with at least 2 scheduled days, else null. */
@@ -785,6 +832,16 @@ export function normalizeOllieAction(raw: unknown): OllieAction | null {
       action.cuePlace !== undefined ||
       action.ifThenText !== undefined;
     return hasField ? action : null;
+  }
+  if (type === 'log_practice') {
+    const action: Extract<OllieAction, { type: 'log_practice' }> = { type: 'log_practice' };
+    const skillName = nonEmptyString(raw.skillName, 60);
+    if (skillName) action.skillName = skillName;
+    const minutes = normalizeLogMinutesTarget(raw.minutesTarget);
+    if (minutes !== null) action.minutesTarget = minutes;
+    const note = nonEmptyString(raw.note, OLLIE_LOG_NOTE_MAX);
+    if (note) action.note = note;
+    return action;
   }
   return null;
 }

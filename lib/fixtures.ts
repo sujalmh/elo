@@ -275,6 +275,15 @@ export const fixtureReceiptRiyaDay2: ReceiptResponse = {
     ],
     card: null,
   },
+  week: [
+    { dayIndex: 0, state: 'missed' },
+    { dayIndex: 1, state: 'missed' },
+    { dayIndex: 2, state: 'practised' },
+    { dayIndex: 3, state: 'practised' },
+    { dayIndex: 4, state: 'practised' },
+    { dayIndex: 5, state: 'practised' },
+    { dayIndex: 6, state: 'upcoming' },
+  ],
   next: { todayPath: PAGES.today },
 };
 
@@ -1410,6 +1419,15 @@ export const fixtureShareCardData: ShareCardData = {
   sharerName: 'Riya',
   skillName: 'Guitar',
   beat: { k: 1, of: 3 },
+  week: [
+    { dayIndex: 0, state: 'missed' },
+    { dayIndex: 1, state: 'missed' },
+    { dayIndex: 2, state: 'practised' },
+    { dayIndex: 3, state: 'practised' },
+    { dayIndex: 4, state: 'practised' },
+    { dayIndex: 5, state: 'practised' },
+    { dayIndex: 6, state: 'upcoming' },
+  ],
   practicePhotoUrl: null,
   createdAt: '2026-12-26T14:10:00.000Z',
 };
@@ -1429,6 +1447,15 @@ export const fixtureShareCardFour: ShareCardData = {
   sharerName: 'Riya',
   skillName: 'Guitar',
   beat: { k: 2, of: 3 },
+  week: [
+    { dayIndex: 0, state: 'practised' },
+    { dayIndex: 1, state: 'practised' },
+    { dayIndex: 2, state: 'upcoming' },
+    { dayIndex: 3, state: 'upcoming' },
+    { dayIndex: 4, state: 'upcoming' },
+    { dayIndex: 5, state: 'upcoming' },
+    { dayIndex: 6, state: 'upcoming' },
+  ],
   practicePhotoUrl: null,
   createdAt: '2026-12-29T14:15:00.000Z',
 };
@@ -1462,6 +1489,15 @@ export const fixtureShareCardBaseline: ShareCardData = {
   sharerName: 'Riya',
   skillName: null,
   beat: null,
+  week: [
+    { dayIndex: 0, state: 'missed' },
+    { dayIndex: 1, state: 'missed' },
+    { dayIndex: 2, state: 'practised' },
+    { dayIndex: 3, state: 'practised' },
+    { dayIndex: 4, state: 'practised' },
+    { dayIndex: 5, state: 'upcoming' },
+    { dayIndex: 6, state: 'upcoming' },
+  ],
   practicePhotoUrl: null,
   createdAt: '2026-12-25T14:00:00.000Z',
 };
@@ -1494,6 +1530,15 @@ export const fixtureShareCardRescue: ShareCardData = {
   sharerName: 'Riya',
   skillName: 'Guitar',
   beat: null,
+  week: [
+    { dayIndex: 0, state: 'practised' },
+    { dayIndex: 1, state: 'upcoming' },
+    { dayIndex: 2, state: 'upcoming' },
+    { dayIndex: 3, state: 'upcoming' },
+    { dayIndex: 4, state: 'upcoming' },
+    { dayIndex: 5, state: 'upcoming' },
+    { dayIndex: 6, state: 'upcoming' },
+  ],
   practicePhotoUrl: null,
   createdAt: '2026-12-28T15:20:00.000Z',
 };

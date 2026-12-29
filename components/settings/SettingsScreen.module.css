@@ -782,6 +782,34 @@
     display: none;
   }
 
+  .doodleLeaf {
+    top: 62vh;
+    left: 4px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .doodleRosette {
+    top: 34vh;
+    right: 4px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .doodleStarOne {
+    top: 92px;
+    right: 8px;
+    width: 20px;
+    height: 20px;
+  }
+
+  .doodleStarTwo {
+    top: 52vh;
+    left: 6px;
+    width: 16px;
+    height: 16px;
+  }
+
   .pageHead {
     margin-top: 0;
   }

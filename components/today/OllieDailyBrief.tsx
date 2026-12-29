@@ -152,7 +152,7 @@ export function OllieDailyBrief({ displayName, today, skillName, preview = false
               ? 'Ollie is speaking…'
               : loading
                 ? 'Ollie is thinking…'
-                : 'Your daily brief'}
+                : "Ollie's daily brief"}
           </p>
         </div>
         {brief.audioUrl ? (

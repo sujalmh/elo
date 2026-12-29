@@ -1,12 +1,8 @@
+import type { ShareCardWeekDay, ShareCardWeekState } from '@/lib/contracts';
 import styles from './ShareCardWeekStrip.module.css';
 
-export type ShareCardWeekDayState = 'practised' | 'missed' | 'rest' | 'upcoming';
-
-export interface ShareCardWeekDay {
-  /** 0 = Monday ... 6 = Sunday. */
-  dayIndex: 0 | 1 | 2 | 3 | 4 | 5 | 6;
-  state: ShareCardWeekDayState;
-}
+export type { ShareCardWeekDay } from '@/lib/contracts';
+export type ShareCardWeekDayState = ShareCardWeekState;
 
 export interface ShareCardWeekStripProps {
   /** Seven-day (Mon to Sun) summary from the share card / receipt; renders nothing when absent. */

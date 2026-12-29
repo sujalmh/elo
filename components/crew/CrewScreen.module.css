@@ -1839,6 +1839,55 @@ main > .section:nth-of-type(n + 6) {
   min-width: 0;
 }
 
+/* On phones and tablets keep the mobile-first reading order: updates, streak, board, ladder, feed. */
+@media (max-width: 1023px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .railCol,
+  .mainCol {
+    display: contents;
+  }
+
+  .layout > .hero {
+    order: 0;
+  }
+
+  .layout [data-testid='crew-updates-section'] {
+    order: 1;
+  }
+
+  .layout [data-testid='crew-streak'] {
+    order: 2;
+  }
+
+  .layout [data-testid='crew-board'] {
+    order: 3;
+  }
+
+  .layout [data-testid='crew-ladder'] {
+    order: 4;
+  }
+
+  .layout [data-testid='crew-feed'] {
+    order: 5;
+  }
+
+  .layout [data-testid='crew-activities'] {
+    order: 6;
+  }
+
+  .layout [data-testid='crew-members'] {
+    order: 7;
+  }
+
+  .layout [data-testid='crew-invite'] {
+    order: 8;
+  }
+}
+
 .updatesDeck {
   margin-top: 12px;
   max-width: 100%;
@@ -1991,12 +2040,9 @@ main > .section:nth-of-type(n + 6) {
   .railCol {
     grid-column: 2;
     grid-row: 2;
-    position: sticky;
-    top: 24px;
-    max-height: calc(100dvh - 48px);
-    overflow-y: auto;
-    padding: 2px 6px 12px 2px;
-    scrollbar-width: thin;
+    position: static;
+    overflow: visible;
+    padding: 0;
   }
 
   .mainCol > .section:first-child,

@@ -360,6 +360,7 @@
 .footText > span {
   display: flex;
   flex-wrap: wrap;
+  column-gap: 3px;
   font-family: var(--font-ui, system-ui, sans-serif);
   font-weight: 600;
   font-size: 9.5px;

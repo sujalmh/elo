@@ -9,6 +9,7 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
 import { PracticeArch } from '@/components/brand/PracticeArch';
 import { ProofFive } from '@/components/proof/ProofFive';
+import { ShareCardWeekStrip } from '@/components/proof/ShareCardWeekStrip';
 import { Seal } from '@/components/ui/Seal';
 import { Ribbon } from '@/components/ui/Ribbon';
 import { ButtonLink } from '@/components/ui/Button';
@@ -273,6 +274,8 @@ function CardScreen({ card }: { card: ShareCardData }) {
                 </div>
               ) : null}
 
+              <ShareCardWeekStrip week={card.week} className={styles.cardWeekStrip} label="This week" />
+
               <div className={styles.factRow}>
                 <span className={styles.fact}>{streakLabel}</span>
                 {card.beat ? (
@@ -288,6 +291,9 @@ function CardScreen({ card }: { card: ShareCardData }) {
                   <span className={styles.issuedNo}>Proof Day {dateLabel}</span>
                 </div>
                 <CardBarcode className={styles.barcode} />
+              </div>
+              <div className={styles.cardBrandRow}>
+                <Wordmark tone="ink" className={styles.cardBrandWordmark} />
               </div>
             </article>
           </div>

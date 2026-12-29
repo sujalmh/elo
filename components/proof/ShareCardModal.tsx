@@ -15,14 +15,8 @@ import {
 } from '@/lib/contracts';
 import { buildShareCardText } from '@/lib/domain/shareCard';
 import { ShareCardArtwork } from './ShareCardArtwork';
-import type { ShareCardWeekDay } from './ShareCardWeekStrip';
 import styles from './Receipt.module.css';
 import statusStyles from './ShareCardModal.module.css';
-
-/** Additive receipt/share-preview fields supplied by the share-card week strip contract. */
-type ShareCardWeekFields = {
-  week?: ShareCardWeekDay[] | null;
-};
 
 export interface ShareCardModalProps {
   open: boolean;
@@ -184,7 +178,7 @@ export function ShareCardModal({
   const grid = proof.grid ?? EMPTY_GRID;
   const uncertain = proof.uncertain ?? null;
   const existingCard = receipt.share.card;
-  const receiptWeek = (receipt as ReceiptResponse & ShareCardWeekFields).week ?? null;
+  const receiptWeek = receipt.week ?? null;
 
   const savedQuote = existingCard?.preview?.quote?.trim() ?? '';
   const initial = useMemo(() => {
@@ -270,9 +264,7 @@ export function ShareCardModal({
   const effectiveSkillVisible = skillVisible && skillAvailable;
   const shownSkill = effectiveSkillVisible ? skillName : null;
   const beat = savedPreview?.beat ?? null;
-  const previewWeek =
-    (savedPreview as (NonNullable<ShareCardResponse['preview']> & ShareCardWeekFields) | null)
-      ?.week ?? null;
+  const previewWeek = savedPreview?.week ?? null;
   const week = previewWeek ?? receiptWeek;
 
   /* Save the card (real mode) whenever the modal is open and the selection changes. */
@@ -735,7 +727,7 @@ export function ShareCardModal({
             disabled={!canShareImage}
             data-testid="share-image"
           >
-            {imageBusy === 'share' ? 'Sharing?' : 'Share image'}
+            {imageBusy === 'share' ? 'Sharing…' : 'Share image'}
           </Button>
           <Button
             variant="secondary"
@@ -745,7 +737,7 @@ export function ShareCardModal({
             disabled={!canShareImage}
             data-testid="share-download"
           >
-            {imageBusy === 'download' ? 'Saving?' : 'Download image'}
+            {imageBusy === 'download' ? 'Saving…' : 'Download image'}
           </Button>
           <div className={styles.modalLinks}>
             <Button

@@ -7,6 +7,7 @@ import { Ribbon } from '@/components/ui/Ribbon';
 import { Seal } from '@/components/ui/Seal';
 import { Owl } from '@/components/brand/Owl';
 import { PracticeArch } from '@/components/brand/PracticeArch';
+import { Wordmark } from '@/components/brand/Wordmark';
 import {
   API,
   CHECK_KEYS,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/contracts';
 import { ProofFive } from './ProofFive';
 import { Barcode, ShareCardModal, padIssue } from './ShareCardModal';
+import { ShareCardWeekStrip } from './ShareCardWeekStrip';
 import styles from './Receipt.module.css';
 
 export interface ReceiptScreenProps {
@@ -315,18 +317,23 @@ function CardFooter({
   issueNo: number;
 }) {
   return (
-    <div className={styles.cardFooter}>
-      <div className={styles.issued}>
-        <span className={styles.owlStamp}>
-          <Owl variant="stamp" title="" />
-        </span>
-        <div className={styles.issuedText}>
-          <span className={styles.issuedMain}>Issued to {profileName}</span>
-          <span className={styles.issuedNo}>No. {padIssue(issueNo)}</span>
+    <>
+      <div className={styles.cardFooter}>
+        <div className={styles.issued}>
+          <span className={styles.owlStamp}>
+            <Owl variant="stamp" title="" />
+          </span>
+          <div className={styles.issuedText}>
+            <span className={styles.issuedMain}>Issued to {profileName}</span>
+            <span className={styles.issuedNo}>No. {padIssue(issueNo)}</span>
+          </div>
         </div>
+        <Barcode className={styles.barcode} />
       </div>
-      <Barcode className={styles.barcode} />
-    </div>
+      <div className={styles.cardBrandRow}>
+        <Wordmark tone="ink" className={styles.cardBrandWordmark} />
+      </div>
+    </>
   );
 }
 
@@ -467,6 +474,7 @@ export function ReceiptScreen({
               <p className={styles.crewmateLine}>One Crew-mate can confirm this proof.</p>
             </div>
             <ProofFive pending animate={false} className={styles.cardFive} />
+            <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
             <div className={styles.crewmateFoot}>
               <span className={styles.issuedNo}>No. {padIssue(proof.issueNo)}</span>
               <Barcode className={styles.barcode} />
@@ -619,6 +627,8 @@ export function ReceiptScreen({
               </p>
             </div>
           ) : null}
+
+          <ShareCardWeekStrip week={receipt.week} className={styles.cardWeekStrip} label="This week" />
 
           <CardFooter profileName={profileName} issueNo={proof.issueNo} />
         </CardShell>

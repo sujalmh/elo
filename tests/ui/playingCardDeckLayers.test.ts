@@ -12,8 +12,10 @@ import {
   deckFrontWrapPose,
   deckFrontWrapTrack,
   deckInterpolatePose,
+  deckLayer1WrapPose,
   deckLayerForIndex,
   deckLayerForOffset,
+  deckLeanedLayer1Pose,
   deckOffset,
   deckOpenFrontPose,
   deckRestPoseForLayer,
@@ -140,7 +142,11 @@ describe('PlayingCardDeck role mapping and z-order', () => {
     expect(next2.pose.coverOpacity).toBe(0);
 
     const back3 = deckCardVisual(2, 0, 3, { phase: 'drag', progress: 1, width });
-    expectPoseClose(back3.pose, DECK_POSES.layer1);
+    expectPoseClose(back3.pose, deckLeanedLayer1Pose(width));
+    expect(back3.pose.translateX).toBeCloseTo(width * DECK_OPEN_FRONT.translateXFactor, 5);
+    expect(back3.pose.translateY).toBe(DECK_POSES.layer1.translateY);
+    expect(back3.pose.scale).toBe(DECK_POSES.layer1.scale);
+    expect(back3.pose.rotate).toBe(DECK_POSES.layer1.rotate);
     expect(back3.pose.coverOpacity).toBe(1);
   });
 });
@@ -221,14 +227,14 @@ describe('PlayingCardDeck open front pose, de-ghosted cover and wrap arc', () =>
       expect(enter.coverOpacity).toBe(1);
 
       const peek = deckWrapPose(layer, WIDTH, 0.28);
-      expect(peek.translateX).toBeCloseTo((layer === 1 ? 0.48 : 0.52) * WIDTH, 5);
+      expect(peek.translateX).toBeCloseTo(0.48 * WIDTH, 5);
       expect(peek.translateY).toBeCloseTo(-18, 5);
       expect(peek.rotate).toBeCloseTo(8, 5);
       expect(peek.opacity).toBe(1);
       expect(peek.coverOpacity).toBe(1);
 
       const hold = deckWrapPose(layer, WIDTH, 0.62);
-      expect(hold.translateX).toBeCloseTo((layer === 1 ? 0.46 : 0.51) * WIDTH, 5);
+      expect(hold.translateX).toBeCloseTo(0.46 * WIDTH, 5);
       expect(hold.translateY).toBeCloseTo(-6, 5);
       expect(hold.rotate).toBeCloseTo(5, 5);
       expect(hold.opacity).toBe(1);
@@ -253,6 +259,70 @@ describe('PlayingCardDeck open front pose, de-ghosted cover and wrap arc', () =>
       expect(DECK_WRAP_PROGRESS_STOPS[2] - DECK_WRAP_PROGRESS_STOPS[1]).toBeGreaterThanOrEqual(0.3);
       expect(deckSamplePoseTrack(track, 0.5).opacity).toBe(1);
     }
+    // Layer-2 wrapped cards use the same (or smaller) right-shift factors as layer 1.
+    expect(deckWrapPose(2, WIDTH, 0.28).translateX).toBeLessThanOrEqual(
+      deckWrapPose(1, WIDTH, 0.28).translateX,
+    );
+    expect(deckWrapPose(2, WIDTH, 0.62).translateX).toBeLessThanOrEqual(
+      deckWrapPose(1, WIDTH, 0.62).translateX,
+    );
+  });
+
+  it('keeps layer 1 leaned with the front through drag and wrap for 3+ cards', () => {
+    for (const count of [3, 4, 5]) {
+      for (const progress of [0, 0.3, 0.62, 1]) {
+        const front = deckCardVisual(1, 1, count, {
+          phase: 'wrap',
+          wrapProgress: progress,
+          width: WIDTH,
+        });
+        const layer1 = deckCardVisual(2, 1, count, {
+          phase: 'wrap',
+          wrapProgress: progress,
+          width: WIDTH,
+        });
+        expect(layer1.role).toBe('next');
+        expect(layer1.pose.translateX).toBeCloseTo(front.pose.translateX, 5);
+        expect(layer1.pose.translateX).toBeCloseTo(deckFrontWrapPose(WIDTH, progress).translateX, 5);
+        expect(layer1.pose.translateX).toBeCloseTo(deckLayer1WrapPose(WIDTH, progress).translateX, 5);
+        expect(layer1.pose.translateY).toBe(DECK_POSES.layer1.translateY);
+        expect(layer1.pose.scale).toBe(DECK_POSES.layer1.scale);
+        expect(layer1.pose.rotate).toBe(DECK_POSES.layer1.rotate);
+        expect(layer1.pose.opacity).toBe(1);
+        expect(layer1.pose.coverOpacity).toBe(1);
+      }
+      expectPoseClose(
+        deckCardVisual(2, 1, count, { phase: 'wrap', wrapProgress: 0, width: WIDTH }).pose,
+        deckLeanedLayer1Pose(WIDTH),
+      );
+      expectPoseClose(
+        deckCardVisual(2, 1, count, { phase: 'wrap', wrapProgress: 1, width: WIDTH }).pose,
+        DECK_POSES.layer1,
+      );
+    }
+  });
+
+  it('keeps the wrapped medallion inside the exposed right window on 3+ card geometry', () => {
+    const width = 362;
+    const screenWidth = width + 40;
+    const gutter = 20;
+    const half = width / 2;
+    const open = deckOpenFrontPose(width);
+    const leaned = deckLeanedLayer1Pose(width);
+    expect(leaned.translateX).toBeCloseTo(open.translateX, 5);
+
+    // Boss geometry: layer-1 right edge ≈ 20 + 181 + 0.48*362 − 36 ≈ 339 at the open lean.
+    const layer1OpenRight = gutter + half + half * leaned.scale + leaned.translateX;
+    expect(screenWidth - layer1OpenRight).toBeGreaterThanOrEqual(60);
+
+    for (const progress of [0.28, 0.62]) {
+      const wrapped = deckWrapPose(2, width, progress);
+      const layer1 = deckLayer1WrapPose(width, progress);
+      const layer1Right = gutter + half + half * layer1.scale + layer1.translateX;
+      const medallionCenter = gutter + half + wrapped.translateX;
+      expect(medallionCenter - 16).toBeGreaterThan(layer1Right);
+      expect(medallionCenter + 16).toBeLessThan(screenWidth);
+    }
   });
 
   it('keeps the new front leaned during the wrap peek/hold, then centers it', () => {
@@ -274,15 +344,18 @@ describe('PlayingCardDeck open front pose, de-ghosted cover and wrap arc', () =>
 });
 
 describe('PlayingCardDeck 4+ card drag continuity', () => {
-  it('animates offset 2 (preLayer1) hidden → layer1 and offset count-1 (fadingBack) layer2 → hidden', () => {
+  const WIDTH = 320;
+
+  it('animates offset 2 (preLayer1) hidden → leaned layer1 and offset count-1 (fadingBack) layer2 → hidden', () => {
     for (const count of [4, 5]) {
-      const pre = deckCardVisual(2, 0, count, { phase: 'drag', progress: 0 });
+      const pre = deckCardVisual(2, 0, count, { phase: 'drag', progress: 0, width: WIDTH });
       expect(pre.role).toBe('preLayer1');
       expectPoseClose(pre.pose, DECK_POSES.hidden);
       expect(pre.pose.opacity).toBe(0);
 
-      const preEnd = deckCardVisual(2, 0, count, { phase: 'drag', progress: 1 });
-      expectPoseClose(preEnd.pose, DECK_POSES.layer1);
+      const preEnd = deckCardVisual(2, 0, count, { phase: 'drag', progress: 1, width: WIDTH });
+      expectPoseClose(preEnd.pose, deckLeanedLayer1Pose(WIDTH));
+      expect(preEnd.pose.translateX).toBeCloseTo(WIDTH * DECK_OPEN_FRONT.translateXFactor, 5);
       expect(preEnd.pose.opacity).toBe(1);
       expect(preEnd.pose.coverOpacity).toBe(1);
 
@@ -337,12 +410,18 @@ describe('PlayingCardDeck promote + wrap continuity (counts 2–5)', () => {
         expect(before[index].pose.coverOpacity).toBeCloseTo(after[index].pose.coverOpacity, 5);
       }
 
-      // The card that becomes layer1 is at the exact layer1 rest pose covered.
+      // The card that becomes layer1 is at the exact leaned layer1 pose covered at wrap start.
       if (count >= 3) {
         const nextLayer = after[(2) % count];
         expect(nextLayer.role).toBe('next');
-        expectPoseClose(nextLayer.pose, DECK_POSES.layer1);
+        expectPoseClose(nextLayer.pose, deckLeanedLayer1Pose(WIDTH));
         expect(nextLayer.pose.coverOpacity).toBe(1);
+        const nextLayerSettled = deckCardVisual(2, 1, count, {
+          phase: 'wrap',
+          wrapProgress: 1,
+          width: WIDTH,
+        });
+        expectPoseClose(nextLayerSettled.pose, DECK_POSES.layer1);
       }
 
       // Old offset count-1 is invisible/hidden after promote on 4+ cards.
@@ -426,8 +505,36 @@ describe('PlayingCardDeck promote + wrap continuity (counts 2–5)', () => {
     expect(deckRestPoseForLayer(1)).toEqual(DECK_POSES.layer1);
     expect(deckRestPoseForLayer(2)).toEqual(DECK_POSES.layer2);
     expect(deckRestPoseForLayer(3)).toEqual(DECK_POSES.hidden);
-    expect(deckDragEndpoints('preLayer1')).toEqual({ from: DECK_POSES.hidden, to: DECK_POSES.layer1 });
+    expect(deckDragEndpoints('preLayer1', 300).to).toEqual(deckLeanedLayer1Pose(300));
+    expect(deckDragEndpoints('back', 300).to).toEqual(deckLeanedLayer1Pose(300));
     expect(deckDragEndpoints('fadingBack')).toEqual({ from: DECK_POSES.layer2, to: DECK_POSES.hidden });
     expect(deckDragEndpoints('next', 300).to).toEqual(deckOpenFrontPose(300));
+  });
+
+  it('keeps the 2-card wrap path on layer 1 with the approved waypoints', () => {
+    const width = 320;
+    const wrappedPeek = deckCardVisual(0, 1, 2, {
+      phase: 'wrap',
+      wrapped: true,
+      wrapProgress: 0.28,
+      width,
+    });
+    expect(wrappedPeek.layer).toBe(1);
+    expect(wrappedPeek.pose.translateX).toBeCloseTo(0.48 * width, 5);
+    expect(wrappedPeek.pose.translateY).toBeCloseTo(-18, 5);
+    expect(wrappedPeek.pose.rotate).toBeCloseTo(8, 5);
+    const wrappedHold = deckCardVisual(0, 1, 2, {
+      phase: 'wrap',
+      wrapped: true,
+      wrapProgress: 0.62,
+      width,
+    });
+    expect(wrappedHold.pose.translateX).toBeCloseTo(0.46 * width, 5);
+    expect(wrappedHold.pose.translateY).toBeCloseTo(-6, 5);
+    expect(wrappedHold.pose.rotate).toBeCloseTo(5, 5);
+    expectPoseClose(
+      deckCardVisual(1, 0, 2, { phase: 'drag', progress: 1, width }).pose,
+      deckOpenFrontPose(width),
+    );
   });
 });

@@ -55,8 +55,8 @@ export interface PlayingCardDeckProps<T> {
  *      after its content could ghost); next card scales up (card-back kept opaque until the
  *      leaving card is clear, then resolves to its face) and ends leaned slightly left.
  *   1. Fling: front leaves left while the next card reaches the open front pose.
- *   2. Wrap: the new front settles from the open pose to centered rest while the swiped card
- *      arcs in from the right behind the leaned front (waypoint track) and tucks to its exact
+ *   2. Wrap: the new front and layer 1 settle from the leaned/open poses to rest while the
+ *      swiped card arcs in from the right behind them (waypoint track) and tucks to its exact
  *      rest pose on the back layer.
  *
  * Card content is never remounted: every card keeps the same wrappers for its whole life;
@@ -428,13 +428,27 @@ export function PlayingCardDeck<T>({
       coverOpacity = 1;
     } else if (wrapping) {
       /* Non-wrapped cards sit at their new-order rest poses while the swiped card wraps in.
-         These match every card's phase-1 progress-1 pose exactly (continuity at promote). */
+         Layer 1 also follows the front's horizontal track out of the open lean (so it stays
+         out of the wrapped card's way and lands exactly on layer-1 rest at wrapProgress 1). */
       const rest = deckRestPoseForLayer(layer);
-      transform = [
-        { translateY: rest.translateY },
-        { scale: rest.scale },
-        { rotate: `${rest.rotate}deg` },
-      ];
+      transform =
+        role === 'next'
+          ? [
+              {
+                translateX: wrapProgress.interpolate({
+                  inputRange: frontWrapInput,
+                  outputRange: [...frontWrapTrack.translateX],
+                }),
+              },
+              { translateY: rest.translateY },
+              { scale: rest.scale },
+              { rotate: `${rest.rotate}deg` },
+            ]
+          : [
+              { translateY: rest.translateY },
+              { scale: rest.scale },
+              { rotate: `${rest.rotate}deg` },
+            ];
       opacity = rest.opacity;
       coverOpacity = rest.coverOpacity;
     } else {

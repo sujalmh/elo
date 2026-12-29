@@ -171,6 +171,7 @@ export function ShareCardModal({
   const copiedTimerRef = useRef<number | null>(null);
   const requestSeqRef = useRef(0);
   const immediateSaveRef = useRef(false);
+  const savedKeyRef = useRef<string | null>(null);
 
   const proof = receipt.proof;
   const candidates = receipt.share.candidates;
@@ -198,7 +199,9 @@ export function ShareCardModal({
 
   const [selectedIndex, setSelectedIndex] = useState<number | null>(initial.index);
   const [customText, setCustomText] = useState(initial.custom);
-  const [skillVisible, setSkillVisible] = useState(true);
+  const [skillVisible, setSkillVisible] = useState(
+    () => !existingCard || Boolean(existingCard.preview?.skillName),
+  );
   const [copied, setCopied] = useState<'text' | 'link' | null>(null);
   const [cardUrl, setCardUrl] = useState<string>(existingCard?.url ?? '');
   const [cardText, setCardText] = useState<string>(existingCard?.text ?? '');
@@ -290,6 +293,31 @@ export function ShareCardModal({
       return undefined;
     }
 
+    /* Skip a redundant POST when this exact card was already saved this session, or when
+       the stored card already matches the initial quote and skill visibility. */
+    const key = JSON.stringify([proof.id, quote, customMode, effectiveSkillVisible]);
+    if (savedKeyRef.current === key) {
+      requestSeqRef.current += 1;
+      setSaving('ready');
+      setError(null);
+      return undefined;
+    }
+    const existingQuote = existingCard?.preview?.quote?.trim() ?? '';
+    const existingSkill = existingCard?.preview?.skillName ?? null;
+    const expectedSkill = effectiveSkillVisible ? skillName : null;
+    if (
+      existingCard?.url &&
+      existingCard.preview &&
+      existingQuote === quote.trim() &&
+      existingSkill === expectedSkill
+    ) {
+      savedKeyRef.current = key;
+      requestSeqRef.current += 1;
+      setSaving('ready');
+      setError(null);
+      return undefined;
+    }
+
     const seq = ++requestSeqRef.current;
     setSaving('saving');
     setError(null);
@@ -336,6 +364,7 @@ export function ShareCardModal({
           setCardUrl(data.url);
           setCardText(typeof data.text === 'string' ? data.text : '');
           setSavedPreview(data.preview ?? null);
+          savedKeyRef.current = key;
           setSaving('ready');
           setError(null);
         } catch {
@@ -357,6 +386,10 @@ export function ShareCardModal({
     effectiveSkillVisible,
     retryNonce,
     existingCard?.cardId,
+    existingCard?.url,
+    existingCard?.preview?.quote,
+    existingCard?.preview?.skillName,
+    skillName,
   ]);
 
   const localShareText = buildShareCardText({
@@ -440,6 +473,12 @@ export function ShareCardModal({
   const saveCardNow = async (): Promise<boolean> => {
     if (!quoteValid) return false;
     if (preview) return true;
+    const key = JSON.stringify([proof.id, quote, customMode, effectiveSkillVisible]);
+    if (savedKeyRef.current === key) {
+      setSaving('ready');
+      setError(null);
+      return true;
+    }
     const seq = ++requestSeqRef.current;
     setSaving('saving');
     setError(null);
@@ -476,6 +515,7 @@ export function ShareCardModal({
       setCardUrl(data.url);
       setCardText(typeof data.text === 'string' ? data.text : '');
       setSavedPreview(data.preview ?? null);
+      savedKeyRef.current = key;
       setSaving('ready');
       setError(null);
       return true;
@@ -488,8 +528,13 @@ export function ShareCardModal({
   };
 
   const captureCardBlob = async (): Promise<Blob> => {
-    const saved = await saveCardNow();
-    if (!saved) throw new Error('save failed');
+    if (!preview) {
+      const key = JSON.stringify([proof.id, quote, customMode, effectiveSkillVisible]);
+      if (savedKeyRef.current !== key) {
+        const saved = await saveCardNow();
+        if (!saved) throw new Error('save failed');
+      }
+    }
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       try {
         await document.fonts.ready;

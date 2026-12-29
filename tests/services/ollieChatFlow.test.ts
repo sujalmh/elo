@@ -288,7 +288,7 @@ describe('Ollie chat service flows', () => {
     );
     const response = await handleOllieChat(
       USER_ID,
-      { surface: 'coach', messages: [{ role: 'user', content: 'I practised guitar' }] },
+      { surface: 'coach', messages: [{ role: 'user', content: 'Set my plan to 8 pm please' }] },
       ADMIN,
     );
     expect(response.reply).toBe(UNBACKED_ACTION_FALLBACK_REPLY);
@@ -296,6 +296,46 @@ describe('Ollie chat service flows', () => {
     expect(synthesizeMock).toHaveBeenCalledWith(
       expect.objectContaining({ text: UNBACKED_ACTION_FALLBACK_REPLY }),
     );
+  });
+
+  it('logs a clear practice report deterministically when the model omits the action', async () => {
+    callChatJsonMock.mockResolvedValue(
+      modelOk({
+        reply: 'Nice, that sounds like solid practice.',
+        suggestions: ['Want me to log it?', 'What next?'],
+        action: null,
+      }),
+    );
+    const response = await handleOllieChat(
+      USER_ID,
+      { surface: 'coach', messages: [{ role: 'user', content: 'Did the daily temperatures problem using stack.' }] },
+      ADMIN,
+    );
+    expect(createCheckinMock).toHaveBeenCalledWith(
+      USER_ID,
+      { skillId: 'skill-guitar', minutes: 20, note: 'Did the daily temperatures problem using stack.' },
+      ADMIN,
+      expect.any(Date),
+    );
+    expect(response.actions).toEqual([{ type: 'log_practice', detail: 'Logged 20 min of Guitar today.' }]);
+    expect(response.reply).toBe('Logged 20 min of Guitar today.');
+    expect(response.suggestions).not.toContain('Want me to log it?');
+    expect(synthesizeMock).toHaveBeenCalledWith(expect.objectContaining({ text: 'Logged 20 min of Guitar today.' }));
+  });
+
+  it('does not log status questions or negated practice reports', async () => {
+    for (const message of ['Did I practise today?', "I didn't practise today.", 'Should I log it?']) {
+      callChatJsonMock.mockResolvedValueOnce(
+        modelOk({ reply: 'Nothing logged yet today.', suggestions: ['Okay', 'What next?'], action: null }),
+      );
+      const response = await handleOllieChat(
+        USER_ID,
+        { surface: 'coach', messages: [{ role: 'user', content: message }] },
+        ADMIN,
+      );
+      expect(createCheckinMock, message).not.toHaveBeenCalled();
+      expect(response.actions, message).toEqual([]);
+    }
   });
 
   it('applies log_practice and allows the model logged reply only on success', async () => {

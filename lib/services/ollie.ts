@@ -181,7 +181,7 @@ async function handleOnboardingChat(params: {
       },
       schemaName: ONBOARDING_SCHEMA_NAME,
       schema: ONBOARDING_SCHEMA,
-      maxTokens: 500,
+      maxTokens: 800,
       temperature: 0.4,
       timeoutMs: 10_000,
       deadlineMs: 21_000,
@@ -506,7 +506,8 @@ export async function applyOllieAction(params: {
         return { type: 'set_focus', detail: `Focus set for ${matched.skill.name}.` };
       }
       case 'log_practice': {
-        const matched = matchShelfSkill(action.skillName, shelf) ?? target;
+        const matched = resolve(action.skillName);
+        if (!matched) return { type: 'error', detail: SKILL_MISMATCH_DETAIL };
         const requestedMinutes = action.minutesTarget;
         const minutes =
           typeof requestedMinutes === 'number' &&
@@ -548,55 +549,181 @@ export async function applyOllieAction(params: {
 }
 
 export const UNBACKED_ACTION_FALLBACK_REPLY =
-  "I can't save that from chat yet. Tell me the skill and minutes, or use Log practice to record it.";
+  "I haven't saved that yet. Tell me the skill and minutes to log, or what you want to change.";
 
-const COMPLETION_WORDS = 'logged|saved|recorded|noted|marked|scheduled|added|updated|changed|set|done';
+const LOG_CLAIM_WORDS = 'logged|saved|recorded|noted|marked';
+const MUTATION_CLAIM_WORDS = 'scheduled|added|updated|changed|set|moved|switched|removed';
+const COMPLETION_WORDS = `${LOG_CLAIM_WORDS}|${MUTATION_CLAIM_WORDS}`;
+
+const LOG_CLAIM_RE = new RegExp(`\\b(?:${LOG_CLAIM_WORDS})\\b`, 'i');
 const COMPLETION_CLAIM_PATTERNS: readonly RegExp[] = [
-  new RegExp(`\\bI(?:'ve| have| just| already|'d)?\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
-  new RegExp(`\\b(?:have|has|had)\\s+(?:just\\s+|already\\s+)?(?:${COMPLETION_WORDS})\\b`, 'i'),
-  new RegExp(`\\b(?:that's|it's|it is|that is|now|already|all)\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
-  new RegExp(`\\b(?:is|are|was|were|has been|have been)\\s+(?:${COMPLETION_WORDS})\\b`, 'i'),
-  new RegExp(`(?:^|[.!?]\\s+)(?:${COMPLETION_WORDS})\\b`, 'i'),
-  new RegExp(`\\b(?:${COMPLETION_WORDS})\\s*[.!]?\\s*$`, 'i'),
-  /\byou(?:'re| are)\s+all set\b/i,
+  // First-person claims: "I've logged that", "I saved it", "I just updated your plan".
+  new RegExp(`\\bI(?:'ve| have| just| already|'d)?\\s+(?:(?:just|already)\\s+)?(?:${COMPLETION_WORDS})\\b`, 'i'),
+  // Demonstrative/state claims: "That's logged for today", "It's set", "All done".
+  new RegExp(`\\b(?:that's|it's|it is|that is|now)\\s+(?:${COMPLETION_WORDS}|done)\\b`, 'i'),
+  // "Already logged/saved/..." (allowed by the caller when a grounded log exists).
+  new RegExp(`\\balready\\s+(?:${LOG_CLAIM_WORDS})\\b`, 'i'),
+  // Passive log state: "Practice is logged", "It was recorded" (grounded check in caller).
+  new RegExp(`\\b(?:is|are|was|were|has been|have been)\\s+(?:${LOG_CLAIM_WORDS})\\b`, 'i'),
+  // Verb + object: "Logged your practice", "Updated your plan", "Saved that".
+  new RegExp(`\\b(?:${COMPLETION_WORDS})\\s+(?:your|that|it|this|today'?s?|the)\\b`, 'i'),
+  // Sentence-opening or standalone confirmations: "Done.", "Well done." is excluded ("well" leads).
+  new RegExp(`(?:^|[.!?]\\s+)(?:${COMPLETION_WORDS}|done)\\b`, 'i'),
+  // "Made it 20 minutes." (sentence-opening only; "you made a mistake" stays untouched).
+  /(?:^|[.!?]\s+)made\s+(?:it|your|that)\b/i,
+  // End-of-sentence claims: "Practice recorded.", "Plan updated." (bare "set"/"done" excluded
+  // so descriptive lines like "Your plan is set for 7 pm." and "Well done." are not touched).
+  new RegExp(`\\b(?:${LOG_CLAIM_WORDS}|scheduled|added|updated|changed|moved|switched|removed)\\s*[.!]?\\s*$`, 'i'),
+  /^\s*(?:all\s+(?:set|done)|done)\s*[.!]*\s*$/i,
 ];
 
-/** True when a reply claims an app action completed (used only when no action was applied). */
-export function replyClaimsCompletedAction(reply: string): boolean {
-  if (typeof reply !== 'string' || !reply.trim()) return false;
-  return COMPLETION_CLAIM_PATTERNS.some((pattern) => pattern.test(reply));
+export interface GuardContext {
+  /** True when the target skill already has a practice log today. */
+  targetLogged?: boolean;
+  /** Shelf skill names that already have a practice log today. */
+  loggedSkillNames?: string[];
+  /** All shelf skill names (used to tell which skill a reply talks about). */
+  skillNames?: string[];
 }
+
+/** True when a reply claims an app action completed (used only when no action was applied). */
+export function replyClaimsCompletedAction(reply: string, context?: GuardContext): boolean {
+  if (typeof reply !== 'string' || !reply.trim()) return false;
+  if (!COMPLETION_CLAIM_PATTERNS.some((pattern) => pattern.test(reply))) return false;
+  // A reply that only talks about logging state which is already true in the DB is not a lie:
+  // e.g. "Yes, your Guitar practice is logged for today." when a log exists.
+  if (!LOG_CLAIM_RE.test(reply)) return true;
+  if (!context) return true;
+  const lower = reply.toLowerCase();
+  const logged = new Set((context.loggedSkillNames ?? []).map((name) => name.toLowerCase()));
+  const mentioned = (context.skillNames ?? []).filter((name) => name.length >= 2 && lower.includes(name.toLowerCase()));
+  if (mentioned.length > 0) return !mentioned.some((name) => logged.has(name.toLowerCase()));
+  return context.targetLogged !== true;
+}
+
+const ASK_TO_LOG_RE =
+  /\b(?:want me to|should i|shall i|would you like me to|do you want me to)\s+(?:log|save|record|add|note|mark)\b/i;
+const NEGATED_LOG_RE =
+  /\b(?:couldn't|could not|can't|cannot|unable to|didn't|did not|failed to)\s+(?:log|save|record|note|mark)\b/i;
 
 /**
  * Truthfulness guard applied after action application and before TTS.
  * - Failed action: replace with a truthful error line.
  * - log_practice already logged: replace with "You already logged <skill> today."
- * - Successful action (including log_practice): keep the model reply.
- * - No action: replace any completion claim with a deterministic fallback.
+ * - Successful action (including log_practice): keep the model reply unless it asks whether to
+ *   log / denies logging a practice that was just saved (then confirm with the saved detail).
+ * - No action: replace any unbacked completion claim with a deterministic fallback (replies that
+ *   only state an already-true, grounded log status are allowed).
  */
 export function guardCoachReply(params: {
   reply: string;
   action: OllieAction | null;
   summary: OllieActionSummary | null;
+  context?: GuardContext;
 }): string {
-  const { reply, action, summary } = params;
+  const { reply, action, summary, context } = params;
   if (summary) {
     if (summary.type === 'error') {
       const detail = summary.detail.trim();
       const prefix = action?.type === 'log_practice' ? "I couldn't log that practice." : "I couldn't save that change.";
-      return sanitizeReplyText(detail ? `${prefix} ${detail}` : prefix, prefix);
+      const alreadyPrefixed = /^(?:i\s+)?(?:couldn't|could not|can't|cannot)\b/i.test(detail);
+      const text = detail ? (alreadyPrefixed ? detail : `${prefix} ${detail}`) : prefix;
+      return sanitizeReplyText(text, prefix);
     }
     if (summary.type === 'log_practice') {
-      const alreadyMatch = /^Already logged (.+?) today\.?$/i.exec(summary.detail.trim());
+      const detail = summary.detail.trim();
+      const alreadyMatch = /^Already logged (.+?) today\.?$/i.exec(detail);
       if (alreadyMatch) {
         const skill = alreadyMatch[1].trim() || 'that skill';
         return sanitizeReplyText(`You already logged ${skill} today.`, 'You already logged that skill today.');
       }
+      const loggedMatch = /^Logged (\d+) min of (.+?) today\.?$/i.exec(detail);
+      const replyMinutes = /(\d{1,3})\s*(?:min|minutes)\b/i.exec(reply);
+      if (ASK_TO_LOG_RE.test(reply) || NEGATED_LOG_RE.test(reply)) {
+        return sanitizeReplyText(detail, detail || 'Logged that practice for today.');
+      }
+      /* Never let a confirmation quote the wrong number of minutes. */
+      if (loggedMatch && replyMinutes && Number(replyMinutes[1]) !== Number(loggedMatch[1])) {
+        return sanitizeReplyText(detail, detail);
+      }
+      return reply;
     }
     return reply;
   }
-  if (replyClaimsCompletedAction(reply)) return UNBACKED_ACTION_FALLBACK_REPLY;
+  if (replyClaimsCompletedAction(reply, context)) return UNBACKED_ACTION_FALLBACK_REPLY;
   return reply;
+}
+
+export interface PracticeLogHint {
+  minutesTarget: number | null;
+  note: string;
+}
+
+const LOG_COMMAND_RE = /^(?:please\s+|ok(?:ay)?\s+|so\s+)?(?:can you\s+|could you\s+)?(?:log|save|record)\b/i;
+const LOG_IT_RE = /\b(?:log|save|record)\s+(?:it|that|this)\b/i;
+const STATUS_QUESTION_START_RE =
+  /^\s*(?:did|do|does|have|has|had|can|could|should|will|would|is|are|was|were)\s+(?:i|you|we|they|he|she|it)\b/i;
+const PRACTICE_NEGATION_RE =
+  /\b(?:didn'?t|did not|haven'?t|have not|hasn'?t|has not|never|skipped|missed)\b|\bnot\s+(?:practi[cs]|do|done|log|complete|finish)/i;
+const PRACTICE_REPORT_RE =
+  /^\s*(?:so\s+|today\s+|just\s+)?(?:i\s+)?(?:just\s+|also\s+|finally\s+|already\s+)?(?:did|practi[cs]ed|completed|finished|worked on|worked out|studied|revised|read|wrote|solved|cooked|ran|walked|cycled|stretched|lifted|exercised|drew|sketched|meditated|learned|learnt)\b|\bi\s+(?:just\s+|already\s+)?(?:did|practi[cs]ed|completed|finished|worked on|worked out|studied|revised|read|wrote|solved|cooked|ran|walked|cycled|stretched|lifted|exercised|drew|sketched|meditated|learned|learnt)\b/i;
+
+function isLogCommand(text: string): boolean {
+  return LOG_COMMAND_RE.test(text) || LOG_IT_RE.test(text);
+}
+
+function minutesFromPracticeText(text: string): number | null {
+  const min = /(\d{1,3})\s*(?:min(?:ute)?s?)\b/i.exec(text);
+  if (min) {
+    const value = Number(min[1]);
+    return Number.isFinite(value) && value >= 5 && value <= 180 ? Math.round(value) : null;
+  }
+  const hours = /(\d(?:\.\d)?)\s*(?:hour|hr)s?\b/i.exec(text);
+  if (hours) {
+    const value = Math.round(Number(hours[1]) * 60);
+    return Number.isFinite(value) && value >= 5 && value <= 180 ? value : null;
+  }
+  if (/\bhalf an hour\b/i.test(text)) return 30;
+  if (/\ban hour\b/i.test(text)) return 60;
+  return null;
+}
+
+/**
+ * Deterministic safety net for clear practice reports ("Did the daily temperatures problem",
+ * "I practised guitar for 20 minutes", "Log it") when the model omitted the log_practice action.
+ * Conservative: questions about status, negations and plain questions return null.
+ */
+export function inferPracticeLogHint(messages: readonly OllieChatMessage[]): PracticeLogHint | null {
+  const userTexts = messages
+    .filter((message) => message && message.role === 'user' && typeof message.content === 'string')
+    .map((message) => message.content.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (userTexts.length === 0) return null;
+  const latest = userTexts[userTexts.length - 1];
+  const politeLogRequest =
+    /^(?:please\s+)?(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:log|save|record)\b/i.test(latest);
+  if (/\?\s*$/.test(latest) && !politeLogRequest) return null;
+  if (STATUS_QUESTION_START_RE.test(latest) && !politeLogRequest) return null;
+  if (PRACTICE_NEGATION_RE.test(latest)) return null;
+  const logCommand = isLogCommand(latest);
+  const report = PRACTICE_REPORT_RE.test(latest);
+  if (!logCommand && !report) return null;
+  let source = latest;
+  if (logCommand && !report) {
+    const previous = [...userTexts.slice(0, -1)]
+      .reverse()
+      .find((text) => !isLogCommand(text) && text.split(/\s+/).length >= 2);
+    if (!previous) return null;
+    source = previous;
+  } else if (logCommand && latest.split(/\s+/).length <= 8) {
+    const previous = [...userTexts.slice(0, -1)]
+      .reverse()
+      .find((text) => !isLogCommand(text) && text.split(/\s+/).length >= 2);
+    if (previous) source = previous;
+  }
+  const note = source.slice(0, OLLIE_LOG_NOTE_MAX).trim();
+  if (note.length < 3) return null;
+  return { minutesTarget: minutesFromPracticeText(source), note };
 }
 
 async function handleCoachChat(params: {
@@ -704,6 +831,25 @@ async function handleCoachChat(params: {
     action = null;
   }
 
+  /* Safety net: clear practice reports always log, even if the model forgot the action. */
+  let synthesizedLog = false;
+  if (!action) {
+    const hint = inferPracticeLogHint(messages);
+    if (hint) {
+      const latestUserText =
+        [...messages].reverse().find((message) => message.role === 'user' && typeof message.content === 'string')
+          ?.content ?? hint.note;
+      const matched = matchShelfSkill(hint.note, shelf) ?? matchShelfSkill(latestUserText, shelf);
+      action = {
+        type: 'log_practice',
+        ...(matched ? { skillName: matched.skill.name } : {}),
+        ...(hint.minutesTarget !== null ? { minutesTarget: hint.minutesTarget } : {}),
+        note: hint.note,
+      };
+      synthesizedLog = true;
+    }
+  }
+
   let actions: OllieActionSummary[] = [];
   let actionSummary: OllieActionSummary | null = null;
   if (action) {
@@ -711,7 +857,29 @@ async function handleCoachChat(params: {
     actionSummary = summary;
     actions = [{ type: summary.type, detail: summary.detail }];
   }
-  reply = guardCoachReply({ reply, action, summary: actionSummary });
+  const replyBeforeGuard = reply;
+  reply = guardCoachReply({
+    reply,
+    action,
+    summary: actionSummary,
+    context: {
+      targetLogged: state.today?.checkinLogged === true,
+      loggedSkillNames: state.shelf.filter((entry) => entry.checkinLogged === true).map((entry) => entry.name),
+      skillNames: state.shelf.map((entry) => entry.name),
+    },
+  });
+  if (
+    synthesizedLog &&
+    actionSummary?.type === 'log_practice' &&
+    !/^Already logged/i.test(actionSummary.detail)
+  ) {
+    reply = sanitizeReplyText(actionSummary.detail, actionSummary.detail);
+  }
+  /* If the guard replaced the model's reply, its old suggestions may contradict the new one. */
+  if (reply !== replyBeforeGuard) {
+    const safe = defaultCoachSuggestions(state);
+    suggestions = sanitizeSuggestions(safe, safe);
+  }
 
   const replyLanguage = replyLanguageFor(reply, request.messages, language);
   /* Brainstorm helpers (e.g. mobile "Ask Ollie for ideas") only need text: skipping Bulbul

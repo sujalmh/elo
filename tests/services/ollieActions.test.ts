@@ -12,6 +12,7 @@ import {
   UNBACKED_ACTION_FALLBACK_REPLY,
   applyOllieAction,
   guardCoachReply,
+  inferPracticeLogHint,
   replyClaimsCompletedAction,
 } from '@/lib/services/ollie';
 
@@ -260,6 +261,17 @@ describe('Ollie log_practice action', () => {
     );
   });
 
+  it('does not fall back to the target when a named skill is not on the shelf', async () => {
+    const deps = makeLogDeps();
+    const { result } = await runLog(
+      { type: 'log_practice', skillName: 'Cooking', minutesTarget: 20, note: 'Cooked dinner.' },
+      undefined,
+      deps,
+    );
+    expect(result).toEqual({ type: 'error', detail: "I couldn't match that skill on your shelf." });
+    expect(deps.createCheckin).not.toHaveBeenCalled();
+  });
+
   it('returns Already logged without creating a duplicate when already checked in', async () => {
     const deps = makeLogDeps(async () => {
       throw new AppError('already_checked_in', 'You already logged Guitar today.');
@@ -314,20 +326,50 @@ describe('Ollie truthfulness guard', () => {
       'Saved!',
       'Noted.',
       'Marked as done.',
-      'Your plan is scheduled for 7 pm.',
+      'Scheduled your plan for 7 pm.',
       'Added Workout.',
       'Updated your plan.',
       'Changed to 20 minutes.',
       'All set.',
       'Practice recorded.',
+      "That's logged for today.",
+      "Got it, Daily Temperatures with a stack. That's logged for today.",
     ]) {
-      expect(replyClaimsCompletedAction(reply)).toBe(true);
-      expect(guardCoachReply({ reply, action: null, summary: null })).toBe(UNBACKED_ACTION_FALLBACK_REPLY);
+      expect(replyClaimsCompletedAction(reply), reply).toBe(true);
+      expect(guardCoachReply({ reply, action: null, summary: null }), reply).toBe(UNBACKED_ACTION_FALLBACK_REPLY);
     }
-    expect(replyClaimsCompletedAction('Why did stack fit here? A stack fits because...')).toBe(false);
-    expect(guardCoachReply({ reply: 'Why did stack fit here? A stack fits.', action: null, summary: null })).toBe(
-      'Why did stack fit here? A stack fits.',
-    );
+    for (const reply of [
+      'Why did stack fit here? A stack fits because...',
+      'Well done!',
+      'Nicely done.',
+      'Your plan is set for 7:30 pm on weekdays.',
+      'Your plan is scheduled for 7 pm.',
+      'What have you done today?',
+      "You're all set for today's practice.",
+    ]) {
+      expect(replyClaimsCompletedAction(reply), reply).toBe(false);
+      expect(guardCoachReply({ reply, action: null, summary: null }), reply).toBe(reply);
+    }
+  });
+
+  it('allows grounded log-state replies when a real check-in exists for that skill', () => {
+    const context = {
+      targetLogged: true,
+      loggedSkillNames: ['Guitar'],
+      skillNames: ['Guitar', 'Python'],
+    };
+    expect(replyClaimsCompletedAction('Yes, your Guitar practice is logged for today.', context)).toBe(false);
+    expect(replyClaimsCompletedAction('Yes, it is already logged.', context)).toBe(false);
+    expect(replyClaimsCompletedAction('Your practice is logged for today.', context)).toBe(false);
+    expect(replyClaimsCompletedAction('Your Python practice is logged for today.', context)).toBe(true);
+    expect(replyClaimsCompletedAction("That's logged for today.", { ...context, targetLogged: false })).toBe(true);
+    expect(
+      replyClaimsCompletedAction('Your practice is logged for today.', {
+        targetLogged: false,
+        loggedSkillNames: [],
+        skillNames: ['Guitar'],
+      }),
+    ).toBe(true);
   });
 
   it('allows replies when the action succeeded (no false positive on update_plan Done)', () => {
@@ -346,6 +388,48 @@ describe('Ollie truthfulness guard', () => {
         summary: { type: 'log_practice', detail: 'Logged 20 min of LeetCode today.' },
       }),
     ).toBe('Logged that LeetCode practice for today.');
+  });
+
+  it('replaces a log_practice reply that asks whether to log instead of confirming', () => {
+    expect(
+      guardCoachReply({
+        reply: 'Nice, that core workout counts. Want me to log it under Workout for today?',
+        action: { type: 'log_practice', skillName: 'Workout', minutesTarget: 15 },
+        summary: { type: 'log_practice', detail: 'Logged 15 min of Workout today.' },
+      }),
+    ).toBe('Logged 15 min of Workout today.');
+    expect(
+      guardCoachReply({
+        reply: "I couldn't log that practice right now.",
+        action: { type: 'log_practice', skillName: 'Workout', minutesTarget: 15 },
+        summary: { type: 'log_practice', detail: 'Logged 15 min of Workout today.' },
+      }),
+    ).toBe('Logged 15 min of Workout today.');
+  });
+
+  it('infers a deterministic practice log for clear reports only', () => {
+    const user = (content: string) => [{ role: 'user' as const, content }];
+    expect(inferPracticeLogHint(user('Did the daily temperatures problem using stack.'))).toEqual({
+      minutesTarget: null,
+      note: 'Did the daily temperatures problem using stack.',
+    });
+    expect(inferPracticeLogHint(user('I practised guitar for 25 minutes today.'))).toEqual({
+      minutesTarget: 25,
+      note: 'I practised guitar for 25 minutes today.',
+    });
+    expect(
+      inferPracticeLogHint([
+        { role: 'user', content: 'I practised guitar for half an hour.' },
+        { role: 'assistant', content: 'Nice.' },
+        { role: 'user', content: 'Log it and move on' },
+      ]),
+    ).toEqual({ minutesTarget: 30, note: 'I practised guitar for half an hour.' });
+    expect(inferPracticeLogHint(user('Did I practise today?'))).toBeNull();
+    expect(inferPracticeLogHint(user("I didn't practise today."))).toBeNull();
+    expect(inferPracticeLogHint(user('Should I log it?'))).toBeNull();
+    expect(inferPracticeLogHint(user('Why did a stack fit here?'))).toBeNull();
+    expect(inferPracticeLogHint(user('What is my plan?'))).toBeNull();
+    expect(inferPracticeLogHint(user('Log it'))).toBeNull();
   });
 
   it('overrides replies for already-logged and failed actions', () => {
@@ -369,6 +453,20 @@ describe('Ollie truthfulness guard', () => {
         action: { type: 'update_plan', minutesTarget: 20 },
         summary: { type: 'error', detail: "Couldn't save that change." },
       }),
-    ).toBe("I couldn't save that change. Couldn't save that change.");
+    ).toBe("Couldn't save that change.");
+    expect(
+      guardCoachReply({
+        reply: 'Logged that practice for today.',
+        action: { type: 'log_practice' },
+        summary: { type: 'log_practice', detail: 'Logged 15 min of Workout today.' },
+      }),
+    ).toBe('Logged that practice for today.');
+    expect(
+      guardCoachReply({
+        reply: 'Logged 25 minutes of Workout for today.',
+        action: { type: 'log_practice' },
+        summary: { type: 'log_practice', detail: 'Logged 15 min of Workout today.' },
+      }),
+    ).toBe('Logged 15 min of Workout today.');
   });
 });

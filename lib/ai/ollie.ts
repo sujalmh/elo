@@ -370,7 +370,8 @@ const ADD_SKILL_RULES = `- When the learner wants to add a new skill:
 
 const PRACTICE_LOG_RULES = `- Practice logging (log_practice):
   * When the learner reports practice they did today (in any phrasing, including a short reply that answers your earlier follow-up), or says "log it", "log that", "log it and move on" or "add it" (including a follow-up answer referencing earlier practice), emit log_practice with the target or named shelf skill, minutesTarget only when they state minutes (otherwise null for the plan default), and a short note from their own words.
-  * Example: "Did the daily temperatures problem using stack." -> {"type":"log_practice","skillName":null,"minutesTarget":null,"note":"Did the daily temperatures problem using stack.","name":null,"declaredLevel":null,"daysOfWeek":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null}. Only then reply like "Logged that LeetCode practice for today."
+  * Example: "Did the daily temperatures problem using stack." -> {"type":"log_practice","skillName":null,"minutesTarget":null,"note":"Did the daily temperatures problem using stack.","name":null,"declaredLevel":null,"daysOfWeek":null,"preferredTime":null,"cueAfter":null,"cuePlace":null,"ifThenText":null,"focusMilestone":null}. When you emit log_practice the app saves it immediately in this same turn: confirm it is logged (like "Logged that LeetCode practice for today.") and never ask whether to log it or whether you should save it.
+  * If the learner reports practice for a different skill than the target (for example "Did a 15 minute core workout." while Today is Python and Workout is on the shelf), still emit log_practice immediately with that skill's exact shelf name in skillName. Never answer "Want me to log it?" or ask for permission when the learner clearly reported practice they did today.
   * If the learner said "log it" and you asked a short follow-up (which problem, or how many minutes), the next turn where they answer is still a logging turn: emit log_practice using their answer and the earlier practice context. You may suggest "Log it and move on" only because that next-turn rule can emit log_practice; never claim it is logged before the action applies.
   * A question about the practice such as "Why did stack fit here?" is not a logging request: answer briefly with action null and do not say it was logged.
   * If the skill is missing or not on the shelf, or the request is too unclear to log, ask one short question or point the learner to Log practice without claiming it was logged. Never invent a skill.
@@ -1160,13 +1161,29 @@ export function fallbackOnboardingReply(input: {
   const level = LEVEL_NEW_PATTERN.test(latest) ? 'new' : LEVEL_COMFORTABLE_PATTERN.test(latest) ? 'comfortable' : null;
   const skills = extractSkillsFromText(latest, level, prior);
   const plan = extractPlanFromText(latest);
-  const patch = { skills, plan };
+  const planTouched = Object.keys(plan).length > 0;
+  /* Fallback has no model to carry per-skill plans forward: a schedule change with no skill
+     named applies to every existing skill (and to any skill added in the same turn). */
+  const existingNames = new Set(prior.skills.map((skill) => skillNameMatchKey(skill.name)));
+  const patchSkills = planTouched
+    ? [
+        ...prior.skills.map((skill) => ({
+          name: skill.name,
+          declaredLevel: skill.declaredLevel,
+          focus: skill.focus ?? null,
+          plan: { ...plan },
+        })),
+        ...skills
+          .filter((skill) => !existingNames.has(skillNameMatchKey(skill.name)))
+          .map((skill) => ({ ...skill, plan: { ...plan } })),
+      ]
+    : skills;
+  const patch = { skills: patchSkills, plan };
   const proposal = sanitizeProposal(patch, prior);
   const ready = proposal.skills.length >= 1;
   const addedSkills = proposal.skills.filter(
     (skill) => !prior.skills.some((existing) => existing.name.toLowerCase() === skill.name.toLowerCase()),
   );
-  const planTouched = Object.keys(plan).length > 0;
   const done = DONE_PATTERN.test(latest);
 
   const names = formatNameList(proposal.skills.map((skill) => skill.name));

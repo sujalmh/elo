@@ -1,26 +1,28 @@
 # Judge test run (web, 29 Dec 2026)
 
-A recorded run through the site the way a hackathon judge would use it, recorded on the production web app at 1440x900 (30 fps, H.264, 2:39). The recording is of the isolated preview browser (incognito, no real account data beyond the seeded demo account).
+A recorded run through the site the way a hackathon judge would use it, recorded on the production web app at 1440x900 (30 fps, H.264, 1:17). The recording was captured in an isolated headless Chrome profile with no real account data beyond the seeded demo account.
 
-- `judge-flow.mp4` - full recorded judge run (159 s, 1440x900, 30 fps, H.264, silent screen capture)
-- `judge-flow-contact-sheet.jpg` - 36 frames at 4.4 s intervals (entire run)
+- `judge-flow.mp4` - full recorded judge run (76.6 s, 1440x900, 30 fps, H.264, silent screen capture; no pointer cursor overlay)
+- `judge-flow-contact-sheet.jpg` - 30 frames at 2.55 s intervals covering the run
 
 ## What the run does
 
-1. Landing page scroll tour (hero, daily loop, Proof Card showcase, Season League, Sarvam stack and languages, Android, final CTA).
+1. Landing page: hero held for ~1.8 s, then a full smooth scroll tour (daily loop, Proof Card showcase, Season League, Sarvam stack and languages, Android, final CTA) and back to the top.
 2. Sign in with the demo account (`riya.demo@elo.app` / `EloDemo!2026`) through the AuthDialog.
-3. Today dashboard: skill card and week strip, View card, action card (See today's card / Log more practice / Talk with Ollie), Crew updates deck, daily brief, activities, recent practice, cue, 2-minute card.
-4. Receipt: Proof Card with painted practice placeholder, score, week strip, elo wordmark and feedback; Share Proof Card modal (two-column); Download image completes and shows the notice.
-5. Crew: stories row, story person dialog (Aisha), updates deck next arrows, proof feed and rail.
-6. Skills: shelf + selected skill tracker, chart with 3-letter days and Today marker, Season minutes, notebook.
-7. You/Settings: Account, practice plan, reminder, call reminders, Crew and data sections.
-8. Ollie chat from the sidebar: typed question, thinking state, reply with word highlight while speaking.
-9. Public Proof Card page (`/share/YGemxMNcR18I7McZ`): single-viewport card, headline, score line and "Start your own proof" CTA.
+3. Today dashboard: skill card and week strip, scroll to Crew updates, back to the top, then **See today's card**.
+4. Receipt: Proof Card with the painted placeholder underlay while the practice photo loads, then the real photo, score, week strip, elo wordmark and feedback. **Share Proof Card** opens the two-column share sheet; the preview matches the receipt card (no URL strip); **Download image** completes (~1 s) and shows the inline notice without moving the sheet.
+5. Crew: green skeleton while the route streams, then stories, Aisha's story dialog, next-update arrows, proof feed and rail (no flower rosette or decorative dot trail on desktop).
+6. Skills: beige skeleton on navigation, then the shelf, selected Guitar tracker, weekly chart with 3-letter day labels and Today marker, Season stats, notebook and practice log. No second "Opening your shelf" interstitial and no contradicting minutes stat.
+7. You/Settings: skeleton on navigation, then Account, practice plan, reminder, Crew and data sections (no stray gutter doodles on desktop).
+8. Ollie chat from the sidebar: typed question, thinking state, reply with the word highlight while speaking.
+9. Public Proof Card page (`/share/YGemxMNcR18I7McZ`): indigo skeleton while the route streams, then the single-viewport card with heading, score line and "Start your own proof" CTA.
 
 ## Run result
 
-The run completed without errors. Nothing was edited in the demo Crew during the run (no Cheer/Vouch/Flag or practice log actions); only a normal share-card read/save for the existing Riya card and an Ollie coaching question were issued. The demo state was re-verified afterwards with `bun scripts/verify-demo-seed.ts`.
+The run completed without errors. Nothing in the demo Crew was edited during the run (no Cheer/Vouch/Flag or practice log actions); the only write was the normal saved share card created by opening/downloading from the share sheet for the Day 5 receipt. That temporary card was removed afterwards to restore the seeded state, and `bun scripts/verify-demo-seed.ts` passes (8 users, 1 crew, 56 proofs, 2 share cards, 18 practice photos).
 
 ## Review
 
-First review with **Ember Muse 1.1** returned "Fix first" with blockers on the share sheet layout and partial Proof Card state, major findings on blank loaders, duplicate Today CTAs/branding, Crew contrast, Skills chart labels/totals, Ollie's empty sheet and the public card fit. Fixes are recorded in `research/known-issues.md` section R. This video is the post-fix run recorded from commit `4dd2c8a` on production.
+- First review with **Ember Muse 1.1** returned "Fix first" with blockers on the share sheet layout and the intermediate Proof Card state, plus major findings on blank loaders, duplicate Today CTAs/branding, Crew contrast, Skills chart labels/totals, Ollie's empty sheet and public card fit. Fixes are recorded in `research/known-issues.md` section R.
+- Follow-up review of the post-fix recording returned "Fix first, narrowly" with no blockers and three majors left: Settings and public-share blank spinners, the Season minutes vs week minutes contradiction, and the demo photo mismatch (on web as well as Android); plus the share preview URL strip / notice shift, Skills' second interstitial, Crew's remaining decoration and small copy/decoration nits. Those fixes shipped in section S of `research/known-issues.md`.
+- This video is recorded from production commit `9bb4175` after all of those follow-up fixes. It supersedes the earlier 2:39 recording from `4dd2c8a`.

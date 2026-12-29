@@ -572,5 +572,37 @@ Built on the Mac (`~/elo-apk`, `origin/main` @ `66b3683`) with `./gradlew assemb
 - `bun run verify` exit 0: 86 test files / 743 tests, Next production build OK (one flaky league exhaustive timeout on a loaded run; passed alone and on rerun).
 - Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
 - Preview browser QA at 1440x900 after fixes: Today hierarchy; two-column modal fits with no control-column scroll; screenshot of Settings/Skills/Crew/Public share approved; real `ShareProofCard` download completes ~1 s; Ollie sheet 520x460 with no heading outline; public share height exactly 900 px.
-- Final judge flow re-recorded from production commit `4dd2c8a`: `research/media/judge-run/judge-flow.mp4` (2:39, 12.66 MB) + `judge-flow-contact-sheet.jpg`; run completed with no app errors. Ember Muse re-review requested on the final video; see follow-up note.
+- Final judge flow re-recorded from production commit `4dd2c8a`: `research/media/judge-run/judge-flow.mp4` (2:39, 12.66 MB) + `judge-flow-contact-sheet.jpg`; run completed with no app errors. Superseded by the 1:17 recording from `9bb4175` after the follow-up fixes in section S.
 - Mobile app untouched per instruction; Android share card remains previous artwork, and Riya demo photo mismatch is unchanged.
+
+---
+
+## S. Follow-up Ember Muse 1.1 review and final polish (29 Dec 2026)
+
+### Follow-up review of the 2:39 recording
+- Verdict: **Fix first** (narrowly). No blockers left. Already fixed from the first review: landing hero real Proof Card (no Painted League clutter), receipt placeholder / no count-up / no pill, Today CTA hierarchy and duplicate streak/logo/brief, Ollie sheet height and focus outline, public share single-viewport fit.
+- PARTIAL findings:
+  - Share sheet preview still shows the `elo-lyart-ten.vercel.app` watermark strip below the card (preview differs from receipt card); `Image downloaded.` notice expands the modal downward; both action buttons remain stacked worded "Share image" / "Saving...".
+  - Route loaders: Settings (`/app/settings`) and the public share route still open on the blank tiny spinner + "Loading."; Skills shows a second "Opening your shelf." interstitial after the route skeleton.
+  - Crew: decorative flower still on the Daily Champs card and dot trail still runs down the right edge on desktop.
+  - Skills: "Season minutes 120 min" on the same screen as "180 of 210 min / 7 days logged" (the 7-day window includes pre-season seed days while Season totals start at Season 1, so the number reads impossible).
+  - Photo mismatch on web receipt and public share too (man with mandolin labelled Riya / Guitar).
+- NITs: "Proof in" pill on Today deck; stray gutter doodles in Settings; cut-off orange/red scatter dots at the receipt card edge.
+
+### Fixes shipped (`9bb4175`)
+- **Route skeletons**: added `app/(pages)/app/settings/loading.tsx` and `app/(public)/share/[cardId]/loading.tsx`, reusing `RouteSkeleton` variants `settings` (paper field) and `share` (indigo field, receipt/share two-column skeleton). Settings and public share no longer flash the blank PageLoading spinner.
+- **Skills one-load**: `app/(pages)/app/skill/page.tsx` now server-prefetches `getSkillOverview` for the selected skill and passes `initialOverview`; `SkillShelfScreen` uses it synchronously and skips the client fetch when the server prefetched the same skill, so there is no "Opening your shelf." card after the skeleton (client fetch remains for switching skills or retry). Removed the "Season minutes" stats row from the shelf summary so the contradictory 120 vs 180 number is no longer shown.
+- **Riya demo photo**: replaced `design/assets/elo/demo/riya.jpg` with the CC BY 3.0 image "500px photo (58476650)" by Raven Martinez (woman playing acoustic guitar by a window, 612x612; 76,840 B), updated `design/assets/elo/demo/CREDITS.md` and the CC BY 3.0 link. Uploaded the same file to Riya's three seeded practice-photo storage objects (`2026-12-24`, `2026-12-26`, `2026-12-29`) so the receipt, public Proof Card, Today/Crew thumbnails and future seeds all match Riya / Guitar. (Android APK remains untouched per earlier instruction.)
+- **Share sheet**: removed the watermark strip (`elo. elo-lyart-ten.vercel.app`) below the card in `ShareCardArtwork` so preview and downloaded PNG match the receipt card; the inside-card `elo.` brand row remains. Reserved a 36 px status slot in the desktop modal footer so the inline download notice no longer changes the panel height.
+- **Crew**: removed the `Rosette` from the Daily Champs card and hid the decorative `CrewField` (dot trail, stars, rosette, leaf, kite) on desktop.
+- **Receipt/Settings/Today**: hid receipt edge scatter dots on desktop; hid Settings gutter doodles on desktop; renamed the Today deck pill from "Proof in" to "Proof scored".
+- **README images**: refreshed `design/assets/elo/readme/web-today.png`, `web-crew.png` and `proof-card-web.png` at 1440x900 from production `9bb4175` (new Riya photo, no Crew flower/dot trail, "Proof scored" pill); `hero.png` unchanged visually.
+- **Judge run recording**: re-recorded on production `9bb4175` with headless Chrome CDP screencast in an isolated profile at 1440x900, 30 fps, H.264: `research/media/judge-run/judge-flow.mp4` (1:16.63, 8,861,168 B) + `judge-flow-contact-sheet.jpg` (30 frames). Flow covers landing hero + full scroll tour, sign-in, Today, receipt placeholder → photo, share sheet download, Crew skeleton → stories/person dialog/updates, Skills skeleton → shelf/tracker/chart, Settings skeleton → page, Ollie chat, public share skeleton → loaded card. Recording README updated. No pointer cursor overlay and no audio (capture artifact).
+
+### Verification (`9bb4175`)
+- `bun run verify` exit 0: 86 test files / 743 tests, Next production build OK.
+- Slop lint `components` + `app`: Grade A, 0.1 weighted findings per 1k lines, 0 HIGH, 6 baseline MED.
+- GitHub Actions CI `success`; Vercel deployment `success` on `9bb4175`.
+- Headless Chrome 1440x900 production checks: public share height exactly 900 px with loaded 612x612 photo; share modal panel 805 px tall at top 47 / bottom 853 with notice shown, same height before and after download, no watermark strip, new photo in preview; Today renders "Proof scored" and no "Proof in"; Crew field `display:none`, no `champRosette`; Skills no "Season minutes"/"Total minutes"/"Opening your shelf".
+- Demo state cleanup: removed the test-created Day-5 share card rows (`qOYcXIfotSvuwRfG`, `2Lorr7vAq78-0QYB`) after QA/recording. `bun scripts/verify-demo-seed.ts` PASS: 8 users, 1 crew, 8 skills, 56 check-ins/proofs, 2 share cards, 18 practice photos; sample-data clearance unchanged.
+- Remaining known limits: Android app untouched (old share artwork/photo), demo video link in README still pending from the video owner, no Ember Muse pass was run on the 1:17 recording itself (the fixes it requested were verified by production screenshots/DOM checks and the recording above).

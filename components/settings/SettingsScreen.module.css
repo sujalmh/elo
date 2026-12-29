@@ -752,3 +752,121 @@
     transform: none;
   }
 }
+
+/* ---------- Painted motion: settings rise, doodles, field feedback ---------- */
+
+.topbar,
+.title,
+.skillPicker,
+.section {
+  animation: settingsRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.title {
+  animation-delay: 50ms;
+}
+
+.skillPicker {
+  animation-delay: 90ms;
+}
+
+.section {
+  animation-delay: 120ms;
+}
+
+.column > .section:nth-of-type(2) {
+  animation-delay: 170ms;
+}
+
+.column > .section:nth-of-type(3) {
+  animation-delay: 220ms;
+}
+
+.column > .section:nth-of-type(n + 4) {
+  animation-delay: 270ms;
+}
+
+.titleStar {
+  animation: settingsTwinkle 4.8s ease-in-out infinite;
+}
+
+.doodleStarOne,
+.doodleStarTwo {
+  animation: settingsTwinkle 5.4s ease-in-out infinite;
+}
+
+.doodleStarTwo {
+  animation-delay: 1.3s;
+}
+
+.doodleRosette {
+  animation: settingsTwinkle 6.4s ease-in-out 0.6s infinite;
+}
+
+.doodleLeaf {
+  transform-origin: 50% 85%;
+  animation: settingsSway 7s ease-in-out infinite;
+}
+
+.status:not(:empty) {
+  animation: settingsStatusIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes settingsRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes settingsTwinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.58;
+    scale: 0.92;
+  }
+}
+
+@keyframes settingsSway {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(-4deg) translateY(-2px);
+  }
+}
+
+@keyframes settingsStatusIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar,
+  .title,
+  .skillPicker,
+  .section,
+  .titleStar,
+  .doodleStarOne,
+  .doodleStarTwo,
+  .doodleRosette,
+  .doodleLeaf,
+  .status:not(:empty) {
+    animation: none;
+  }
+}

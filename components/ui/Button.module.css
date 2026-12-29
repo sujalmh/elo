@@ -56,6 +56,8 @@
 
 .primary:hover:not(:disabled) {
   background: var(--marigold-light);
+  transform: translateY(-1px);
+  box-shadow: 4px 6px 0 var(--ink);
 }
 
 .primary:active:not(:disabled) {
@@ -80,6 +82,8 @@
 
 .secondary:hover:not(:disabled) {
   background: var(--paper);
+  transform: translateY(-1px);
+  box-shadow: 4px 6px 0 var(--ink);
 }
 
 .secondary:active:not(:disabled) {
@@ -102,6 +106,8 @@
 
 .ink:hover:not(:disabled) {
   background: var(--indigo-deep);
+  transform: translateY(-1px);
+  box-shadow: 4px 6px 0 var(--marigold);
 }
 
 .ink:active:not(:disabled) {
@@ -163,8 +169,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .button,
+  .primary:hover:not(:disabled),
   .primary:active:not(:disabled),
+  .secondary:hover:not(:disabled),
   .secondary:active:not(:disabled),
+  .ink:hover:not(:disabled),
   .ink:active:not(:disabled),
   .underline:active:not(:disabled) {
     transition: none;

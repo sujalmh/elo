@@ -1082,3 +1082,149 @@
     transform: none;
   }
 }
+
+/* ---------- Painted motion: onboarding shelf updates ---------- */
+
+.hero,
+.chatCard,
+.shelfCard,
+.doneCard {
+  animation: onboardingRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.chatCard {
+  animation-delay: 80ms;
+}
+
+.shelfCard {
+  animation-delay: 140ms;
+}
+
+.doneCard {
+  animation-delay: 60ms;
+}
+
+.skillItem {
+  animation: onboardingSkillIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.skillScheduleLine {
+  animation: onboardingPlanPulse 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.schedulePanel {
+  animation: onboardingPanelIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.heroOwl {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.heroOwl:hover {
+  transform: rotate(1.5deg) translateY(-2px);
+}
+
+.decorStarA,
+.decorStarB {
+  animation: onboardingTwinkle 4.8s ease-in-out infinite;
+}
+
+.decorStarB {
+  animation-delay: 1.2s;
+}
+
+.decorRosette {
+  animation: onboardingTwinkle 6.2s ease-in-out 0.6s infinite;
+}
+
+.decorKite {
+  animation: onboardingFloat 6.8s ease-in-out infinite;
+}
+
+@keyframes onboardingRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes onboardingSkillIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes onboardingPlanPulse {
+  from {
+    opacity: 0.35;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes onboardingPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes onboardingTwinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.58;
+    scale: 0.92;
+  }
+}
+
+@keyframes onboardingFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .chatCard,
+  .shelfCard,
+  .doneCard,
+  .skillItem,
+  .skillScheduleLine,
+  .schedulePanel,
+  .heroOwl,
+  .decorStarA,
+  .decorStarB,
+  .decorRosette,
+  .decorKite {
+    animation: none;
+    transition: none;
+  }
+
+  .heroOwl:hover {
+    transform: rotate(-2deg);
+  }
+}

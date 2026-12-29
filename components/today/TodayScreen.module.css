@@ -1322,3 +1322,229 @@ a.sessionRow:active {
     transition: none;
   }
 }
+
+/* ---------- Painted motion: deal-in cards, bars, doodles ---------- */
+
+.top,
+.banner,
+.shelfSection,
+.actionCard,
+.activitiesSlot,
+.recent,
+.extras {
+  animation: todayRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.top {
+  animation-delay: 20ms;
+}
+
+.banner {
+  animation-delay: 60ms;
+}
+
+.shelfSection {
+  animation-delay: 90ms;
+}
+
+.actionCard {
+  animation-delay: 150ms;
+}
+
+.activitiesSlot {
+  animation-delay: 210ms;
+}
+
+.recent {
+  animation-delay: 250ms;
+}
+
+.extras {
+  animation-delay: 290ms;
+}
+
+.actionCard::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  right: 20px;
+  width: 46px;
+  height: 13px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 4px;
+  background: var(--marigold, #f6a723);
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
+  transform: rotate(2deg);
+  pointer-events: none;
+}
+
+.shelfCell {
+  animation: todayDeal 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shelfCell:nth-child(1) {
+  animation-delay: 110ms;
+}
+
+.shelfCell:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.shelfCell:nth-child(3) {
+  animation-delay: 210ms;
+}
+
+.shelfCell:nth-child(4) {
+  animation-delay: 260ms;
+}
+
+.shelfCell:nth-child(n + 5) {
+  animation-delay: 300ms;
+}
+
+.shelfBarFill {
+  transform-origin: left center;
+  animation: todayBarGrow 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.pip {
+  animation: todayPipPop 280ms cubic-bezier(0.34, 1.46, 0.64, 1) both;
+}
+
+.pip:nth-child(2) {
+  animation-delay: 35ms;
+}
+
+.pip:nth-child(3) {
+  animation-delay: 70ms;
+}
+
+.pip:nth-child(4) {
+  animation-delay: 105ms;
+}
+
+.pip:nth-child(5) {
+  animation-delay: 140ms;
+}
+
+.sessionItem {
+  animation: todayRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sessionItem:nth-child(1) {
+  animation-delay: 260ms;
+}
+
+.sessionItem:nth-child(2) {
+  animation-delay: 300ms;
+}
+
+.sessionItem:nth-child(3) {
+  animation-delay: 340ms;
+}
+
+.sessionItem:nth-child(n + 4) {
+  animation-delay: 380ms;
+}
+
+.doodleStarOne,
+.doodleStarTwo {
+  animation: todayTwinkle 4.8s ease-in-out infinite;
+}
+
+.doodleStarTwo {
+  animation-delay: 1.3s;
+}
+
+.doodleLeaf {
+  transform-origin: 50% 85%;
+  animation: todaySway 7s ease-in-out infinite;
+}
+
+.doodleRosette {
+  animation: todayTwinkle 6.4s ease-in-out 0.8s infinite;
+}
+
+@keyframes todayRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes todayDeal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) rotate(-1.2deg) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
+@keyframes todayBarGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes todayPipPop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes todayTwinkle {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    opacity: 0.82;
+    transform: scale(1.08) rotate(5deg);
+  }
+}
+
+@keyframes todaySway {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(-4deg) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top,
+  .banner,
+  .shelfSection,
+  .actionCard,
+  .activitiesSlot,
+  .recent,
+  .extras,
+  .shelfCell,
+  .sessionItem,
+  .shelfBarFill,
+  .pip,
+  .doodleStarOne,
+  .doodleStarTwo,
+  .doodleLeaf,
+  .doodleRosette {
+    animation: none;
+  }
+}

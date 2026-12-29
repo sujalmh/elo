@@ -16,6 +16,7 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -28,6 +29,34 @@
   text-decoration: none;
   border-radius: 14px;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms ease,
+    opacity 160ms ease,
+    transform 140ms ease;
+}
+
+.item::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 20px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--ink);
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.35);
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.item:hover {
+  background: rgba(246, 167, 35, 0.16);
+}
+
+.item:active {
+  transform: scale(0.96);
 }
 
 .inactive {
@@ -42,6 +71,11 @@
   opacity: 1;
 }
 
+.active::after {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
 .iconWrap {
   display: flex;
   align-items: center;
@@ -50,12 +84,35 @@
   height: 34px;
   border-radius: 12px;
   border: 2px solid transparent;
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.item:hover .iconWrap {
+  transform: translateY(-1px);
+}
+
+.item:active .iconWrap {
+  transform: scale(0.92);
 }
 
 .active .iconWrap {
   background: var(--marigold);
   border-color: var(--ink);
   box-shadow: 2px 2px 0 var(--ink);
+  animation: dockActivePop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dockActivePop {
+  0% {
+    transform: translateY(2px) scale(0.9);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
 }
 
 .label {
@@ -107,6 +164,8 @@
 
 .mic:hover {
   background: var(--vermilion-deep);
+  transform: translateY(-2px);
+  box-shadow: 4px 6px 0 var(--ink);
 }
 
 .mic:active {
@@ -123,10 +182,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .item,
+  .iconWrap,
+  .item::after,
   .mic {
     transition: none;
+    animation: none;
   }
 
+  .item:active,
+  .item:hover .iconWrap,
+  .item:active .iconWrap,
+  .active .iconWrap,
+  .mic:hover,
   .mic:active {
     transform: none;
   }

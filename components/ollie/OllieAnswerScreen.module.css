@@ -500,3 +500,108 @@
     transform: none;
   }
 }
+
+/* ---------- Painted motion: question card, answer cards ---------- */
+
+.topbar,
+.askHead,
+.questionCard,
+.answerArea,
+.stateBox {
+  animation: answerRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.askHead {
+  animation-delay: 40ms;
+}
+
+.questionCard {
+  animation-delay: 90ms;
+}
+
+.answerArea {
+  animation-delay: 140ms;
+}
+
+.stateBox {
+  animation-delay: 60ms;
+}
+
+.askOwl {
+  animation: answerOwlBob 6.2s ease-in-out infinite;
+}
+
+.questionCard::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  right: 22px;
+  width: 44px;
+  height: 13px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 4px;
+  background: var(--marigold, #f6a723);
+  box-shadow: 1.5px 1.5px 0 var(--ink, #1b1a2f);
+  transform: rotate(2deg);
+  pointer-events: none;
+}
+
+.recCard,
+.reviewCard {
+  animation: answerCardIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.actionsRow {
+  animation: answerRise 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.typedSection {
+  animation: answerRise 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes answerRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes answerCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes answerOwlBob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar,
+  .askHead,
+  .questionCard,
+  .answerArea,
+  .stateBox,
+  .askOwl,
+  .recCard,
+  .reviewCard,
+  .actionsRow,
+  .typedSection {
+    animation: none;
+  }
+}

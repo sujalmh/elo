@@ -1771,3 +1771,246 @@ a.logRow:active {
     transition: none;
   }
 }
+
+/* ---------- Painted motion: shelf deal, week bars, tracker rise ---------- */
+
+.topbar,
+.titleRow,
+.subline,
+.shelfSection,
+.heroStrip {
+  animation: skillRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.titleRow {
+  animation-delay: 50ms;
+}
+
+.subline {
+  animation-delay: 90ms;
+}
+
+.shelfSection {
+  animation-delay: 130ms;
+}
+
+.heroStrip {
+  animation-delay: 70ms;
+}
+
+.detail .block {
+  animation: skillRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.detail .block:nth-of-type(1) {
+  animation-delay: 120ms;
+}
+
+.detail .block:nth-of-type(2) {
+  animation-delay: 160ms;
+}
+
+.detail .block:nth-of-type(3) {
+  animation-delay: 200ms;
+}
+
+.detail .block:nth-of-type(n + 4) {
+  animation-delay: 240ms;
+}
+
+.shelfCell {
+  animation: skillDeal 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shelfCell:nth-child(1) {
+  animation-delay: 150ms;
+}
+
+.shelfCell:nth-child(2) {
+  animation-delay: 200ms;
+}
+
+.shelfCell:nth-child(3) {
+  animation-delay: 250ms;
+}
+
+.shelfCell:nth-child(n + 4) {
+  animation-delay: 290ms;
+}
+
+.weekBar {
+  transform-origin: center bottom;
+  animation: skillBarGrow 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.weekCol:nth-child(2) .weekBar {
+  animation-delay: 220ms;
+}
+
+.weekCol:nth-child(3) .weekBar {
+  animation-delay: 260ms;
+}
+
+.weekCol:nth-child(4) .weekBar {
+  animation-delay: 300ms;
+}
+
+.weekCol:nth-child(5) .weekBar {
+  animation-delay: 340ms;
+}
+
+.weekCol:nth-child(6) .weekBar {
+  animation-delay: 380ms;
+}
+
+.weekCol:nth-child(7) .weekBar {
+  animation-delay: 420ms;
+}
+
+.statCell {
+  animation: skillPop 320ms cubic-bezier(0.34, 1.46, 0.64, 1) both;
+}
+
+.statCell:nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.statCell:nth-child(3) {
+  animation-delay: 100ms;
+}
+
+.statCell:nth-child(n + 4) {
+  animation-delay: 150ms;
+}
+
+.twoMinCard,
+.planCard {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.twoMinCard:hover,
+.planCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 5px 7px 0 rgba(27, 26, 47, 0.42);
+}
+
+.twoMinLink {
+  min-height: 44px;
+}
+
+.titleStar {
+  animation: skillTwinkle 4.8s ease-in-out infinite;
+}
+
+.starOne,
+.starTwo {
+  animation: skillTwinkle 5.2s ease-in-out infinite;
+}
+
+.starTwo {
+  animation-delay: 1.4s;
+}
+
+.leafOne {
+  transform-origin: 50% 85%;
+  animation: skillSway 7.2s ease-in-out infinite;
+}
+
+.rosette {
+  animation: skillTwinkle 6.4s ease-in-out 0.6s infinite;
+}
+
+@keyframes skillRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes skillDeal {
+  from {
+    opacity: 0;
+    transform: translateY(12px) rotate(-1deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
+@keyframes skillBarGrow {
+  from {
+    transform: scaleY(0.1);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes skillPop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes skillTwinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.6;
+    scale: 0.92;
+  }
+}
+
+@keyframes skillSway {
+  0%,
+  100% {
+    transform: rotate(-10deg);
+  }
+  50% {
+    transform: rotate(-4deg) translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar,
+  .titleRow,
+  .subline,
+  .shelfSection,
+  .heroStrip,
+  .detail .block,
+  .shelfCell,
+  .weekBar,
+  .statCell,
+  .titleStar,
+  .starOne,
+  .starTwo,
+  .leafOne,
+  .rosette {
+    animation: none;
+  }
+
+  .twoMinCard,
+  .planCard {
+    transition: none;
+  }
+
+  .twoMinCard:hover,
+  .planCard:hover {
+    transform: none;
+  }
+}

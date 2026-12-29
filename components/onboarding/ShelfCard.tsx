@@ -161,6 +161,7 @@ export function ShelfCard({
 
                 <div className={styles.skillScheduleRow}>
                   <span
+                    key={formatScheduleSummary(plan)}
                     className={styles.skillScheduleLine}
                     data-testid={`onboarding-schedule-summary-${slug}`}
                   >

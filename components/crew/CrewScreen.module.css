@@ -1598,3 +1598,275 @@
     transform: none;
   }
 }
+
+/* ---------- Painted motion: card deal, League stagger, cheers ---------- */
+
+.hero,
+.streakCard,
+.section {
+  animation: crewRise 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero {
+  animation-delay: 30ms;
+}
+
+.streakCard {
+  animation-delay: 90ms;
+}
+
+main > .section:nth-of-type(2) {
+  animation-delay: 140ms;
+}
+
+main > .section:nth-of-type(3) {
+  animation-delay: 190ms;
+}
+
+main > .section:nth-of-type(4) {
+  animation-delay: 240ms;
+}
+
+main > .section:nth-of-type(5) {
+  animation-delay: 290ms;
+}
+
+main > .section:nth-of-type(n + 6) {
+  animation-delay: 330ms;
+}
+
+.creamCard {
+  background-image: radial-gradient(circle at 100% 0, rgba(246, 167, 35, 0.16), transparent 42%);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boardRow,
+.ladderRow,
+.feedCard,
+.memberCard {
+  animation: crewDeal 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.boardList > li:nth-child(1),
+.ladderList > li:nth-child(1),
+.feedList > li:nth-child(1),
+.memberGrid > li:nth-child(1) {
+  animation-delay: 150ms;
+}
+
+.boardList > li:nth-child(2),
+.ladderList > li:nth-child(2),
+.feedList > li:nth-child(2),
+.memberGrid > li:nth-child(2) {
+  animation-delay: 200ms;
+}
+
+.boardList > li:nth-child(3),
+.ladderList > li:nth-child(3),
+.feedList > li:nth-child(3),
+.memberGrid > li:nth-child(3) {
+  animation-delay: 250ms;
+}
+
+.boardList > li:nth-child(4),
+.ladderList > li:nth-child(4),
+.feedList > li:nth-child(4),
+.memberGrid > li:nth-child(4) {
+  animation-delay: 300ms;
+}
+
+.boardList > li:nth-child(n + 5),
+.ladderList > li:nth-child(n + 5),
+.feedList > li:nth-child(n + 5),
+.memberGrid > li:nth-child(n + 5) {
+  animation-delay: 340ms;
+}
+
+.boardRow:hover,
+.ladderRow:hover,
+.feedCard:hover,
+.memberCard:hover {
+  transform: translateY(-2px);
+  box-shadow: 5px 8px 0 var(--ink, #1b1a2f);
+}
+
+.boardRow.rowMe:hover,
+.ladderRow.rowMe:hover,
+.feedCard.rowMe:hover,
+.memberCard.rowMe:hover {
+  box-shadow: 5px 8px 0 var(--ink, #1b1a2f), 0 0 0 3px var(--marigold, #f6a723);
+}
+
+.feedCard::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  width: 38px;
+  height: 5px;
+  border-radius: 0 0 5px 5px;
+  background: var(--marigold, #f6a723);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.champCard {
+  background:
+    radial-gradient(circle at 92% 18%, rgba(251, 241, 222, 0.42), transparent 36%),
+    var(--marigold, #f6a723);
+  animation: crewDeal 420ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.champRosette {
+  animation: crewRosette 5.4s ease-in-out infinite;
+}
+
+.champRow {
+  animation: crewPop 320ms cubic-bezier(0.34, 1.46, 0.64, 1) both;
+}
+
+.champRow:nth-child(2) {
+  animation-delay: 90ms;
+}
+
+.champRow:nth-child(3) {
+  animation-delay: 150ms;
+}
+
+.meterFill {
+  transform-origin: left center;
+  animation: crewMeterGrow 620ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+
+.kite {
+  animation: crewFloat 6.6s ease-in-out infinite;
+}
+
+.starOne,
+.starTwo {
+  animation: crewTwinkle 4.8s ease-in-out infinite;
+}
+
+.starTwo {
+  animation-delay: 1.4s;
+}
+
+.actionBtn {
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
+}
+
+.actionBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 3px 5px 0 var(--ink, #1b1a2f);
+}
+
+@keyframes crewRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes crewDeal {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(0.8deg) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+
+@keyframes crewPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes crewMeterGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes crewRosette {
+  0%,
+  100% {
+    transform: rotate(10deg);
+  }
+  50% {
+    transform: rotate(14deg) scale(1.04);
+  }
+}
+
+@keyframes crewFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+@keyframes crewTwinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.62;
+    scale: 0.92;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .streakCard,
+  .section,
+  .boardRow,
+  .ladderRow,
+  .feedCard,
+  .memberCard,
+  .champCard,
+  .champRosette,
+  .champRow,
+  .meterFill,
+  .kite,
+  .starOne,
+  .starTwo {
+    animation: none;
+  }
+
+  .creamCard,
+  .actionBtn {
+    transition: none;
+  }
+
+  .boardRow:hover,
+  .ladderRow:hover,
+  .feedCard:hover,
+  .memberCard:hover,
+  .actionBtn:hover:not(:disabled) {
+    transform: none;
+  }
+}

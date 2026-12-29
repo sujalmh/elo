@@ -38,6 +38,8 @@ export interface GateInput {
   safety: SafetySignals | null;
   /** null when Prism-B tiers were unavailable. */
   tiers: TiersByCheck | null;
+  /** Optional calibrated verify threshold (from PRISM_VERIFY_THRESHOLD); defaults to 0.70. */
+  verifyThreshold?: number;
 }
 
 export type GateStatus = 'scored' | 'needs_witness' | 'rejected';
@@ -63,8 +65,8 @@ function resolveTiers(tiers: TiersByCheck | null): CheckTiers[] | null {
  * 1. injection ≥ 0.75 or nsfw ≥ 0.75 → rejected.
  * 2. Missing Prism-A safety signal, on_task < 0.75, missing Prism-B tiers, or
  *    an invalid required quote → needs_witness.
- * 3. Uncertain when pTop < 0.70. U = 0 → scored from top tiers; U = 1 → scored
- *    with that check set to neutral 1; U ≥ 2 → needs_witness.
+ * 3. Uncertain when pTop < verifyThreshold (default 0.70 / PRISM_VERIFY_THRESHOLD). U = 0 →
+ *    scored from top tiers; U = 1 → scored with that check set to neutral 1; U ≥ 2 → needs_witness.
  */
 export function applyGates(input: GateInput): GateResult {
   const safety = input.safety;
@@ -89,7 +91,14 @@ export function applyGates(input: GateInput): GateResult {
   const tiers = resolveTiers(input.tiers);
   if (!tiers) return { status: 'needs_witness', uncertainChecks: [] };
 
-  const uncertainChecks = CHECKS.filter((_, i) => tiers[i].pTop < VERIFY_THRESHOLD);
+  const verifyThreshold =
+    typeof input.verifyThreshold === 'number' &&
+    Number.isFinite(input.verifyThreshold) &&
+    input.verifyThreshold >= 0 &&
+    input.verifyThreshold <= 1
+      ? input.verifyThreshold
+      : VERIFY_THRESHOLD;
+  const uncertainChecks = CHECKS.filter((_, i) => tiers[i].pTop < verifyThreshold);
   if (uncertainChecks.length >= 2) {
     return { status: 'needs_witness', uncertainChecks };
   }

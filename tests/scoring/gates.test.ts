@@ -154,6 +154,21 @@ describe('Prism gating matrix', () => {
     expect(gate({ tiers: missingOne }).status).toBe('needs_witness');
   });
 
+  it('uses the calibrated verifyThreshold override (PRISM_VERIFY_THRESHOLD) when supplied', () => {
+    // pTop 0.65 is below the default 0.70 but above a 0.60 threshold → no uncertainty.
+    expect(gate({ tiers: tiersOf([2, 2, 1], [0.9, 0.65, 0.9]) }).status).toBe('scored');
+    expect(
+      gate({ tiers: tiersOf([2, 2, 1], [0.9, 0.65, 0.9]), verifyThreshold: 0.6 }).status,
+    ).toBe('scored');
+    expect(gate({ tiers: tiersOf([2, 2, 1], [0.9, 0.65, 0.9]), verifyThreshold: 0.6 }).uncertainChecks).toEqual([]);
+    // pTop 0.80 is above default 0.70 but below a 0.85 threshold → one uncertain check.
+    expect(
+      gate({ tiers: tiersOf([2, 2, 1], [0.9, 0.8, 0.9]), verifyThreshold: 0.85 }).uncertainChecks,
+    ).toEqual(['explain']);
+    // Invalid thresholds fall back to the locked default.
+    expect(gate({ tiers: tiersOf([2, 2, 1], [0.65, 0.9, 0.9]), verifyThreshold: Number.NaN }).status).toBe('scored');
+  });
+
   it('Bonus / full modes are not capped; Rescue is capped', () => {
     expect(gate({ mode: 'full', tiers: tiersOf([2, 2, 2]) }).score).toBe(10.0);
     expect(gate({ mode: 'bonus', tiers: tiersOf([2, 2, 2]) }).score).toBe(10.0);

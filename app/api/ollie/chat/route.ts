@@ -1,5 +1,6 @@
 // POST /api/ollie/chat — one Ollie voice-agent turn (onboarding / coach / progress).
 // Text always works (deterministic fallback when AI is off or fails); audioUrl is null on TTS failure.
+// Rate-limited per user via the shared DB-backed limiter (in-memory fallback before migration).
 
 import type { OllieChatRequest, OllieChatResponse } from '@/lib/contracts';
 import { ollieChatRequestSchema } from '@/lib/ai/ollie';

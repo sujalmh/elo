@@ -29,6 +29,59 @@ export const OLLIE_DEFAULT_TIME = '19:30';
 export const OLLIE_MINUTES_MIN = 5;
 export const OLLIE_MINUTES_MAX = 120;
 
+/** Known server-owned Ollie greeting lines that `/api/ollie/speak` may voice. */
+export const OLLIE_GREETING_LINES: readonly string[] = [
+  'What do you want to get better at? Name one skill or a few — we\'ll build your shelf.',
+  "Hi, I'm Ollie. Want to log some practice, tweak your plan, or add a skill? Tell me in your own words.",
+  "Want my take? Ask me to read your practice log and I'll tell you what's working and what needs a nudge.",
+  "Hi, I'm Ollie. What do you want to learn?",
+  "Hi, I'm Ollie.",
+];
+
+/** Recorder prompt templates for one shelf skill (mirrors mobile recorderPromptFor). */
+export function recorderPromptLinesForSkill(skillName: string): string[] {
+  const skill = skillName.trim() || 'this skill';
+  return [
+    `Bonus proof for ${skill}.`,
+    `A short rescue proof for ${skill}.`,
+    `Practice update for ${skill}.`,
+    `Tricky bit for ${skill}.`,
+    `From Memory for ${skill}.`,
+    `Try It Another Way for ${skill}.`,
+    `Then and Now for ${skill}.`,
+    `Tell me what you practised in ${skill}.`,
+  ];
+}
+
+export function normalizeSpeakLine(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+}
+
+/**
+ * Strict `/api/ollie/speak` allowlist: known Ollie greeting lines, recorder prompt templates
+ * for the user's own shelf skill names (+ "this skill"), or an exact trimmed ollieLine from
+ * the user's own proofs. No substrings or arbitrary TTS text.
+ */
+export function isAllowedOllieSpeakText(
+  raw: string,
+  context: { skillNames: readonly string[]; proofLines: readonly string[] },
+): boolean {
+  const text = normalizeSpeakLine(raw);
+  if (!text) return false;
+  if (OLLIE_GREETING_LINES.some((line) => normalizeSpeakLine(line) === text)) return true;
+  const seenSkills = new Set<string>();
+  for (const skillName of [...context.skillNames, 'this skill']) {
+    const trimmed = skillName.trim();
+    if (!trimmed || seenSkills.has(trimmed)) continue;
+    seenSkills.add(trimmed);
+    if (recorderPromptLinesForSkill(trimmed).some((line) => normalizeSpeakLine(line) === text)) return true;
+  }
+  for (const line of context.proofLines) {
+    if (typeof line === 'string' && normalizeSpeakLine(line) === text) return true;
+  }
+  return false;
+}
+
 const DECLARED_LEVELS: readonly DeclaredLevel[] = ['new', 'some', 'comfortable'];
 const PREFERRED_TIME_PATTERN = /^((0[6-9])|(1[0-9])|(2[0-1])):[0-5][0-9]$/;
 

@@ -4,8 +4,12 @@ import {
   AUDIO_BUCKET,
   AUDIO_RETENTION_DAYS,
   IDEMPOTENCY_TTL_HOURS,
+  LADDER_CACHE_RETENTION_DAYS,
+  LEGACY_OLLIE_TTS_RETENTION_DAYS,
+  LEGACY_OLLIE_TTS_PREFIXES,
   RECALL_PROMPT_GRACE_HOURS,
   TTS_BUCKET,
+  TTS_CACHE_RETENTION_DAYS,
   extractStoragePaths,
   retentionCutoffs,
 } from '@/lib/services/retention';
@@ -18,6 +22,10 @@ describe('retention constants', () => {
     expect(RECALL_PROMPT_GRACE_HOURS).toBe(24);
     expect(AUDIO_BUCKET).toBe('proof-audio');
     expect(TTS_BUCKET).toBe('tts-audio');
+    expect(TTS_CACHE_RETENTION_DAYS).toBe(45);
+    expect(LEGACY_OLLIE_TTS_RETENTION_DAYS).toBe(30);
+    expect(LADDER_CACHE_RETENTION_DAYS).toBe(30);
+    expect(LEGACY_OLLIE_TTS_PREFIXES).toEqual(['ollie/chat', 'ollie/speak', 'ollie/brief']);
   });
 });
 
@@ -29,6 +37,7 @@ describe('retentionCutoffs', () => {
       idempotencyIso: '2026-12-24T12:00:00.000Z',
       analyticsIso: '2026-09-26T12:00:00.000Z',
       recallExpiredIso: '2026-12-24T12:00:00.000Z',
+      ttsCacheIso: '2026-11-10T12:00:00.000Z',
     });
   });
 

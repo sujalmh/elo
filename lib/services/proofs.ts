@@ -44,6 +44,7 @@ import {
   isOllieLang,
 } from '@/lib/domain/types';
 import { AppError } from '@/lib/domain/errors';
+import { getEnv } from '@/lib/env';
 import { assertCanViewProof, getActiveMembership } from '@/lib/authz';
 import { getProfile, getSkillAndPlanById } from '@/lib/services/profiles';
 import { signTtsAudio } from '@/lib/sarvam/client';
@@ -1142,6 +1143,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
       requiredQuoteValid: result.requiredQuoteValid === true,
       safety,
       tiers: (result.tiers ?? null) as TiersByCheck | null,
+      verifyThreshold: getEnv().prismVerifyThreshold,
     });
     await finalizeProof({
       admin,
@@ -1826,6 +1828,7 @@ export async function submitProof(
         mime: audioMime,
         keyterms: keytermsFor(skill.name, skill.focusMilestone, event),
         languageHint: profile.ollieLang,
+        durationSec: durationMs !== null ? durationMs / 1000 : null,
       });
     } catch (error) {
       if (error instanceof AppError && (GLOBAL_AI_CODES as readonly string[]).includes(error.code)) {
@@ -2071,7 +2074,6 @@ export async function submitAnswer(
       durationMs = parsed;
       assertAnswerDuration(parsed);
     }
-    void durationMs;
     audioBytes = new Uint8Array(await audioFile.arrayBuffer());
     answerPath = answerStoragePath(proof.crew_id, userId, proof.proof_date, proof.id, audioExt);
     const { error: uploadError } = await admin.storage
@@ -2113,6 +2115,7 @@ export async function submitAnswer(
         mime: audioMime,
         keyterms: keytermsFor(skill.name, skill.focusMilestone, event),
         languageHint: profile.ollieLang,
+        durationSec: durationMs !== null ? durationMs / 1000 : null,
       });
     } catch (error) {
       await removeStorageObject(admin, answerPath);
@@ -2203,6 +2206,7 @@ export async function submitAnswer(
     requiredQuoteValid,
     safety: storedSafety,
     tiers: (phaseB.tiers ?? null) as TiersByCheck | null,
+    verifyThreshold: getEnv().prismVerifyThreshold,
   });
   const comparisonNote = nonEmpty(asRecord(proof.phase_a_json)?.comparison_note);
 
@@ -2335,6 +2339,14 @@ export async function retryProof(
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const mime = mimeFromStoragePath(proof.audio_path as string) ?? normalizeMime(blob.type) ?? 'audio/webm';
+  const storedSecondsRaw = proof.audio_seconds;
+  const storedSeconds =
+    typeof storedSecondsRaw === 'number'
+      ? storedSecondsRaw
+      : typeof storedSecondsRaw === 'string' && storedSecondsRaw.trim()
+        ? Number(storedSecondsRaw)
+        : null;
+  const durationSec = storedSeconds !== null && Number.isFinite(storedSeconds) && storedSeconds > 0 ? storedSeconds : null;
 
   let transcript = (proof.transcript ?? '').trim();
   let modelIds = stringList(proof.model_ids);
@@ -2351,6 +2363,7 @@ export async function retryProof(
         mime,
         keyterms: keytermsFor(skill.name, skill.focusMilestone, event),
         languageHint: profile.ollieLang,
+        durationSec,
       });
     } catch (error) {
       if (error instanceof AppError && (GLOBAL_AI_CODES as readonly string[]).includes(error.code)) {

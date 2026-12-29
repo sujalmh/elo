@@ -27,6 +27,12 @@ export const POST = withRoute({ auth: 'user' }, async ({ request, user, getAdmin
   const audio = rawAudio as File;
   const languageRaw = form.get('languageCode');
   const languageCode = typeof languageRaw === 'string' ? languageRaw : null;
+  let durationMs: number | null = null;
+  const durationRaw = form.get('durationMs');
+  if (typeof durationRaw === 'string' && durationRaw.trim() !== '') {
+    const parsed = Number(durationRaw);
+    if (Number.isFinite(parsed) && parsed > 0) durationMs = parsed;
+  }
 
   const bytes = new Uint8Array(await audio.arrayBuffer());
   const result = await transcribeVoice(
@@ -36,6 +42,7 @@ export const POST = withRoute({ auth: 'user' }, async ({ request, user, getAdmin
       mime: typeof audio.type === 'string' ? audio.type : '',
       filename: typeof audio.name === 'string' && audio.name ? audio.name : null,
       languageCode,
+      durationMs,
     },
     getAdmin(),
   );

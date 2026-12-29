@@ -9,13 +9,20 @@
 //      deleting their Bulbul TTS objects first.
 //   3. Idempotency keys older than 24h.
 //   4. analytics_events and api_usage older than 90 days.
+//   5. tts_cache rows/objects older than 45 days; legacy orphan `ollie/chat|speak|brief/`
+//      audio older than 30 days (Storage list pagination).
+//   6. Expired rate-limit windows, previous-window budget holds, ladder_cache older than
+//      30 days and expired reading_recommendation_cache rows.
 //
 // Storage removal failures never delete the DB reference that points at the object: the row is
 // kept for the next run instead of orphaning the object. Failures are logged as counts only.
+// New governance/cache steps tolerate missing tables/prefixes so deploy-before-migration never
+// crashes the whole retention run.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { RetentionResponse } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
+import { proofDateFor, proofDayStartAt } from '@/lib/scoring/calendar';
 
 export const AUDIO_BUCKET = 'proof-audio';
 export const TTS_BUCKET = 'tts-audio';
@@ -24,6 +31,10 @@ export const AUDIO_RETENTION_DAYS = 30;
 export const IDEMPOTENCY_TTL_HOURS = 24;
 export const ANALYTICS_RETENTION_DAYS = 90;
 export const RECALL_PROMPT_GRACE_HOURS = 24;
+export const TTS_CACHE_RETENTION_DAYS = 45;
+export const LEGACY_OLLIE_TTS_RETENTION_DAYS = 30;
+export const LADDER_CACHE_RETENTION_DAYS = 30;
+export const LEGACY_OLLIE_TTS_PREFIXES = ['ollie/chat', 'ollie/speak', 'ollie/brief'] as const;
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -41,6 +52,8 @@ export interface RetentionCutoffs {
   analyticsIso: string;
   /** Unconsumed/consumed recall prompts whose expiry passed more than 24h ago. */
   recallExpiredIso: string;
+  /** Content-addressed TTS cache rows/objects older than 45 days. */
+  ttsCacheIso: string;
 }
 
 /** Pure cutoff calculations for `now` (exported for unit tests). */
@@ -50,6 +63,7 @@ export function retentionCutoffs(now: Date): RetentionCutoffs {
     idempotencyIso: new Date(now.getTime() - IDEMPOTENCY_TTL_HOURS * HOUR_MS).toISOString(),
     analyticsIso: new Date(now.getTime() - ANALYTICS_RETENTION_DAYS * DAY_MS).toISOString(),
     recallExpiredIso: new Date(now.getTime() - RECALL_PROMPT_GRACE_HOURS * HOUR_MS).toISOString(),
+    ttsCacheIso: new Date(now.getTime() - TTS_CACHE_RETENTION_DAYS * DAY_MS).toISOString(),
   };
 }
 
@@ -251,10 +265,135 @@ async function deleteOlderThan(
   return count ?? 0;
 }
 
+/** Step 5: content-addressed TTS cache older than 45 days (objects first, then rows). */
+async function purgeTtsCache(admin: SupabaseClient, cutoffIso: string, totals: Totals): Promise<void> {
+  try {
+    for (;;) {
+      const { data, error } = await admin
+        .from('tts_cache')
+        .select('key, audio_path')
+        .lt('created_at', cutoffIso)
+        .order('created_at', { ascending: true })
+        .limit(BATCH_LIMIT);
+      if (error) {
+        console.error('[retention] tts_cache lookup skipped', { code: error.code });
+        return;
+      }
+      const rows = (data ?? []) as Array<{ key: string; audio_path: string | null }>;
+      if (rows.length === 0) break;
+
+      const paths = rows.map((row) => row.audio_path).filter(isPath);
+      const removal: RemoveResult =
+        paths.length > 0 ? await removeObjects(admin, TTS_BUCKET, paths) : { removed: 0, failed: false };
+      totals.deletedObjects += removal.removed;
+
+      const clearableKeys = rows
+        .filter((row) => !removal.failed || !isPath(row.audio_path))
+        .map((row) => row.key);
+      if (clearableKeys.length === 0) break;
+
+      const { error: deleteError, count } = await admin
+        .from('tts_cache')
+        .delete({ count: 'exact' })
+        .in('key', clearableKeys);
+      if (deleteError) {
+        console.error('[retention] tts_cache delete skipped', { code: deleteError.code });
+        return;
+      }
+      totals.purgedRows += count ?? clearableKeys.length;
+
+      if (clearableKeys.length < rows.length || rows.length < BATCH_LIMIT) break;
+    }
+  } catch (error) {
+    console.error('[retention] tts_cache purge skipped', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+}
+
+/** Step 5b: legacy orphan ollie/chat|speak|brief/<uuid>.mp3 objects older than 30 days. */
+async function purgeLegacyOllieTts(
+  admin: SupabaseClient,
+  cutoffIso: string,
+  totals: Totals,
+): Promise<void> {
+  const cutoffMs = Date.parse(cutoffIso);
+  const pageSize = 100;
+  for (const prefix of LEGACY_OLLIE_TTS_PREFIXES) {
+    try {
+      const stalePaths: string[] = [];
+      let offset = 0;
+      for (let page = 0; page < 100; page++) {
+        const { data, error } = await admin.storage.from(TTS_BUCKET).list(prefix, {
+          limit: pageSize,
+          offset,
+          sortBy: { column: 'created_at', order: 'asc' },
+        });
+        if (error) {
+          console.error('[retention] legacy ollie tts list skipped', {
+            prefix,
+            code: (error as { name?: string }).name ?? 'storage_error',
+          });
+          break;
+        }
+        const entries = Array.isArray(data) ? data : [];
+        if (entries.length === 0) break;
+        for (const raw of entries as unknown as Array<Record<string, unknown>>) {
+          const name = raw.name;
+          if (typeof name !== 'string' || !name || !name.toLowerCase().endsWith('.mp3')) continue;
+          const stamp =
+            typeof raw.created_at === 'string'
+              ? raw.created_at
+              : typeof raw.updated_at === 'string'
+                ? raw.updated_at
+                : null;
+          const parsed = stamp ? Date.parse(stamp) : NaN;
+          if (Number.isFinite(parsed) && parsed < cutoffMs) stalePaths.push(`${prefix}/${name}`);
+        }
+        offset += entries.length;
+        if (entries.length < pageSize) break;
+      }
+      if (stalePaths.length > 0) {
+        const removal = await removeObjects(admin, TTS_BUCKET, stalePaths);
+        totals.deletedObjects += removal.removed;
+      }
+    } catch (error) {
+      console.error('[retention] legacy ollie tts purge skipped', {
+        prefix,
+        code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+}
+
+/** Safe delete for new governance/cache tables: missing table/column never fails the job. */
+async function deleteBeforeTimestamp(
+  admin: SupabaseClient,
+  table: 'ai_budget_holds' | 'rate_limits' | 'ladder_cache' | 'reading_recommendation_cache',
+  column: 'created_at' | 'reset_at' | 'expires_at',
+  cutoffIso: string,
+): Promise<number> {
+  try {
+    const { error, count } = await admin.from(table).delete({ count: 'exact' }).lt(column, cutoffIso);
+    if (error) {
+      console.error('[retention] purge skipped', { table, code: error.code });
+      return 0;
+    }
+    return count ?? 0;
+  } catch (error) {
+    console.error('[retention] purge skipped', {
+      table,
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+    return 0;
+  }
+}
+
 /**
  * Run retention for `now` (default: current time).
  * `deletedObjects` = Storage objects removed; `purgedRows` = DB rows deleted (idempotency keys,
- * recall prompts, analytics events, api_usage). Proof rows are updated, not deleted, by step 1.
+ * recall prompts, analytics events, api_usage, caches, expired rate-limit/budget rows). Proof
+ * rows are updated, not deleted, by step 1.
  */
 export async function runRetention(admin: SupabaseClient, now: Date = new Date()): Promise<RetentionResponse> {
   const cutoffs = retentionCutoffs(now);
@@ -273,6 +412,19 @@ export async function runRetention(admin: SupabaseClient, now: Date = new Date()
   // (d) analytics + usage logs after 90 days
   totals.purgedRows += await deleteOlderThan(admin, 'analytics_events', cutoffs.analyticsIso);
   totals.purgedRows += await deleteOlderThan(admin, 'api_usage', cutoffs.analyticsIso);
+
+  // (e) TTS content cache >45d + legacy orphan ollie/* audio >30d
+  await purgeTtsCache(admin, cutoffs.ttsCacheIso, totals);
+  await purgeLegacyOllieTts(admin, cutoffs.audioIso, totals);
+
+  // (f) expired rate-limit windows + budget holds from earlier Proof Days + old/expired caches.
+  //     Current Proof-Day holds are kept for request-quota counting until the window rolls over.
+  const nowIso = now.toISOString();
+  const budgetWindowStartIso = proofDayStartAt(proofDateFor(now)).toISOString();
+  totals.purgedRows += await deleteBeforeTimestamp(admin, 'ai_budget_holds', 'created_at', budgetWindowStartIso);
+  totals.purgedRows += await deleteBeforeTimestamp(admin, 'rate_limits', 'reset_at', nowIso);
+  totals.purgedRows += await deleteBeforeTimestamp(admin, 'ladder_cache', 'created_at', cutoffs.audioIso);
+  totals.purgedRows += await deleteBeforeTimestamp(admin, 'reading_recommendation_cache', 'expires_at', nowIso);
 
   return { deletedObjects: totals.deletedObjects, purgedRows: totals.purgedRows };
 }

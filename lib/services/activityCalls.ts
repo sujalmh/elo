@@ -22,6 +22,12 @@ import {
   type SnoozeMinutes,
 } from '@/lib/domain/activityCalls';
 import { AppError } from '@/lib/domain/errors';
+import { getEnv } from '@/lib/env';
+import {
+  VOICE_CALL_MODEL,
+  estimateVoiceCallCostInr,
+  logUsage,
+} from '@/lib/sarvam/client';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getContactRow, getContactRows, isContactCallable, type ContactRow } from '@/lib/services/contact';
 
@@ -386,6 +392,47 @@ function asNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+async function logVoiceWebhookUsage(
+  admin: SupabaseClient,
+  job: CallJobRow,
+  providerStatus: string,
+  durationSeconds: number | null,
+  failureReason: string | null,
+): Promise<void> {
+  const rawStored = job.duration_seconds;
+  const storedDuration =
+    typeof rawStored === 'number'
+      ? rawStored
+      : typeof rawStored === 'string' && rawStored.trim()
+        ? Number(rawStored)
+        : null;
+  const duration =
+    durationSeconds !== null && Number.isFinite(durationSeconds) && durationSeconds >= 0
+      ? durationSeconds
+      : storedDuration !== null && Number.isFinite(storedDuration) && storedDuration >= 0
+        ? storedDuration
+        : null;
+  let rate = 0;
+  try {
+    rate = getEnv().sarvamVoiceInrPerMinute;
+  } catch {
+    rate = 0;
+  }
+  await logUsage(admin, {
+    requestId: job.provider_attempt_id,
+    userId: job.user_id,
+    proofId: null,
+    route: 'POST /api/webhooks/sarvam/outbound',
+    model: VOICE_CALL_MODEL,
+    audioSeconds: duration,
+    estimatedCostInr: estimateVoiceCallCostInr(duration, rate),
+    status: providerStatus === 'connected' ? 'ok' : 'error',
+    httpStatus: 200,
+    errorCode: failureReason,
+    meta: { kind: 'voice_call', voice_status: providerStatus },
+  });
+}
+
 /**
  * Apply one Instant Outbound webhook payload: verify the job by `attempt_id` / metadata, record
  * status + duration + interaction id, and map `final_agent_variables.intent` onto the
@@ -496,6 +543,7 @@ export async function processSarvamOutboundWebhook(
         });
       }
     }
+    await logVoiceWebhookUsage(admin, job, providerStatus, durationSeconds, failureReason);
     return { ok: true, processed: true };
   }
 
@@ -505,6 +553,7 @@ export async function processSarvamOutboundWebhook(
     .update({ ...shared, status: providerStatus })
     .eq('id', job.id);
   if (error) dbFail('webhook terminal update', error);
+  await logVoiceWebhookUsage(admin, job, providerStatus, durationSeconds, failureReason);
   return { ok: true, processed: true };
 }
 

@@ -7,7 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppError } from '@/lib/domain/errors';
 import { transcribeWithSarvam } from '@/lib/sarvam/client';
-import { estimateMp3DurationSec, sanitizeKeyterms } from '@/lib/ai/validate';
+import { estimateAudioDurationSec, sanitizeKeyterms } from '@/lib/ai/validate';
 
 export interface TranscribeAudioInput {
   userId: string;
@@ -19,7 +19,7 @@ export interface TranscribeAudioInput {
   filename?: string;
   keyterms?: string[];
   languageHint?: string | null;
-  /** Optional clip duration; when absent, estimated from MP3 bytes for cost accounting. */
+  /** Optional clip duration; when absent, estimated from container bytes for cost accounting. */
   durationSec?: number | null;
 }
 
@@ -36,10 +36,13 @@ export async function transcribeAudio(input: TranscribeAudioInput): Promise<Tran
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
   const keyterms = sanitizeKeyterms(input.keyterms);
 
-  let audioSeconds: number | null = typeof input.durationSec === 'number' && input.durationSec > 0 ? input.durationSec : null;
+  let audioSeconds: number | null =
+    typeof input.durationSec === 'number' && Number.isFinite(input.durationSec) && input.durationSec > 0
+      ? Math.round(input.durationSec * 1000) / 1000
+      : null;
   if (audioSeconds === null) {
     try {
-      audioSeconds = estimateMp3DurationSec(bytes);
+      audioSeconds = estimateAudioDurationSec(bytes, input.mime);
     } catch {
       audioSeconds = null;
     }

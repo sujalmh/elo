@@ -4,7 +4,6 @@
 // Every AI/TTS failure degrades to a deterministic reply (never a 500 for chat/transcribe-unclear);
 // auth, guards on transcribe, and profile/shelf preconditions still surface as AppError.
 
-import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   OllieActionSummary,
@@ -39,6 +38,7 @@ import {
   defaultOnboardingSuggestions,
   fallbackCoachReply,
   fallbackOnboardingReply,
+  isAllowedOllieSpeakText,
   matchShelfSkill,
   normalizeOllieAction,
   ollieSystemPrompt,
@@ -54,7 +54,7 @@ import {
   type OllieCoachModelOutput,
 } from '@/lib/ai/ollie';
 import { transcribeAudio } from '@/lib/ai/transcribe';
-import { isGuardAppError, callChatJson, chatModelSpecs, synthesizeAndStore, ttsSpeakerFor } from '@/lib/sarvam/client';
+import { isGuardAppError, callChatJson, chatModelSpecs, synthesizeAndStoreCached, ttsSpeakerFor } from '@/lib/sarvam/client';
 import { requireSarvamEnv } from '@/lib/env';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import {
@@ -92,18 +92,16 @@ async function synthesizeReplyAudio(params: {
   reply: string;
   language: OllieLang;
   route: string;
-  pathPrefix: 'ollie/chat' | 'ollie/speak';
 }): Promise<string | null> {
   try {
     const text = cleanSpeechText(params.reply, 400);
     if (!text) return null;
     const env = requireSarvamEnv();
-    const outcome = await synthesizeAndStore({
+    const outcome = await synthesizeAndStoreCached({
       ctx: { admin: params.admin, userId: params.userId, proofId: null, route: params.route },
       text,
       languageCode: params.language,
       speaker: ttsSpeakerFor(params.language, env.ttsSpeakersJson),
-      path: `${params.pathPrefix}/${randomUUID()}.mp3`,
       timeoutMs: 3000,
       deadlineMs: 6500,
     });
@@ -114,10 +112,11 @@ async function synthesizeReplyAudio(params: {
   }
 }
 
+/** Last 8 messages, each capped at 800 chars (keeps coach state lean). */
 function trimMessages(messages: OllieChatMessage[]): OllieChatMessage[] {
-  return messages.slice(-12).map((message) => ({
+  return messages.slice(-8).map((message) => ({
     role: message.role,
-    content: String(message.content ?? '').slice(0, 1200),
+    content: String(message.content ?? '').slice(0, 800),
   }));
 }
 
@@ -192,7 +191,6 @@ async function handleOnboardingChat(params: {
     reply,
     language: replyLanguage,
     route: 'ollie.chat.onboarding',
-    pathPrefix: 'ollie/chat',
   });
 
   return {
@@ -556,7 +554,6 @@ async function handleCoachChat(params: {
         reply,
         language: replyLanguage,
         route: `ollie.chat.${surface}`,
-        pathPrefix: 'ollie/chat',
       });
 
   return { reply, audioUrl, languageCode: replyLanguage, suggestions, actions };
@@ -608,7 +605,66 @@ export async function handleOllieChat(
   });
 }
 
-/** Ollie's voice for arbitrary short text (coach/progress/onboarding chips). Never fails the text path. */
+async function loadOllieSpeakAllowContext(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<{ skillNames: string[]; proofLines: string[] }> {
+  const skillNames: string[] = [];
+  const proofLines: string[] = [];
+  try {
+    const { data, error } = await admin
+      .from('skills')
+      .select('name')
+      .eq('user_id', userId)
+      .eq('active', true)
+      .limit(5);
+    if (error) {
+      console.error('[ollie] speak allowlist skills read failed', { code: error.code });
+    } else if (Array.isArray(data)) {
+      for (const row of data as Array<{ name?: unknown }>) {
+        if (typeof row.name === 'string' && row.name.trim()) skillNames.push(row.name.trim());
+      }
+    }
+  } catch (error) {
+    console.error('[ollie] speak allowlist skills read threw', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+  try {
+    const { data, error } = await admin
+      .from('proofs')
+      .select('feedback_json')
+      .eq('user_id', userId)
+      .not('feedback_json', 'is', null)
+      .limit(1000);
+    if (error) {
+      console.error('[ollie] speak allowlist proofs read failed', { code: error.code });
+    } else if (Array.isArray(data)) {
+      for (const row of data as Array<{ feedback_json?: unknown }>) {
+        const feedback = row.feedback_json;
+        if (
+          feedback &&
+          typeof feedback === 'object' &&
+          !Array.isArray(feedback) &&
+          typeof (feedback as { ollieLine?: unknown }).ollieLine === 'string'
+        ) {
+          proofLines.push((feedback as { ollieLine: string }).ollieLine);
+        }
+      }
+    }
+  } catch (error) {
+    console.error('[ollie] speak allowlist proofs read threw', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+  return { skillNames, proofLines };
+}
+
+/**
+ * Ollie's voice for known server copy only: greeting lines, recorder prompt templates for the
+ * user's shelf skills (+ "this skill"), or an exact trimmed ollieLine from their own proofs.
+ * Anything else is rejected with 403 forbidden to stop arbitrary TTS abuse.
+ */
 export async function handleOllieSpeak(
   userId: string,
   input: OllieSpeakRequest,
@@ -621,6 +677,10 @@ export async function handleOllieSpeak(
   } catch {
     profileLanguage = null;
   }
+  const allowContext = await loadOllieSpeakAllowContext(admin, userId);
+  if (!isAllowedOllieSpeakText(input.text, allowContext)) {
+    throw new AppError('forbidden', "That voice line isn't available.");
+  }
   const requested = isOllieLang(input.languageCode) ? input.languageCode : null;
   const fallbackLanguage = profileLanguage ?? 'en-IN';
   const text = cleanSpeechText(input.text, 400);
@@ -632,7 +692,6 @@ export async function handleOllieSpeak(
     reply: text,
     language: effectiveLanguage,
     route: 'ollie.speak',
-    pathPrefix: 'ollie/speak',
   });
 
   return { audioUrl, languageCode: effectiveLanguage };
@@ -687,7 +746,13 @@ const ASR_EMPTY_MESSAGE = "Didn't catch that. Try again or type.";
  */
 export async function transcribeVoice(
   userId: string,
-  input: { bytes: Uint8Array; mime: string; filename?: string | null; languageCode?: string | null },
+  input: {
+    bytes: Uint8Array;
+    mime: string;
+    filename?: string | null;
+    languageCode?: string | null;
+    durationMs?: number | null;
+  },
   admin: SupabaseClient,
 ): Promise<VoiceTranscribeResponse> {
   const bytes = input.bytes instanceof Uint8Array ? input.bytes : new Uint8Array(input.bytes);
@@ -716,7 +781,10 @@ export async function transcribeVoice(
       mime,
       ...(input.filename ? { filename: input.filename } : {}),
       languageHint,
-      durationSec: null,
+      durationSec:
+        typeof input.durationMs === 'number' && Number.isFinite(input.durationMs) && input.durationMs > 0
+          ? input.durationMs / 1000
+          : null,
     });
   } catch (error) {
     if (isGuardAppError(error)) throw error;

@@ -16,6 +16,12 @@ import {
 } from '@/lib/domain/activityCalls';
 import { AppError } from '@/lib/domain/errors';
 import { requireVoiceCallEnv, voiceCallsEnabled, type VoiceCallEnv } from '@/lib/env';
+import {
+  VOICE_CALL_MODEL,
+  assertVoiceCallAllowed,
+  isGuardAppError,
+  logUsage,
+} from '@/lib/sarvam/client';
 import { buildTwoMinPlan } from '@/lib/services/plan';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
@@ -181,7 +187,8 @@ async function markJob(
   if (error) dbFail('mark job', error);
 }
 
-async function dialClaimedJob(
+/** Dial one claimed job. Exported as a test seam for budget/logging behaviour. */
+export async function dialClaimedJob(
   admin: SupabaseClient,
   env: VoiceCallEnv,
   job: CallJobRow,
@@ -237,39 +244,74 @@ async function dialClaimedJob(
     motivationLine,
   });
 
-  let attemptId: string | null = null;
-  let failureCode = 'dial_error';
+  // Budget/quota + AI_DISABLED gate for this user before any outbound dial. Fail open only when
+  // the reserve RPC/table is missing or errors (handled inside reserveAiBudget).
+  let guard: { holdId: string | null; release: () => Promise<void> };
   try {
-    const response = await fetch(outboundEndpoint(env), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-API-Key': env.apiKey },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(DIAL_TIMEOUT_MS),
+    guard = await assertVoiceCallAllowed(admin, job.user_id, 'POST /api/cron/activity-calls', now);
+  } catch (error) {
+    if (isGuardAppError(error)) return skip(error.code);
+    console.error('[activityCallScheduler] budget guard failed (failing open)', {
+      code: error instanceof Error ? error.name : 'unknown',
     });
-    if (response.ok) {
-      const json = (await response.json().catch(() => null)) as { attempt_id?: unknown } | null;
-      attemptId = typeof json?.attempt_id === 'string' && json.attempt_id.trim() ? json.attempt_id.trim() : null;
-      if (!attemptId) failureCode = 'no_attempt_id';
-    } else {
-      failureCode = `http_${response.status}`;
+    guard = { holdId: null, release: async () => {} };
+  }
+
+  try {
+    let attemptId: string | null = null;
+    let failureCode = 'dial_error';
+    let responseStatus: number | null = null;
+    const started = performance.now();
+    try {
+      const response = await fetch(outboundEndpoint(env), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': env.apiKey },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(DIAL_TIMEOUT_MS),
+      });
+      responseStatus = response.status;
+      if (response.ok) {
+        const json = (await response.json().catch(() => null)) as { attempt_id?: unknown } | null;
+        attemptId = typeof json?.attempt_id === 'string' && json.attempt_id.trim() ? json.attempt_id.trim() : null;
+        if (!attemptId) failureCode = 'no_attempt_id';
+      } else {
+        failureCode = `http_${response.status}`;
+      }
+    } catch {
+      failureCode = 'network_error';
     }
-  } catch {
-    failureCode = 'network_error';
-  }
 
-  if (!attemptId) {
-    await markJob(admin, job.id, {
-      status: 'failed',
-      error_code: failureCode,
-      completed_at: now.toISOString(),
+    // One api_usage row per dial attempt (cost 0; duration/cost is recorded by the webhook).
+    await logUsage(admin, {
+      requestId: attemptId,
+      userId: job.user_id,
+      proofId: null,
+      route: 'POST /api/cron/activity-calls',
+      model: VOICE_CALL_MODEL,
+      latencyMs: Math.round(performance.now() - started),
+      estimatedCostInr: 0,
+      status: attemptId ? 'ok' : 'error',
+      httpStatus: responseStatus,
+      errorCode: attemptId ? null : failureCode,
+      meta: { kind: 'voice_call', phase: 'dial' },
     });
-    return 'failed';
-  }
 
-  await markJob(admin, job.id, { provider_attempt_id: attemptId, error_code: null });
-  // Only one in-flight call per activity/user: supersede any other pending reminders.
-  await cancelPendingUserJobs(admin, job.user_id, job.activity_id);
-  return 'dialed';
+    if (!attemptId) {
+      await markJob(admin, job.id, {
+        status: 'failed',
+        error_code: failureCode,
+        completed_at: now.toISOString(),
+      });
+      return 'failed';
+    }
+
+    await markJob(admin, job.id, { provider_attempt_id: attemptId, error_code: null });
+    // Only one in-flight call per activity/user: supersede any other pending reminders.
+    await cancelPendingUserJobs(admin, job.user_id, job.activity_id);
+    return 'dialed';
+  } finally {
+    await guard.release();
+  }
 }
 
 export interface ActivityCallCronOptions {

@@ -2,7 +2,6 @@
 // learner's real Today state, optionally voiced with Bulbul. No chat LLM call is made; TTS failure
 // degrades to `audioUrl: null` so the text brief always works.
 
-import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OllieBriefResponse, OllieLang } from '@/lib/contracts';
 import { AppError } from '@/lib/domain/errors';
@@ -14,7 +13,7 @@ import {
 } from '@/lib/domain/ollieBrief';
 import { isOllieLang } from '@/lib/domain/types';
 import { requireSarvamEnv } from '@/lib/env';
-import { synthesizeAndStore, ttsSpeakerFor } from '@/lib/sarvam/client';
+import { synthesizeAndStoreCached, ttsSpeakerFor } from '@/lib/sarvam/client';
 import { eventForProofDate, issueNoFor, proofDateFor, seasonDayFor, seasonNoFor } from '@/lib/scoring/calendar';
 import { getBootstrap } from '@/lib/services/bootstrap';
 import { getSeasonAnchor } from '@/lib/services/seasonAnchor';
@@ -37,12 +36,11 @@ async function synthesizeBriefAudio(params: {
 }): Promise<string | null> {
   try {
     const env = requireSarvamEnv();
-    const outcome = await synthesizeAndStore({
+    const outcome = await synthesizeAndStoreCached({
       ctx: { admin: params.admin, userId: params.userId, proofId: null, route: 'ollie.brief' },
       text: params.text,
       languageCode: params.language,
       speaker: ttsSpeakerFor(params.language, env.ttsSpeakersJson),
-      path: `ollie/brief/${randomUUID()}.mp3`,
       timeoutMs: 6000,
       deadlineMs: 12_500,
     });

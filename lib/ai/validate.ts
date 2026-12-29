@@ -222,6 +222,353 @@ export function estimateMp3DurationSec(bytes: Uint8Array): number | null {
   return frames > 0 ? Math.round(duration * 1000) / 1000 : null;
 }
 
+/* ------------------------------------------------------------------ */
+/* General audio duration estimates (STT cost accounting)              */
+/* ------------------------------------------------------------------ */
+
+/** Conservative fallback bitrate (~128 kbps) when a container has no readable duration. */
+export const FALLBACK_AUDIO_BYTES_PER_SEC = 16_000;
+
+function roundDuration(seconds: number): number | null {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return Math.round(seconds * 1000) / 1000;
+}
+
+function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
+  if (offset < 0 || offset + length > bytes.length) return '';
+  let out = '';
+  for (let i = 0; i < length; i++) out += String.fromCharCode(bytes[offset + i]);
+  return out;
+}
+
+function readU32LE(bytes: Uint8Array, offset: number): number {
+  if (offset < 0 || offset + 4 > bytes.length) return 0;
+  return (
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
+  );
+}
+
+function readU32BE(bytes: Uint8Array, offset: number): number {
+  if (offset < 0 || offset + 4 > bytes.length) return 0;
+  return (
+    ((bytes[offset] << 24) |
+      (bytes[offset + 1] << 16) |
+      (bytes[offset + 2] << 8) |
+      bytes[offset + 3]) >>>
+    0
+  );
+}
+
+function readU64BE(bytes: Uint8Array, offset: number): number {
+  if (offset < 0 || offset + 8 > bytes.length) return 0;
+  const hi = readU32BE(bytes, offset);
+  const lo = readU32BE(bytes, offset + 4);
+  return hi * 2 ** 32 + lo;
+}
+
+/** Parse a RIFF/WAVE header and return `dataSize / byteRate` when available. */
+export function estimateWavDurationSec(bytes: Uint8Array): number | null {
+  if (bytes.length < 44) return null;
+  if (asciiAt(bytes, 0, 4) !== 'RIFF' || asciiAt(bytes, 8, 4) !== 'WAVE') return null;
+  let offset = 12;
+  let byteRate = 0;
+  let sampleRate = 0;
+  let channels = 0;
+  let bitsPerSample = 0;
+  let dataOffset = -1;
+  let dataSize = 0;
+  while (offset + 8 <= bytes.length) {
+    const id = asciiAt(bytes, offset, 4);
+    const size = readU32LE(bytes, offset + 4);
+    const body = offset + 8;
+    if (id === 'fmt ' && body + 16 <= bytes.length) {
+      const blockAlign = bytes[body + 12] | (bytes[body + 13] << 8);
+      byteRate = readU32LE(bytes, body + 8);
+      channels = bytes[body + 2] | (bytes[body + 3] << 8);
+      sampleRate = readU32LE(bytes, body + 4);
+      bitsPerSample = bytes[body + 14] | (bytes[body + 15] << 8);
+      if (!byteRate && sampleRate && channels && bitsPerSample) {
+        byteRate = sampleRate * channels * (bitsPerSample / 8);
+      }
+      if (!byteRate && blockAlign && sampleRate) byteRate = sampleRate * blockAlign;
+    } else if (id === 'data') {
+      dataOffset = body;
+      dataSize = size;
+      break;
+    }
+    const advance = 8 + size + (size % 2);
+    if (advance <= 8) break;
+    offset += advance;
+  }
+  if (!byteRate || dataOffset < 0) return null;
+  const declared = dataSize > 0 ? dataSize : bytes.length - dataOffset;
+  const available = Math.min(declared, bytes.length - dataOffset);
+  if (available <= 0) return null;
+  return roundDuration(available / byteRate);
+}
+
+/** Parse ISO BMFF (M4A/MP4) `moov/mvhd` timescale/duration. */
+export function estimateMp4DurationSec(bytes: Uint8Array): number | null {
+  if (bytes.length < 16) return null;
+  const findBox = (start: number, end: number, type: string, descend: boolean): { body: number; end: number } | null => {
+    let offset = start;
+    while (offset + 8 <= end) {
+      let size = readU32BE(bytes, offset);
+      const boxType = asciiAt(bytes, offset + 4, 4);
+      let header = 8;
+      if (size === 1) {
+        if (offset + 16 > end) return null;
+        const large = readU64BE(bytes, offset + 8);
+        if (!Number.isSafeInteger(large) || large < 16) return null;
+        size = large;
+        header = 16;
+      } else if (size === 0) {
+        size = end - offset;
+      }
+      if (size < header || offset + size > end) return null;
+      if (boxType === type) return { body: offset + header, end: offset + size };
+      if (descend && boxType === 'moov') {
+        const inner = findBox(offset + header, offset + size, type, descend);
+        if (inner) return inner;
+      }
+      offset += size;
+    }
+    return null;
+  };
+  const mvhd = findBox(0, bytes.length, 'mvhd', true);
+  if (!mvhd) return null;
+  if (mvhd.body + 20 > mvhd.end) return null;
+  const version = bytes[mvhd.body];
+  if (version === 0) {
+    if (mvhd.body + 20 > mvhd.end) return null;
+    const timescale = readU32BE(bytes, mvhd.body + 12);
+    const duration = readU32BE(bytes, mvhd.body + 16);
+    if (!timescale || !duration) return null;
+    return roundDuration(duration / timescale);
+  }
+  if (version === 1) {
+    if (mvhd.body + 32 > mvhd.end) return null;
+    const timescale = readU32BE(bytes, mvhd.body + 20);
+    const duration = readU64BE(bytes, mvhd.body + 24);
+    if (!timescale || !duration) return null;
+    return roundDuration(duration / timescale);
+  }
+  return null;
+}
+
+/** Parse Ogg pages; reads Vorbis/Opus sample rate and the final granule position. */
+export function estimateOggDurationSec(bytes: Uint8Array): number | null {
+  if (bytes.length < 28 || asciiAt(bytes, 0, 4) !== 'OggS') return null;
+  let offset = 0;
+  let sampleRate = 0;
+  let lastGranule = 0;
+  let pages = 0;
+  while (offset + 27 <= bytes.length) {
+    if (asciiAt(bytes, offset, 4) !== 'OggS') break;
+    const granuleLo = readU32LE(bytes, offset + 6);
+    const granuleHi = readU32LE(bytes, offset + 10);
+    const granule = granuleHi * 2 ** 32 + granuleLo;
+    const segments = bytes[offset + 26];
+    const segmentTable = offset + 27;
+    if (segmentTable + segments > bytes.length) break;
+    let payloadSize = 0;
+    for (let i = 0; i < segments; i++) payloadSize += bytes[segmentTable + i];
+    const payloadStart = segmentTable + segments;
+    const pageEnd = payloadStart + payloadSize;
+    if (pageEnd > bytes.length) break;
+    if (!sampleRate && payloadSize >= 16) {
+      const head = asciiAt(bytes, payloadStart, 8);
+      if (head === 'OpusHead') {
+        sampleRate = 48_000;
+      } else if (bytes[payloadStart] === 1 && asciiAt(bytes, payloadStart + 1, 6) === 'vorbis') {
+        const sr = readU32LE(bytes, payloadStart + 12);
+        if (sr >= 8000 && sr <= 192_000) sampleRate = sr;
+      }
+    }
+    if (Number.isFinite(granule) && granule > lastGranule) lastGranule = granule;
+    pages += 1;
+    offset = pageEnd;
+  }
+  if (pages === 0 || lastGranule <= 0) return null;
+  if (!sampleRate) sampleRate = 48_000;
+  return roundDuration(lastGranule / sampleRate);
+}
+
+interface EbmlHeader {
+  id: number;
+  size: number | null;
+  headerSize: number;
+}
+
+function readEbmlId(bytes: Uint8Array, offset: number): { id: number; length: number } | null {
+  if (offset >= bytes.length || bytes[offset] === 0) return null;
+  const first = bytes[offset];
+  let length = 1;
+  let mask = 0x80;
+  while (length <= 4 && (first & mask) === 0) {
+    mask >>= 1;
+    length += 1;
+  }
+  if (length > 4 || offset + length > bytes.length) return null;
+  let id = 0;
+  for (let i = 0; i < length; i++) id = id * 256 + bytes[offset + i];
+  return { id, length };
+}
+
+function readEbmlSize(bytes: Uint8Array, offset: number): { size: number | null; length: number } | null {
+  if (offset >= bytes.length || bytes[offset] === 0) return null;
+  const first = bytes[offset];
+  let length = 1;
+  let mask = 0x80;
+  while (length <= 8 && (first & mask) === 0) {
+    mask >>= 1;
+    length += 1;
+  }
+  if (length > 8 || offset + length > bytes.length) return null;
+  let value = first & (mask - 1);
+  let allOnes = value === mask - 1;
+  for (let i = 1; i < length; i++) {
+    const byte = bytes[offset + i];
+    value = value * 256 + byte;
+    if (byte !== 0xff) allOnes = false;
+  }
+  if (allOnes) return { size: null, length }; // unknown size
+  if (!Number.isSafeInteger(value)) return null;
+  return { size: value, length };
+}
+
+function readEbmlHeader(bytes: Uint8Array, offset: number): EbmlHeader | null {
+  const id = readEbmlId(bytes, offset);
+  if (!id) return null;
+  const size = readEbmlSize(bytes, offset + id.length);
+  if (!size) return null;
+  return { id: id.id, size: size.size, headerSize: id.length + size.length };
+}
+
+/** Parse WebM/Matroska Segment Info TimecodeScale + Duration. */
+export function estimateWebmDurationSec(bytes: Uint8Array): number | null {
+  const EBML_ID = 0x1a45dfa3;
+  const SEGMENT_ID = 0x18538067;
+  const INFO_ID = 0x1549a966;
+  const TIMECODE_SCALE_ID = 0x2ad7b1;
+  const DURATION_ID = 0x4489;
+  let timecodeScale = 1_000_000;
+  let durationTicks: number | null = null;
+
+  const readUint = (start: number, length: number): number => {
+    let value = 0;
+    for (let i = 0; i < length && start + i < bytes.length; i++) value = value * 256 + bytes[start + i];
+    return value;
+  };
+
+  const parseInfo = (start: number, end: number): void => {
+    let offset = start;
+    while (offset + 2 <= end) {
+      const header = readEbmlHeader(bytes, offset);
+      if (!header) break;
+      const bodyStart = offset + header.headerSize;
+      const bodyEnd = header.size === null ? end : Math.min(end, bodyStart + header.size);
+      if (bodyStart > end) break;
+      if (header.id === TIMECODE_SCALE_ID) {
+        const scale = readUint(bodyStart, bodyEnd - bodyStart);
+        if (scale > 0) timecodeScale = scale;
+      } else if (header.id === DURATION_ID) {
+        const length = bodyEnd - bodyStart;
+        if (length === 4 && bodyStart + 4 <= bytes.length) {
+          try {
+            const value = new DataView(bytes.buffer, bytes.byteOffset + bodyStart, 4).getFloat32(0, false);
+            if (Number.isFinite(value)) durationTicks = value;
+          } catch {
+            // ignore malformed float
+          }
+        } else if (length === 8 && bodyStart + 8 <= bytes.length) {
+          try {
+            const value = new DataView(bytes.buffer, bytes.byteOffset + bodyStart, 8).getFloat64(0, false);
+            if (Number.isFinite(value)) durationTicks = value;
+          } catch {
+            // ignore malformed float
+          }
+        }
+      }
+      offset = bodyEnd;
+      if (header.size === null) break;
+    }
+  };
+
+  const parseSegment = (start: number, end: number): void => {
+    let offset = start;
+    while (offset + 2 <= end) {
+      const header = readEbmlHeader(bytes, offset);
+      if (!header) break;
+      const bodyStart = offset + header.headerSize;
+      const bodyEnd = header.size === null ? end : Math.min(end, bodyStart + header.size);
+      if (bodyStart > end) break;
+      if (header.id === INFO_ID) parseInfo(bodyStart, bodyEnd);
+      offset = bodyEnd;
+      if (header.size === null) break;
+    }
+  };
+
+  let offset = 0;
+  while (offset + 4 <= bytes.length) {
+    const header = readEbmlHeader(bytes, offset);
+    if (!header) break;
+    const bodyStart = offset + header.headerSize;
+    const bodyEnd = header.size === null ? bytes.length : Math.min(bytes.length, bodyStart + header.size);
+    if (header.id === EBML_ID) {
+      offset = bodyEnd;
+    } else if (header.id === SEGMENT_ID) {
+      parseSegment(bodyStart, bodyEnd);
+      break;
+    } else {
+      offset = bodyEnd;
+    }
+    if (bodyEnd <= offset - header.headerSize) break;
+  }
+
+  if (durationTicks === null || durationTicks <= 0 || !timecodeScale) return null;
+  return roundDuration((durationTicks * timecodeScale) / 1_000_000_000);
+}
+
+/**
+ * Best-effort audio duration for STT cost accounting across WAV, M4A/MP4, OGG, WebM and MP3.
+ * Falls back to a conservative bytes/bitrate estimate when the container has no duration
+ * (e.g. MediaRecorder WebM without a Duration element). Returns null only for empty audio.
+ */
+export function estimateAudioDurationSec(bytes: Uint8Array, mime: string | null | undefined): number | null {
+  if (!bytes || bytes.length === 0) return null;
+  const base = String(mime ?? '').split(';')[0].trim().toLowerCase();
+  let parsed: number | null = null;
+  if (base === 'audio/wav' || base === 'audio/x-wav' || base === 'audio/wave' || base === 'audio/vnd.wave') {
+    parsed = estimateWavDurationSec(bytes);
+  } else if (base === 'audio/mp4' || base === 'audio/m4a' || base === 'audio/x-m4a') {
+    parsed = estimateMp4DurationSec(bytes);
+  } else if (base === 'audio/ogg' || base === 'application/ogg') {
+    parsed = estimateOggDurationSec(bytes);
+  } else if (base === 'audio/webm' || base === 'video/webm') {
+    parsed = estimateWebmDurationSec(bytes);
+  } else if (base === 'audio/mpeg' || base === 'audio/mp3') {
+    parsed = estimateMp3DurationSec(bytes);
+  }
+  if (parsed === null) {
+    // Try known parsers before giving up, in case a client sent a generic MIME type.
+    if (!base || base === 'application/octet-stream') {
+      parsed =
+        estimateWavDurationSec(bytes) ??
+        estimateMp4DurationSec(bytes) ??
+        estimateOggDurationSec(bytes) ??
+        estimateWebmDurationSec(bytes) ??
+        estimateMp3DurationSec(bytes);
+    }
+  }
+  if (parsed !== null && parsed > 0) return parsed;
+  return roundDuration(Math.max(0.001, bytes.length / FALLBACK_AUDIO_BYTES_PER_SEC));
+}
+
 /** Word count used only for soft length checks. */
 export function wordCount(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;

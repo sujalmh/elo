@@ -13,6 +13,7 @@
 // Never add Sarvam's paid translation API here: UI strings are static JSON dictionaries under
 // lib/i18n/translations and are translated at build/development time only (zero runtime cost).
 
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { SarvamAIClient } from 'sarvamai';
 import { AppError } from '@/lib/domain/errors';
@@ -62,6 +63,18 @@ export function estimatePrismCostInr(inputTokens: number | null | undefined): nu
   const tokens = typeof inputTokens === 'number' && inputTokens > 0 ? inputTokens : 0;
   return round4((tokens / 1_000_000) * PRISM_INPUT_INR_PER_MILLION);
 }
+
+/** Outbound Voice Agents call cost: `seconds / 60 * ratePerMinute` (default rate 0). */
+export function estimateVoiceCallCostInr(
+  seconds: number | null | undefined,
+  ratePerMinute: number | null | undefined,
+): number {
+  const duration = typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const rate = typeof ratePerMinute === 'number' && Number.isFinite(ratePerMinute) && ratePerMinute > 0 ? ratePerMinute : 0;
+  return round4((duration / 60) * rate);
+}
+
+export const VOICE_CALL_MODEL = 'sarvam-voice-agents';
 
 /** Rough token estimate when Prism (or a failed chat call) reports no usage: chars / 4. */
 export function estimateTokensFromChars(chars: number): number {
@@ -227,6 +240,30 @@ export async function reserveAiBudget(
     });
     return { holdId: null, release: async () => {} };
   }
+}
+
+/**
+ * Outbound voice dialing budget gate: AI_DISABLED first, then the same atomic budget/quota hold
+ * without requiring the standard SARVAM_API_KEY (voice uses its own key set).
+ */
+export async function assertVoiceCallAllowed(
+  admin: SupabaseClient,
+  userId: string | null,
+  route: string,
+  now: Date = new Date(),
+): Promise<{ holdId: string | null; release: () => Promise<void> }> {
+  const settings = getEnv();
+  if (settings.aiDisabled) {
+    throw new AppError('ai_disabled', 'Ollie is off. Try again later.', {
+      status: 503,
+      retryable: false,
+    });
+  }
+  return reserveAiBudget(
+    { admin, userId, proofId: null, route, kind: 'voice_call' },
+    now,
+    { kind: 'voice_call', amountInr: AI_BUDGET_HOLD_AMOUNTS_INR.voice_call },
+  );
 }
 
 /**
@@ -1094,6 +1131,60 @@ export interface TtsSpeakOutcome {
   audioUrl: string | null;
   modelId: string;
   requestIds: string[];
+  /** True when served from `tts_cache` without a provider call or cost row. */
+  cacheHit?: boolean;
+}
+
+export interface TtsCacheKeyInput {
+  model: string;
+  languageCode: string;
+  speaker: string;
+  text: string;
+}
+
+/** Content-addressed Bulbul cache key: sha256(model|language|speaker|text). */
+export function ttsCacheKey(input: TtsCacheKeyInput): string {
+  return createHash('sha256')
+    .update(`${input.model}|${input.languageCode}|${input.speaker}|${input.text}`, 'utf8')
+    .digest('hex');
+}
+
+export function ttsCachePath(key: string): string {
+  return `tts/cache/${key}.mp3`;
+}
+
+/** Best-effort cache metadata touch; tolerate missing table/RPC/columns. */
+async function touchTtsCache(admin: SupabaseClient, key: string, previousUseCount: number): Promise<void> {
+  const nowIso = new Date().toISOString();
+  let rpcFailed = false;
+  try {
+    if (typeof (admin as { rpc?: unknown }).rpc === 'function') {
+      const { error } = await admin.rpc('touch_tts_cache', { p_key: key, p_now: nowIso });
+      if (error) {
+        rpcFailed = true;
+        console.error('[sarvam] tts cache touch failed', { code: error.code });
+      }
+    } else {
+      rpcFailed = true;
+    }
+  } catch (error) {
+    rpcFailed = true;
+    console.error('[sarvam] tts cache touch threw', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+  if (!rpcFailed) return;
+  try {
+    const { error } = await admin
+      .from('tts_cache')
+      .update({ last_used_at: nowIso, use_count: Math.max(0, previousUseCount) + 1 })
+      .eq('key', key);
+    if (error) console.error('[sarvam] tts cache direct touch failed', { code: error.code });
+  } catch (error) {
+    console.error('[sarvam] tts cache direct touch threw', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
 }
 
 /** POST /text-to-speech/stream → MP3 bytes. Returns ok=false on any failure (except guard/402). */
@@ -1241,10 +1332,11 @@ export async function removeTtsAudio(admin: SupabaseClient, paths: readonly stri
 /**
  * Synthesize a line, store it at `path` in `tts-audio`, and sign a replayable URL.
  * Any failure returns null path/url (text-only fallback); guard/402 errors still propagate.
+ * Keeps per-record paths (proof follow-up, recall prompts) and is not content-cached.
  */
 export async function synthesizeAndStore(params: TtsSpeakParams): Promise<TtsSpeakOutcome> {
   const tts = await synthesizeSpeech(params);
-  const base = { modelId: tts.modelId, requestIds: tts.requestIds };
+  const base = { modelId: tts.modelId, requestIds: tts.requestIds, cacheHit: false };
   if (!tts.ok || !tts.audio) return { audioPath: null, audioUrl: null, ...base };
   const stored = await storeTtsAudio(params.ctx.admin, params.path, tts.audio);
   if (!stored) return { audioPath: null, audioUrl: null, ...base };
@@ -1254,4 +1346,97 @@ export async function synthesizeAndStore(params: TtsSpeakParams): Promise<TtsSpe
     params.expiresInSeconds ?? TTS_REPLAY_URL_TTL_SECONDS,
   );
   return { audioPath: params.path, audioUrl, ...base };
+}
+
+/**
+ * Content-addressed Bulbul TTS for reusable lines (Ollie chat/speak/brief).
+ * - `tts_cache` hit: sign the cached object and bump last_used/use_count; no provider call,
+ *   no api_usage row and no budget hold.
+ * - miss: synthesize → upload to `tts/cache/<sha256>.mp3` → upsert cache row → sign.
+ * Cache table/read errors are skipped gracefully (still synthesize and serve the audio).
+ * Guard/402 errors on a miss still propagate exactly like `synthesizeAndStore`.
+ */
+export async function synthesizeAndStoreCached(
+  params: Omit<TtsSpeakParams, 'path'> & { path?: string },
+): Promise<TtsSpeakOutcome> {
+  const settings = getEnv();
+  const model = settings.sarvamTtsModel;
+  const key = ttsCacheKey({
+    model,
+    languageCode: params.languageCode,
+    speaker: params.speaker,
+    text: params.text,
+  });
+  const path = ttsCachePath(key);
+  const admin = params.ctx.admin;
+
+  let cachedPath: string | null = null;
+  let cachedUseCount = 0;
+  try {
+    if (typeof (admin as { from?: unknown }).from === 'function') {
+      const { data, error } = await admin
+        .from('tts_cache')
+        .select('audio_path, use_count')
+        .eq('key', key)
+        .maybeSingle();
+      if (error) {
+        console.error('[sarvam] tts cache read failed (skipping cache)', { code: error.code });
+      } else if (data && typeof data === 'object') {
+        const row = data as { audio_path?: unknown; use_count?: unknown };
+        if (typeof row.audio_path === 'string' && row.audio_path.trim()) {
+          cachedPath = row.audio_path;
+          cachedUseCount = typeof row.use_count === 'number' && Number.isFinite(row.use_count) ? row.use_count : 0;
+        }
+      }
+    }
+  } catch (error) {
+    console.error('[sarvam] tts cache read threw (skipping cache)', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+
+  if (cachedPath) {
+    const audioUrl = await signTtsAudio(
+      admin,
+      cachedPath,
+      params.expiresInSeconds ?? TTS_REPLAY_URL_TTL_SECONDS,
+    );
+    await touchTtsCache(admin, key, cachedUseCount);
+    return {
+      audioPath: cachedPath,
+      audioUrl,
+      modelId: model,
+      requestIds: [],
+      cacheHit: true,
+    };
+  }
+
+  const out = await synthesizeAndStore({ ...params, path });
+  if (out.audioPath) {
+    try {
+      const nowIso = new Date().toISOString();
+      if (typeof (admin as { from?: unknown }).from === 'function') {
+        const { error } = await admin.from('tts_cache').upsert(
+          {
+            key,
+            model,
+            language_code: params.languageCode,
+            speaker: params.speaker,
+            audio_path: out.audioPath,
+            chars: params.text.length,
+            use_count: 1,
+            created_at: nowIso,
+            last_used_at: nowIso,
+          },
+          { onConflict: 'key' },
+        );
+        if (error) console.error('[sarvam] tts cache write failed', { code: error.code });
+      }
+    } catch (error) {
+      console.error('[sarvam] tts cache write threw', {
+        code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  return { ...out, cacheHit: false };
 }

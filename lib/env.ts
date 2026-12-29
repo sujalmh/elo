@@ -43,6 +43,7 @@ export type EnvVarName =
   | 'SARVAM_VOICE_CONNECTION_ID'
   | 'SARVAM_VOICE_FROM_NUMBER'
   | 'SARVAM_VOICE_CALLS_ENABLED'
+  | 'SARVAM_VOICE_INR_PER_MINUTE'
   | 'CALL_WEBHOOK_TOKEN';
 
 export interface Env {
@@ -86,6 +87,8 @@ export interface Env {
   sarvamVoiceFromNumber?: string;
   /** Safety switch: outbound calls only dial when SARVAM_VOICE_CALLS_ENABLED === '1'. */
   sarvamVoiceCallsEnabled: boolean;
+  /** Optional outbound voice accounting rate (INR per call minute); default 0 when unknown. */
+  sarvamVoiceInrPerMinute: number;
   callWebhookToken?: string;
   nodeEnv: string;
   isProduction: boolean;
@@ -150,6 +153,7 @@ const rawSchema = z.object({
   dailyAiBudgetInr: z.coerce.number().min(0),
   aiUserDailyBudgetInr: z.coerce.number().min(0),
   aiUserDailyRequestLimit: z.coerce.number().int().min(0),
+  sarvamVoiceInrPerMinute: z.coerce.number().min(0),
   prismVerifyThreshold: z.coerce.number().min(0).max(1),
   demoSeedEnabled: flagSchema,
   nextPublicFirebaseApiKey: z.string().min(1).optional(),
@@ -178,6 +182,7 @@ const FIELD_TO_VAR: Record<keyof z.infer<typeof rawSchema>, EnvVarName> = {
   dailyAiBudgetInr: 'DAILY_AI_BUDGET_INR',
   aiUserDailyBudgetInr: 'AI_USER_DAILY_BUDGET_INR',
   aiUserDailyRequestLimit: 'AI_USER_DAILY_REQUEST_LIMIT',
+  sarvamVoiceInrPerMinute: 'SARVAM_VOICE_INR_PER_MINUTE',
   prismVerifyThreshold: 'PRISM_VERIFY_THRESHOLD',
   demoSeedEnabled: 'DEMO_SEED_ENABLED',
   nextPublicFirebaseApiKey: 'NEXT_PUBLIC_FIREBASE_API_KEY',
@@ -207,6 +212,7 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     dailyAiBudgetInr: text(source.DAILY_AI_BUDGET_INR) ?? '150',
     aiUserDailyBudgetInr: text(source.AI_USER_DAILY_BUDGET_INR) ?? '25',
     aiUserDailyRequestLimit: text(source.AI_USER_DAILY_REQUEST_LIMIT) ?? '120',
+    sarvamVoiceInrPerMinute: text(source.SARVAM_VOICE_INR_PER_MINUTE) ?? '0',
     prismVerifyThreshold: text(source.PRISM_VERIFY_THRESHOLD) ?? '0.70',
     demoSeedEnabled: text(source.DEMO_SEED_ENABLED) ?? '0',
     nextPublicFirebaseApiKey: text(source.NEXT_PUBLIC_FIREBASE_API_KEY),
@@ -243,6 +249,7 @@ function parseEnv(source: NodeJS.ProcessEnv): Env {
     dailyAiBudgetInr: v.dailyAiBudgetInr,
     aiUserDailyBudgetInr: v.aiUserDailyBudgetInr,
     aiUserDailyRequestLimit: v.aiUserDailyRequestLimit,
+    sarvamVoiceInrPerMinute: v.sarvamVoiceInrPerMinute,
     prismVerifyThreshold: v.prismVerifyThreshold,
     demoSeedEnabled: v.demoSeedEnabled,
     firebaseApiKey: v.nextPublicFirebaseApiKey,

@@ -35,7 +35,6 @@ import { rescueLogHref } from '@/components/today/todayLogQuery';
 import { ensureSkills } from './synthesizeSkill';
 import {
   alignOverviewToSummary,
-  DAY_INITIAL,
   DAY_ORDER_MONDAY_FIRST,
   DAY_SHORT,
   formatPreferredTime,
@@ -143,7 +142,7 @@ function statItemsFor(stats: SkillStats | null | undefined): Array<{ label: stri
     items.push({ label: 'Consistency', value: `${Math.round(stats.consistency * 100)}%` });
   }
   if (typeof stats.totalMinutes === 'number' && Number.isFinite(stats.totalMinutes)) {
-    items.push({ label: 'Total minutes', value: `${stats.totalMinutes} min` });
+    items.push({ label: 'Season minutes', value: `${stats.totalMinutes} min` });
   }
   if (typeof stats.proofsFull === 'number' || typeof stats.proofsRescue === 'number') {
     items.push({
@@ -904,8 +903,13 @@ export function SkillShelfScreen({
                           />
                         </span>
                         <span className={styles.weekDay} aria-hidden="true">
-                          {DAY_INITIAL[weekday] ?? ''}
+                          {DAY_SHORT[weekday] ?? ''}
                         </span>
+                        {isToday ? (
+                          <span className={styles.weekToday} aria-hidden="true">
+                            Today
+                          </span>
+                        ) : null}
                       </span>
                     );
                   })}

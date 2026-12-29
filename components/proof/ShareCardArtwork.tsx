@@ -59,7 +59,6 @@ export function ShareCardArtwork({
   beat,
   dayNo,
   photoUrl,
-  url,
   week = null,
 }: ShareCardArtworkProps) {
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
@@ -172,7 +171,6 @@ export function ShareCardArtwork({
           <span className={styles.streakChip}>
             {streak === 1 ? `${streak} day streak` : `${streak} days streak`}
           </span>
-          {url ? <span className={styles.urlFoot}>{url.replace(/^https?:\/\//, '')}</span> : null}
         </div>
 
         <div className={styles.brandRow}>

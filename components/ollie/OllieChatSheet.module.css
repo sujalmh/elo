@@ -107,6 +107,11 @@
   color: var(--ink, #1b1a2f);
 }
 
+.dialog[open] .title:focus,
+.dialog[open] .title:focus-visible {
+  outline: 0 solid transparent;
+}
+
 .subtitle {
   margin-top: 2px;
   font-size: 13px;
@@ -193,6 +198,9 @@
     border-radius: 26px;
     box-shadow: 6px 7px 0 var(--ink, #1b1a2f);
     padding: 22px 22px 16px;
+    height: auto;
+    min-height: 460px;
+    max-height: min(88dvh, 680px);
   }
 }
 

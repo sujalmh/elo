@@ -229,7 +229,7 @@ function CardScreen({ card }: { card: ShareCardData }) {
                   name={card.sharerName}
                   skill={card.skillName}
                   photoUrl={card.practicePhotoUrl}
-                  showPhotoNote={Boolean(card.practicePhotoUrl)}
+                  showPhotoNote={false}
                 />
               </div>
 
@@ -300,6 +300,12 @@ function CardScreen({ card }: { card: ShareCardData }) {
         </div>
 
         <section className={styles.below} aria-label="Start your own practice">
+          <p className={styles.shareKicker}>Proof Card on Elo</p>
+          <h2 className={styles.shareHeadline}>{card.sharerName}&apos;s Proof Card</h2>
+          <p className={styles.shareScoreLine}>
+            {card.sharerName} scored {card.proofScore.toFixed(1)}/10 on {EVENT_LABEL[card.event]}.{' '}
+            {streakLabel}.
+          </p>
           <p className={styles.inviteLine}>Different skills. One fair daily proof.</p>
           <div className={styles.ctas}>
             <ButtonLink
@@ -309,7 +315,7 @@ function CardScreen({ card }: { card: ShareCardData }) {
               full
               data-testid="public-card-cta"
             >
-              Start your own practice
+              Start your own proof
             </ButtonLink>
             <ButtonLink
               href={PAGES.howItWorks}

@@ -1314,6 +1314,33 @@
   color: var(--ink);
 }
 
+@media (min-width: 1000px) {
+  .modal {
+    padding: 20px 24px;
+  }
+
+  .modal[open] {
+    align-items: center;
+  }
+
+  .modalSheet {
+    max-width: 960px;
+    max-height: 92dvh;
+    padding: 18px 22px 20px;
+    overflow: hidden;
+  }
+
+  .modalTitle {
+    font-size: 27px;
+  }
+
+  .shareText {
+    max-height: 104px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Responsive + reduced motion                                         */
 /* ------------------------------------------------------------------ */

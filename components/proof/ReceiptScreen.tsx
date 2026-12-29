@@ -359,42 +359,7 @@ export function ReceiptScreen({
   const isBonus = proof.isBonus || proof.mode === 'bonus';
   const finalScore = proof.proofScore ?? 0;
 
-  const [displayScore, setDisplayScore] = useState(0);
   const [shareOpen, setShareOpen] = useState(false);
-
-  /* Score count-up once on mount; reduced motion shows the final score at once. */
-  useEffect(() => {
-    if (!isScored || proof.proofScore === null) return undefined;
-    if (typeof window === 'undefined') return undefined;
-    const prefersReduced =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      setDisplayScore(finalScore);
-      return undefined;
-    }
-    setDisplayScore(0);
-    let raf = 0;
-    const startAt = performance.now() + 280;
-    const duration = 700;
-    const step = (now: number) => {
-      const elapsed = now - startAt;
-      if (elapsed <= 0) {
-        raf = requestAnimationFrame(step);
-        return;
-      }
-      const progress = Math.min(1, elapsed / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      if (progress >= 1) {
-        setDisplayScore(finalScore);
-        return;
-      }
-      setDisplayScore(finalScore * eased);
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [isScored, proof.proofScore, finalScore]);
 
   const effectiveSkill = receipt.skillName ?? skillNameProp ?? null;
   const safeSkill = effectiveSkill && effectiveSkill.trim().length > 0 ? effectiveSkill.trim() : null;
@@ -465,7 +430,7 @@ export function ReceiptScreen({
                 name={profileName}
                 skill={safeSkill}
                 photoUrl={practicePhotoUrl}
-                showPhotoNote
+                showPhotoNote={false}
                 className={styles.arch}
               />
             </div>
@@ -570,7 +535,7 @@ export function ReceiptScreen({
               name={profileName}
               skill={safeSkill}
               photoUrl={practicePhotoUrl}
-              showPhotoNote
+              showPhotoNote={false}
               className={styles.arch}
             />
           </div>
@@ -580,7 +545,7 @@ export function ReceiptScreen({
               <span className={styles.scoreLabel}>Proof Score</span>
               <div className={styles.scoreNumWrap}>
                 <span className={styles.scoreBig} aria-hidden="true">
-                  {displayScore.toFixed(1)}
+                  {finalScore.toFixed(1)}
                 </span>
                 <span className={styles.scoreDen} aria-hidden="true">
                   /10

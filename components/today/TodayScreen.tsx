@@ -722,7 +722,7 @@ export function TodayScreen({
 
     case 'see_card':
       deckCta = dayProofReceiptId
-        ? { label: "See today's card", run: () => router.push(PAGES.receipt(dayProofReceiptId)) }
+        ? { label: 'View card', run: () => router.push(PAGES.receipt(dayProofReceiptId)) }
         : { label: 'Log practice', run: logMore };
       ctaBlock = dayProofReceiptId ? (
         <>
@@ -1038,7 +1038,7 @@ export function TodayScreen({
 
           <Button
             type="button"
-            variant="primary"
+            variant="secondary"
             size="md"
             full
             className={styles.cardCta}
@@ -1066,7 +1066,7 @@ export function TodayScreen({
       <div className={styles.column}>
         <header className={styles.top}>
           <div className={styles.topLeft}>
-            <Wordmark tone="ink" />
+            <Wordmark tone="ink" className={styles.topWordmark} />
             <p className={styles.dayLine}>
               Hi {firstName}, Day {today.seasonDay} of 5, {formatProofDate(today.proofDate)}
             </p>

@@ -672,8 +672,10 @@ export function ShareCardModal({
           </button>
         </div>
 
-        <div ref={captureRef} className={statusStyles.capture} data-testid="share-capture">
-          <ShareCardArtwork
+        <div className={statusStyles.modalGrid}>
+          <div className={statusStyles.previewCol}>
+            <div ref={captureRef} className={statusStyles.capture} data-testid="share-capture">
+              <ShareCardArtwork
             issueNo={proof.issueNo}
             eventLabel={EVENT_LABEL[proof.event]}
             proofScore={proofScore}
@@ -690,12 +692,14 @@ export function ShareCardModal({
             dayNo={receipt.tracker.seasonDay ?? null}
             photoUrl={omitPhoto ? null : (receipt.practicePhotoUrl ?? null)}
             url={savedPreview?.url ?? (hasCardUrl ? cardUrl : null)}
-            week={week}
-          />
-        </div>
+              week={week}
+            />
+            </div>
+          </div>
 
-        {/* Quote picker */}
-        <div className={styles.picker}>
+          <div className={statusStyles.controlsCol}>
+            {/* Quote picker */}
+            <div className={styles.picker}>
           <h3 className={styles.fieldLabel}>Choose a quote</h3>
           {candidates.length > 0 ? (
             <div className={styles.quoteList}>
@@ -763,6 +767,7 @@ export function ShareCardModal({
           <pre className={styles.shareText}>{shareText}</pre>
         </div>
 
+        <div className={statusStyles.modalFooter}>
         <div className={styles.modalActions}>
           <Button
             variant="primary"
@@ -850,6 +855,9 @@ export function ShareCardModal({
               {imageError}
             </p>
           ) : null}
+        </div>
+        </div>
+          </div>
         </div>
       </div>
     </dialog>

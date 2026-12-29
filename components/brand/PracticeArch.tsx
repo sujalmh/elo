@@ -36,6 +36,17 @@ export function PracticeArch({
     <div className={classes}>
       <div className={styles.frame}>
         <div className={styles.inner}>
+          {hasRealPhoto ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              className={styles.basePhoto}
+              src={PLACEHOLDER_SRC}
+              alt=""
+              aria-hidden="true"
+              width={PLACEHOLDER_WIDTH}
+              height={PLACEHOLDER_HEIGHT}
+            />
+          ) : null}
           {/* Local painted asset served from /public/art; plain img keeps it host-agnostic. */}
           <img
             className={styles.photo}

@@ -76,3 +76,58 @@
 .imageError {
   background: #fbdcd3;
 }
+
+/* Browser-native two-column share sheet: preview left, quote and actions right. */
+
+.modalGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.previewCol,
+.controlsCol,
+.modalFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.modalFooter {
+  gap: 10px;
+}
+
+@media (min-width: 1000px) {
+  .modalGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    column-gap: 26px;
+    align-items: start;
+    min-height: 0;
+  }
+
+  .previewCol {
+    align-self: start;
+    max-height: calc(92dvh - 100px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .controlsCol {
+    max-height: calc(92dvh - 100px);
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+  }
+
+  .modalFooter {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    margin-top: -2px;
+    padding: 8px 0 2px;
+    background: var(--paper, #f3e4cb);
+  }
+}

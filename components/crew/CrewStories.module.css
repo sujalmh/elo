@@ -43,7 +43,7 @@
   padding: 2px 0;
   background: none;
   border: 0;
-  color: var(--ink, #1b1a2f);
+  color: var(--cream, #fbf1de);
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   cursor: pointer;
   border-radius: 14px;
@@ -83,6 +83,7 @@
 .name {
   max-width: 64px;
   overflow: hidden;
+  color: var(--cream, #fbf1de);
   font-weight: 700;
   font-size: 11.5px;
   line-height: 1.25;
@@ -94,29 +95,30 @@
 .arrows {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
   flex-shrink: 0;
-  padding-top: 4px;
+  align-self: stretch;
 }
 
 .arrowBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  background: var(--cream, #fbf1de);
+  background: var(--butter, #f6c453);
   color: var(--ink, #1b1a2f);
   border: 2px solid var(--ink, #1b1a2f);
   border-radius: 50%;
-  box-shadow: 2px 2px 0 var(--ink, #1b1a2f);
+  box-shadow: 2px 3px 0 var(--ink, #1b1a2f);
   cursor: pointer;
   touch-action: manipulation;
 }
 
 .arrowBtn:hover:not(:disabled) {
-  background: var(--butter, #f6c453);
+  background: var(--cream, #fbf1de);
 }
 
 .arrowBtn:active:not(:disabled) {
@@ -125,7 +127,8 @@
 }
 
 .arrowBtn:disabled {
-  opacity: 0.4;
+  opacity: 0.55;
+  background: var(--cream, #fbf1de);
   cursor: default;
 }
 

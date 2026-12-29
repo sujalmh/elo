@@ -59,7 +59,7 @@ const STACK = [
   {
     name: 'Prism',
     role: 'Scores',
-    copy: 'Applies rubric and safety checks. Gives a neutral 1 when unsure.',
+    copy: 'Applies rubric and safety checks. Flags uncertain checks for a Crewmate.',
   },
   {
     name: 'Bulbul',
@@ -431,7 +431,7 @@ export function LandingScreen() {
               <h3 className={styles.proofFiveTitle}>Proof 5</h3>
               <p className={styles.proofFiveCopy}>
                 Five checks, each scored 0, 1 or 2: Show Up, Evidence, Explain, Struggle and
-                Growth. Ollie gives a neutral 1 when unsure.
+                Growth. Growth is feedback only and never enters the Proof Score.
               </p>
               <div className={styles.formulaChip}>
                 5% Growth + 55% Proof Quality + 40% Consistency

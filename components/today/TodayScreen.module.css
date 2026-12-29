@@ -1949,6 +1949,14 @@ a.sessionRow:active {
     padding: 22px clamp(20px, 2.6vw, 34px) 64px;
   }
 
+  .topWordmark {
+    display: none;
+  }
+
+  .streakStat {
+    display: none;
+  }
+
   .deckWrap,
   .crewDeck {
     max-width: 560px;

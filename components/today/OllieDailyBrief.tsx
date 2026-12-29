@@ -148,11 +148,7 @@ export function OllieDailyBrief({ displayName, today, skillName, preview = false
         <div className={styles.headCopy}>
           <p className={styles.kicker}>Ollie</p>
           <p className={styles.sub}>
-            {playing
-              ? 'Ollie is speaking…'
-              : loading
-                ? 'Ollie is thinking…'
-                : "Ollie's daily brief"}
+            {playing ? 'Ollie is speaking…' : "Ollie's daily brief"}
           </p>
         </div>
         {brief.audioUrl ? (

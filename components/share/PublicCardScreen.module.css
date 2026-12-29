@@ -498,6 +498,12 @@
   text-align: center;
 }
 
+.shareKicker,
+.shareHeadline,
+.shareScoreLine {
+  display: none;
+}
+
 .inviteLine {
   font-family: var(--font-display), Georgia, 'Times New Roman', serif;
   font-weight: 800;
@@ -714,5 +720,103 @@
 
   .cardScene:hover .cardWrap {
     transform: rotate(-1.2deg);
+  }
+}
+
+/* ---------- Desktop: fit the card and CTA in one viewport ---------- */
+
+@media (min-width: 1000px) {
+  .field {
+    display: none;
+  }
+
+  .topBar {
+    max-width: 1120px;
+    padding: 22px 32px 0;
+  }
+
+  .main {
+    max-width: 1120px;
+    padding: 12px 32px 28px;
+    display: grid;
+    grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+    column-gap: clamp(36px, 5vw, 72px);
+    align-items: center;
+    align-content: center;
+    justify-content: center;
+  }
+
+  .cardScene {
+    margin: 0 auto;
+    max-width: 400px;
+    zoom: 0.8;
+  }
+
+  .below {
+    margin-top: 0;
+    align-items: flex-start;
+    max-width: 440px;
+    gap: 12px;
+    text-align: left;
+  }
+
+  .shareKicker {
+    display: block;
+    margin: 0;
+    font-family: var(--font-ui, system-ui, sans-serif);
+    font-weight: 800;
+    font-size: 12px;
+    line-height: 1.2;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--marigold-light, #ffc64b);
+  }
+
+  .shareHeadline {
+    display: block;
+    margin: 0;
+    font-family: var(--font-display), Georgia, 'Times New Roman', serif;
+    font-weight: 900;
+    font-size: clamp(34px, 3.6vw, 46px);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
+    color: var(--cream);
+    overflow-wrap: anywhere;
+  }
+
+  .shareScoreLine {
+    display: block;
+    margin: 0;
+    max-width: 36ch;
+    font-family: var(--font-ui, system-ui, sans-serif);
+    font-weight: 500;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--cream);
+    opacity: 0.9;
+  }
+
+  .inviteLine {
+    margin-top: 4px;
+    font-size: 20px;
+  }
+
+  .ctas {
+    max-width: 360px;
+    align-items: flex-start;
+  }
+
+  .below .linkOnField {
+    align-self: flex-start;
+  }
+
+  .footer {
+    padding: 12px 16px 18px;
+  }
+}
+
+@media (min-width: 1000px) and (max-height: 840px) {
+  .cardScene {
+    zoom: 0.7;
   }
 }

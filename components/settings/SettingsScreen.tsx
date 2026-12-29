@@ -500,7 +500,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         {/* 1 — You */}
         <section className={styles.section} aria-labelledby={`${uid}-you`}>
           <h2 id={`${uid}-you`} className={styles.sectionTitle}>
-            You
+            Account
           </h2>
           <form className={styles.form} onSubmit={handleSaveProfile} noValidate>
             <div className={styles.field}>
@@ -578,7 +578,9 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
           </h2>
           <p className={styles.sectionLede}>
             {selectedSkill
-              ? `You're editing ${selectedSkill.name}. Changes save to that skill only.`
+              ? skillList.length > 1
+                ? `You're editing ${selectedSkill.name}. Changes save to that skill only.`
+                : `Changes save to ${selectedSkill.name}.`
               : 'Days, time and minutes for your practice.'}
           </p>
 

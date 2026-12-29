@@ -285,13 +285,32 @@
 
 .heroStage {
   position: relative;
-  width: min(100%, 468px);
-  min-height: 510px;
-  margin: 4px auto 0;
+  width: min(100%, 420px);
+  margin: 0 auto;
   justify-self: center;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.heroCardWrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  animation: cardDeal 720ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
+}
+
+.heroCard {
+  width: 100%;
+}
+
+.heroCard article {
+  max-width: 356px;
+}
+
+.heroCard [class*='watermark'],
+.showcaseCard [class*='watermark'] {
+  display: none;
 }
 
 .deckBack {
@@ -949,8 +968,16 @@
 }
 
 .showcaseFrame {
-  width: min(100%, 390px);
+  width: min(100%, 360px);
   animation: showcaseCardIn 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.showcaseCard {
+  width: 100%;
+}
+
+.showcaseCard article {
+  max-width: 330px;
 }
 
 .showcaseFrame .proofCard {
@@ -1311,14 +1338,18 @@
 }
 
 .languageList li {
-  padding: 5px 11px;
-  border: 1.5px solid rgba(251, 241, 222, 0.7);
-  border-radius: 999px;
-  background: rgba(251, 241, 222, 0.1);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-family: var(--font-ui), system-ui, sans-serif;
   font-weight: 600;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--cream);
+}
+
+.languageList li + li::before {
+  content: '·';
+  opacity: 0.55;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2028,6 +2059,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .heroCopy,
+  .heroCardWrap,
   .deckBack,
   .deckFront,
   .showcaseFrame,

@@ -2,17 +2,33 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { PAGES } from '@/lib/contracts';
-import { Owl } from '@/components/brand/Owl';
+import { PAGES, type ProofGrid, type ShareCardWeekDay } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
-import { Rosette, Star4 } from '@/components/brand/Motifs';
-import { Seal } from '@/components/ui/Seal';
 import { Button } from '@/components/ui/Button';
+import { ShareCardArtwork } from '@/components/proof/ShareCardArtwork';
 import { AuthDialog, type AuthMode } from './AuthDialog';
 import styles from './LandingScreen.module.css';
 
 const ANDROID_PREVIEW_URL =
   'https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview';
+
+const SAMPLE_GRID: ProofGrid = {
+  showUp: 2,
+  evidence: 2,
+  explain: 2,
+  struggle: 1,
+  growth: 2,
+};
+
+const SAMPLE_WEEK: ShareCardWeekDay[] = [
+  { dayIndex: 0, state: 'missed' },
+  { dayIndex: 1, state: 'missed' },
+  { dayIndex: 2, state: 'practised' },
+  { dayIndex: 3, state: 'practised' },
+  { dayIndex: 4, state: 'practised' },
+  { dayIndex: 5, state: 'practised' },
+  { dayIndex: 6, state: 'upcoming' },
+];
 
 const PROOF_FIVE = [
   { label: 'Show Up', value: 2 as const },
@@ -130,61 +146,29 @@ function Gem({ label, value }: { label: string; value: 1 | 2 }) {
   );
 }
 
-/** The painted Proof Card sample used in the hero deck and the Proof Card showcase. */
+/** Real app Share Card rendered on the landing page, minus the capture frame. */
 function SampleProofCard({ compact = false }: { compact?: boolean }) {
   return (
-    <article
-      className={[styles.proofCard, compact ? styles.proofCardCompact : '']
-        .filter(Boolean)
-        .join(' ')}
-      aria-label="Sample Proof Card for Asha's Guitar tricky bit"
-    >
-      <div className={styles.cardBand}>
-        <span className={styles.cardAvatar} aria-hidden="true">
-          A
-        </span>
-        <span className={styles.cardWho}>
-          <span className={styles.cardName}>Asha</span>
-          <span className={styles.cardMeta}>Guitar / Tricky bit</span>
-        </span>
-        <span className={styles.sampleFlag}>Sample card</span>
-      </div>
-      <div className={styles.cardBody}>
-        <div className={styles.cardScoreRow}>
-          <div className={styles.medallion} aria-label="Sample Proof Score 8.3 out of 10">
-            <Star4 className={styles.medallionStar} />
-            <span className={styles.medallionScore}>8.3</span>
-            <span className={styles.medallionOf}>/ 10</span>
-          </div>
-          <div className={styles.cardScoreCopy}>
-            <span className={styles.cardKicker}>Proof Score</span>
-            <span className={styles.cardCheckLine}>Evidence 2 / Explain 2 / Struggle 1</span>
-          </div>
-        </div>
-
-        {!compact ? (
-          <div className={styles.cardGems}>
-            {PROOF_FIVE.map((item) => (
-              <Gem key={item.label} label={item.label} value={item.value} />
-            ))}
-          </div>
-        ) : null}
-
-        <blockquote className={styles.cardQuote}>
-          &ldquo;I slowed the chord change down and kept my wrist loose.&rdquo;
-        </blockquote>
-        <p className={styles.cardOllie}>
-          <span className={styles.cardOllieTag}>Ollie&apos;s line</span>
-          You named the tricky bit and a fix you can try next.
-        </p>
-      </div>
-      <div className={styles.cardFoot}>
-        <span>Issue 07 / Day 2</span>
-        <span className={styles.cardBarcode} aria-hidden="true" />
-      </div>
-      <Seal kind="checked" className={styles.cardSeal} />
-      <span className={styles.cardInnerFrame} aria-hidden="true" />
-    </article>
+    <ShareCardArtwork
+      issueNo={7}
+      eventLabel="Tricky bit"
+      proofScore={8.3}
+      capped={false}
+      isRescue={false}
+      isBaseline={false}
+      grid={SAMPLE_GRID}
+      quote="I slowed the chord change down and kept my wrist loose."
+      sharerName="Asha"
+      skillName="Guitar"
+      streak={4}
+      beat={{ k: 4, of: 7 }}
+      dayNo={2}
+      photoUrl="/art/practice-placeholder.jpg"
+      url="https://elo-lyart-ten.vercel.app/share/sample"
+      week={SAMPLE_WEEK}
+      framed={false}
+      className={compact ? styles.showcaseCard : styles.heroCard}
+    />
   );
 }
 
@@ -217,7 +201,6 @@ export function LandingScreen() {
 
         <div className={styles.heroGrid}>
           <div className={styles.heroCopy}>
-            <p className={styles.heroKicker}>Painted League</p>
             <h1 id="landing-title" className={styles.heroTitle}>
               Your daily proof,{' '}
               <span className={styles.heroTitleAccent}>
@@ -242,50 +225,12 @@ export function LandingScreen() {
                 See how it works
               </a>
             </div>
-            <div className={styles.heroChips} aria-label="Example skills on your shelf">
-              <span className={styles.skillChip}>
-                <span className={styles.chipDot} data-tone="marigold" aria-hidden="true" />
-                Guitar
-              </span>
-              <span className={styles.skillChip}>
-                <span className={styles.chipDot} data-tone="indigo" aria-hidden="true" />
-                Python
-              </span>
-              <span className={styles.skillChip}>
-                <span className={styles.chipDot} data-tone="leaf" aria-hidden="true" />
-                Reading
-              </span>
-              <span className={styles.skillChip}>
-                <span className={styles.chipDot} data-tone="vermilion" aria-hidden="true" />
-                Cooking
-              </span>
-            </div>
           </div>
 
-          <div className={styles.heroStage} aria-label="Example Proof Card stack">
-            <div className={styles.deckBack} aria-hidden="true">
-              <span className={styles.deckBackMark}>
-                <Star4 />
-              </span>
-              <span className={styles.deckBackWord}>elo</span>
-            </div>
-            <div className={styles.deckFront}>
+          <div className={styles.heroStage} aria-label="Example Proof Card">
+            <div className={styles.heroCardWrap}>
               <SampleProofCard />
             </div>
-            <div className={styles.floatTag} aria-hidden="true">
-              <span className={styles.floatTagDot} />
-              Ollie asks one follow-up
-            </div>
-            <div className={styles.floatChip} aria-hidden="true">
-              <span className={styles.floatChipOwl}>
-                <Owl variant="stamp" title="" />
-              </span>
-              <span>
-                <strong>Voice or typed</strong>
-                <span>10 to 28 seconds</span>
-              </span>
-            </div>
-            <Rosette className={styles.artRosette} />
           </div>
         </div>
       </section>
@@ -358,11 +303,6 @@ export function LandingScreen() {
               <div className={styles.showcaseFrame}>
                 <SampleProofCard compact />
               </div>
-              <div className={styles.publicStrip}>
-                <span className={styles.publicDot} aria-hidden="true" />
-                <span className={styles.publicUrl}>elo / share / proof-card</span>
-                <span className={styles.publicTag}>Public preview</span>
-              </div>
             </div>
           </div>
         </div>
@@ -433,9 +373,6 @@ export function LandingScreen() {
                 Five checks, each scored 0, 1 or 2: Show Up, Evidence, Explain, Struggle and
                 Growth. Growth is feedback only and never enters the Proof Score.
               </p>
-              <div className={styles.formulaChip}>
-                5% Growth + 55% Proof Quality + 40% Consistency
-              </div>
             </div>
           </div>
         </div>
@@ -528,7 +465,7 @@ export function LandingScreen() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <span className={styles.footerBrand}>Elo / Painted League</span>
+          <span className={styles.footerBrand}>Elo</span>
           <nav className={styles.footerLinks} aria-label="Footer">
             <Link href={PAGES.howItWorks} className={styles.footerLink}>
               How it works

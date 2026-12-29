@@ -32,6 +32,9 @@ export interface ShareCardArtworkProps {
   url: string | null;
   /** Mon to Sun day-status strip; hidden when the receipt has no week data yet. */
   week?: ShareCardWeekDay[] | null;
+  /** Cream capture frame around the card; turn off when embedding the card on a page. */
+  framed?: boolean;
+  className?: string;
 }
 
 function padIssue(issueNo: number): string {
@@ -60,6 +63,8 @@ export function ShareCardArtwork({
   dayNo,
   photoUrl,
   week = null,
+  framed = true,
+  className,
 }: ShareCardArtworkProps) {
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -79,7 +84,11 @@ export function ShareCardArtwork({
   const issue = padIssue(issueNo);
 
   return (
-    <div className={styles.artwork}>
+    <div
+      className={[styles.artwork, framed ? '' : styles.artworkBare, className ?? '']
+        .filter(Boolean)
+        .join(' ')}
+    >
       <article className={styles.card} aria-label="Proof Card preview">
         <span className={styles.innerLine} aria-hidden="true" />
         <div className={styles.ribbonWrap}>

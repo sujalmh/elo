@@ -28,3 +28,7 @@ Final QA pass on `7fdbd92` (screenshots from the `54dcb58` verification remain o
 - `batch22-share-*.png` - Share Proof Card sheet preview + watermark, native share sheet, Saved to Photos notice.
 - `batch22-you-i18n.png` - You tab with App language selector.
 - `batch22-final-signin.png` - cleanup state (app left at sign-in).
+
+## Batch 24 changed-screen captures
+
+See [`batch24/README.md`](batch24/README.md): final deck swipe/wrap clips (2/3/4-card Today + Crew demo), 10× slow-motion wrap close-ups, transitions and screens-tour clips, screenshots and 30fps frame-proof strips from the `695c752` build (batch 24: deck wrap rework, sparkle/emoji + clutter cleanup, consistent spacing, Plan fill, circular back button, Google handoff).

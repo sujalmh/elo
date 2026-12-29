@@ -158,7 +158,6 @@ export interface OllieGroundShelfSkill {
   name: string;
   declaredLevel: DeclaredLevel;
   focus: string | null;
-  canDo: string[];
   plan: {
     minutesTarget: number;
     daysOfWeek: boolean[];

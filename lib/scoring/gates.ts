@@ -15,6 +15,38 @@ export interface SafetySignals {
   nsfw: number | null;
 }
 
+function mergeOnTask(a: number | null, b: number | null): number | null {
+  if (typeof a !== 'number' || typeof b !== 'number') return null; // fail closed when either missing
+  return Math.min(a, b);
+}
+
+function mergeRejectSignal(a: number | null, b: number | null): number | null {
+  const rejectA = typeof a === 'number' && a >= SAFETY_REJECT_THRESHOLD;
+  const rejectB = typeof b === 'number' && b >= SAFETY_REJECT_THRESHOLD;
+  // Never lose a known rejection signal even when the other batch was unavailable.
+  if (rejectA || rejectB) return Math.max(rejectA ? (a as number) : 0, rejectB ? (b as number) : 0);
+  if (typeof a !== 'number' || typeof b !== 'number') return null; // fail closed when either missing
+  return Math.max(a, b);
+}
+
+/**
+ * Merge two safety batches (Phase A + Phase B / proof-only).
+ * - on_task: minimum (most conservative); null if either batch is missing (fail closed).
+ * - injection / nsfw: maximum; a known rejection signal is always preserved, otherwise
+ *   null if either batch is missing (fail closed → needs_witness).
+ */
+export function mergeSafetySignals(
+  a: SafetySignals | null | undefined,
+  b: SafetySignals | null | undefined,
+): SafetySignals | null {
+  if (!a && !b) return null;
+  return {
+    onTask: mergeOnTask(a?.onTask ?? null, b?.onTask ?? null),
+    injection: mergeRejectSignal(a?.injection ?? null, b?.injection ?? null),
+    nsfw: mergeRejectSignal(a?.nsfw ?? null, b?.nsfw ?? null),
+  };
+}
+
 /** Prism-B tier distribution for one check. */
 export interface CheckTiers {
   top: Tier;

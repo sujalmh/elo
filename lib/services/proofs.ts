@@ -63,6 +63,7 @@ import {
 import {
   SAFETY_REJECT_THRESHOLD,
   applyGates,
+  mergeSafetySignals,
   type GateResult,
   type SafetySignals,
   type TiersByCheck,
@@ -76,7 +77,7 @@ import {
   type NotebookTransitionProof,
 } from '@/lib/scoring/progression';
 import { transcribeAudio } from '@/lib/ai/transcribe';
-import { runCombinedPass, runPhaseB, runStandardPhaseA } from '@/lib/ai/pipeline';
+import { runCombinedPass, runPhaseB, runProofOnlyPrism, runStandardPhaseA } from '@/lib/ai/pipeline';
 import { PROMPTS_VERSION } from '@/lib/ai/prompts';
 
 /* ------------------------------------------------------------------ */
@@ -416,6 +417,48 @@ function normalizeSafety(value: unknown): SafetySignals | null {
 
 function bell(value: unknown): boolean {
   return value === true;
+}
+
+/** Persist Phase A, Phase B and merged safety/raw fields in `prism_json` (top-level kept compatible). */
+export function buildStandardPrismJson(args: {
+  promptVersion: string | null;
+  phaseASafety: SafetySignals | null;
+  phaseARaw: unknown;
+  phaseB?: {
+    tiers: unknown;
+    safety: SafetySignals | null;
+    raw: unknown;
+    extra?: Record<string, unknown>;
+  } | null;
+  mergedSafety: SafetySignals | null;
+}): Record<string, unknown> {
+  const phaseBRaw = args.phaseB?.raw ?? null;
+  const topRaw = args.phaseB ? phaseBRaw : args.phaseARaw ?? null;
+  return {
+    prompt_version: args.promptVersion,
+    safety: {
+      signals: args.mergedSafety,
+      raw: topRaw,
+      available: args.mergedSafety !== null,
+    },
+    tiers: args.phaseB?.tiers ?? null,
+    raw: topRaw,
+    phaseA: {
+      safety: args.phaseASafety,
+      raw: args.phaseARaw ?? null,
+      available: args.phaseASafety !== null,
+    },
+    phaseB: args.phaseB
+      ? {
+          tiers: args.phaseB.tiers ?? null,
+          safety: args.phaseB.safety,
+          raw: phaseBRaw,
+          available: args.phaseB.safety !== null,
+          ...(args.phaseB.extra ?? {}),
+        }
+      : null,
+    merged_safety: args.mergedSafety,
+  };
 }
 
 function isUuid(value: string): boolean {
@@ -1125,6 +1168,9 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
       safety: { signals: safety, raw: prismRaw, available: safety !== null },
       tiers: result.tiers ?? null,
       raw: prismRaw,
+      phaseA: null,
+      phaseB: { tiers: result.tiers ?? null, safety, raw: prismRaw, available: safety !== null, combined: true },
+      merged_safety: safety,
     };
     const phaseAJson: Record<string, unknown> = {
       prompt_version: combinedPromptVersion,
@@ -1212,15 +1258,18 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
   const prismRaw = phaseA.prismRaw ?? null;
   const phaseAModelIds = mergeIds(proof.model_ids, phaseA.modelIds);
   const phaseARequestIds = mergeIds(proof.request_ids, phaseA.requestIds);
-  const prismJson: Record<string, unknown> = {
-    prompt_version: phaseA.promptVersion ?? null,
-    safety: { signals: safety, raw: prismRaw, available: safety !== null },
-    tiers: null,
-    raw: prismRaw,
-  };
+  const prismJson: Record<string, unknown> = buildStandardPrismJson({
+    promptVersion: phaseA.promptVersion ?? null,
+    phaseASafety: safety,
+    phaseARaw: prismRaw,
+    phaseB: null,
+    mergedSafety: safety,
+  });
+  // Typed standard proofs never persist or await a follow-up question.
+  const persistedFollowup = !isTyped && hasFollowup;
   const phaseAJson: Record<string, unknown> = {
     prompt_version: phaseA.promptVersion ?? null,
-    followup: hasFollowup
+    followup: persistedFollowup
       ? {
           text_en: followupTextEn,
           text_native: followupTextNative,
@@ -1228,7 +1277,7 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
           language_code: followupLang,
         }
       : null,
-    target_gap: hasFollowup ? (followup?.targetGap ?? null) : null,
+    target_gap: persistedFollowup ? (followup?.targetGap ?? null) : null,
     comparison_note: comparisonNote,
     json_failed: phaseA.jsonFailed === true,
     model_ids: phaseAModelIds,
@@ -1244,6 +1293,84 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
     model_ids: phaseAModelIds,
     request_ids: phaseARequestIds,
   };
+
+  // Typed standard proofs: no follow-up/awaiting_answer — run typed Phase B immediately,
+  // merge safety and finalize to a resolved receipt in one request.
+  if (isTyped) {
+    let phaseB: Awaited<ReturnType<typeof runPhaseB>>;
+    try {
+      phaseB = await runPhaseB({
+        userId,
+        proofId,
+        route,
+        admin,
+        event,
+        mode,
+        isTyped: true,
+        transcript,
+        questionText: '',
+        answerText: '',
+        quotes: { evidence: evidenceQuote, struggle: struggleQuote },
+        skillName: skill.name,
+        focusMilestone: skill.focusMilestone,
+      });
+    } catch (error) {
+      return failPipelineAttempt({ admin, proofId, userId, proofDate, reservation, error });
+    }
+    const phaseBSafety = normalizeSafety(phaseB.safetySignals);
+    const mergedSafety = mergeSafetySignals(safety, phaseBSafety);
+    const modelIds = mergeIds(phaseAModelIds, phaseB.modelIds);
+    const requestIds = mergeIds(phaseARequestIds, phaseB.requestIds);
+    const typedPrism = buildStandardPrismJson({
+      promptVersion: phaseA.promptVersion ?? null,
+      phaseASafety: safety,
+      phaseARaw: prismRaw,
+      phaseB: {
+        tiers: phaseB.tiers ?? null,
+        safety: phaseBSafety,
+        raw: phaseB.prismRaw ?? null,
+      },
+      mergedSafety,
+    });
+    const typedPhaseA: Record<string, unknown> = {
+      ...phaseAJson,
+      model_ids: modelIds,
+      request_ids: requestIds,
+    };
+    const gate = applyGates({
+      event,
+      mode,
+      isTyped: true,
+      requiredQuoteValid: true,
+      safety: mergedSafety,
+      tiers: (phaseB.tiers ?? null) as TiersByCheck | null,
+      verifyThreshold: getEnv().prismVerifyThreshold,
+    });
+    await finalizeProof({
+      admin,
+      proof,
+      checkin,
+      skill,
+      plan,
+      profile,
+      mode,
+      gate,
+      safety: mergedSafety,
+      quotes: { evidence: evidenceQuote, struggle: struggleQuote },
+      shareQuotes,
+      prismJson: typedPrism,
+      updates: {
+        ...baseUpdates,
+        phase_a_json: typedPhaseA,
+        prism_json: typedPrism,
+        model_ids: modelIds,
+        request_ids: requestIds,
+      },
+      comparisonNote,
+      now,
+    });
+    return { outcome: 'resolved', receipt: await getReceipt(userId, proofId, admin, now) };
+  }
 
   // Safety first: reject only with a signal.
   if (isSafetyRejected(safety)) {
@@ -1267,41 +1394,50 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
     return { outcome: 'resolved', receipt: await getReceipt(userId, proofId, admin, now) };
   }
 
-  // Phase A failed JSON / no follow-up → no answer turn; store Prism-B top tiers and
-  // resolve to Needs a Crewmate (never scored without the required quote / question).
+  // Voice Phase A failed JSON / no follow-up → no answer turn; run a proof-only Prism batch
+  // (Rescue explain instructions + safety, no empty answer) for fair stored tiers, then force
+  // Needs a Crewmate (never scored without the required quote / question).
   if (phaseA.jsonFailed === true || !hasFollowup) {
-    let phaseB: Awaited<ReturnType<typeof runPhaseB>>;
+    let proofOnly: Awaited<ReturnType<typeof runProofOnlyPrism>>;
     try {
-      phaseB = await runPhaseB({
+      proofOnly = await runProofOnlyPrism({
         userId,
         proofId,
         route,
         admin,
         event,
         mode,
-        isTyped,
         transcript,
-        questionText: '',
-        answerText: '',
-        quotes: { evidence: evidenceQuote, struggle: struggleQuote },
         skillName: skill.name,
         focusMilestone: skill.focusMilestone,
       });
     } catch (error) {
       return failPipelineAttempt({ admin, proofId, userId, proofDate, reservation, error });
     }
-    const modelIds = mergeIds(phaseAModelIds, phaseB.modelIds);
-    const requestIds = mergeIds(phaseARequestIds, phaseB.requestIds);
-    const mergedPrism: Record<string, unknown> = {
-      ...prismJson,
-      tiers: phaseB.tiers ?? null,
-      raw: phaseB.prismRaw ?? prismRaw,
-    };
+    const proofOnlySafety = normalizeSafety(proofOnly.safetySignals);
+    const mergedSafety = mergeSafetySignals(safety, proofOnlySafety);
+    const modelIds = mergeIds(phaseAModelIds, proofOnly.modelIds);
+    const requestIds = mergeIds(phaseARequestIds, proofOnly.requestIds);
+    const mergedPrism = buildStandardPrismJson({
+      promptVersion: phaseA.promptVersion ?? null,
+      phaseASafety: safety,
+      phaseARaw: prismRaw,
+      phaseB: {
+        tiers: proofOnly.tiers ?? null,
+        safety: proofOnlySafety,
+        raw: proofOnly.prismRaw ?? null,
+        extra: { proof_only: true },
+      },
+      mergedSafety,
+    });
     const mergedPhaseA: Record<string, unknown> = {
       ...phaseAJson,
       model_ids: modelIds,
       request_ids: requestIds,
     };
+    const gate: GateResult = isSafetyRejected(mergedSafety)
+      ? { status: 'rejected', uncertainChecks: [] }
+      : { status: 'needs_witness', uncertainChecks: [] };
     await finalizeProof({
       admin,
       proof,
@@ -1310,8 +1446,8 @@ async function runPipeline(run: PipelineRun): Promise<ProofSubmitResponse> {
       plan,
       profile,
       mode,
-      gate: { status: 'needs_witness', uncertainChecks: [] },
-      safety,
+      gate,
+      safety: mergedSafety,
       quotes: { evidence: evidenceQuote, struggle: struggleQuote },
       shareQuotes,
       prismJson: mergedPrism,
@@ -2182,29 +2318,38 @@ export async function submitAnswer(
 
   const existingPrism = asRecord(proof.prism_json) ?? {};
   const existingSafetyRecord = asRecord(existingPrism.safety);
-  const storedSafety = normalizeSafety(existingSafetyRecord?.signals ?? null);
-  const safetySection = existingSafetyRecord
-    ? {
-        signals: storedSafety,
-        raw: existingSafetyRecord.raw ?? null,
-        available: existingSafetyRecord.available === true,
-      }
-    : { signals: storedSafety, raw: null, available: storedSafety !== null };
+  const existingPhaseA = asRecord(existingPrism.phaseA);
+  const existingMergedSafety = normalizeSafety(existingPrism.merged_safety);
+  const phaseASafety =
+    normalizeSafety(existingPhaseA?.safety) ??
+    normalizeSafety(existingSafetyRecord?.signals) ??
+    existingMergedSafety;
+  const phaseARaw = existingPhaseA?.raw ?? existingSafetyRecord?.raw ?? existingPrism.raw ?? null;
+  const phaseBSafety = normalizeSafety(phaseB.safetySignals);
+  const mergedSafety = mergeSafetySignals(phaseASafety, phaseBSafety);
   const finalModelIds = mergeIds(modelIds, phaseB.modelIds);
   const finalRequestIds = mergeIds(requestIds, phaseB.requestIds);
   const prismJson: Record<string, unknown> = {
     ...existingPrism,
-    prompt_version: existingPrism.prompt_version ?? null,
-    safety: safetySection,
-    tiers: phaseB.tiers ?? null,
-    raw: phaseB.prismRaw ?? existingPrism.raw ?? null,
+    ...buildStandardPrismJson({
+      promptVersion:
+        typeof existingPrism.prompt_version === 'string' ? existingPrism.prompt_version : null,
+      phaseASafety,
+      phaseARaw,
+      phaseB: {
+        tiers: phaseB.tiers ?? null,
+        safety: phaseBSafety,
+        raw: phaseB.prismRaw ?? null,
+      },
+      mergedSafety,
+    }),
   };
   const gate = applyGates({
     event,
     mode,
     isTyped: proofIsTyped,
     requiredQuoteValid,
-    safety: storedSafety,
+    safety: mergedSafety,
     tiers: (phaseB.tiers ?? null) as TiersByCheck | null,
     verifyThreshold: getEnv().prismVerifyThreshold,
   });
@@ -2219,7 +2364,7 @@ export async function submitAnswer(
     profile,
     mode,
     gate,
-    safety: storedSafety,
+    safety: mergedSafety,
     quotes,
     shareQuotes: stringList(proof.share_quotes_json),
     prismJson,

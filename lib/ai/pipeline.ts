@@ -13,7 +13,11 @@ import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EventType, OllieLang, Tier } from '@/lib/domain/types';
 import type { ProofMode } from '@/lib/contracts';
-import { SAFETY_REJECT_THRESHOLD, type CheckTiers, type SafetySignals } from '@/lib/scoring/gates';
+import {
+  SAFETY_REJECT_THRESHOLD,
+  type CheckTiers,
+  type SafetySignals,
+} from '@/lib/scoring/gates';
 import {
   callChatJson,
   callPrism,
@@ -35,6 +39,7 @@ import {
   combinedQuestions,
   makeCombinedSchema,
   makePhaseASchema,
+  phaseBQuestions,
   safetyQuestions,
   tierQuestions,
 } from '@/lib/ai/prompts';
@@ -138,6 +143,27 @@ export interface PhaseBInput {
 
 export interface PhaseBResult {
   tiers: Tiers | null;
+  safetySignals: SafetySignals | null;
+  prismRaw: unknown;
+  modelIds: string[];
+  requestIds: string[];
+}
+
+export interface ProofOnlyPrismInput {
+  userId: string;
+  proofId: string;
+  route: string;
+  admin: SupabaseClient;
+  event: EventType;
+  mode: ProofMode;
+  transcript: string;
+  skillName: string;
+  focusMilestone: string | null;
+}
+
+export interface ProofOnlyPrismResult {
+  tiers: Tiers | null;
+  safetySignals: SafetySignals | null;
   prismRaw: unknown;
   modelIds: string[];
   requestIds: string[];
@@ -329,21 +355,11 @@ export async function runStandardPhaseA(input: StandardPhaseAInput): Promise<Sta
     route: input.route,
   };
 
+  // Phase A state is trimmed to exactly the fields PHASE_A_SYSTEM references.
   const state: Record<string, unknown> = {
     event: input.event,
-    event_prompt: EVENT_PROMPTS[input.event],
-    rubric_excerpt: RUBRIC_EXCERPT,
-    skill: input.skillName,
-    focus_milestone: input.focusMilestone,
-    ladder_can_do: input.ladderCanDo,
     ollie_lang: input.ollieLang,
-    plan: input.plan
-      ? { minutes_target: input.plan.minutesTarget, if_then: input.plan.ifThenText ?? null }
-      : null,
     transcript: input.transcript,
-    practice_context: input.practiceContext ?? null,
-    recent_scores: input.recentScores,
-    is_typed: input.isTyped,
     reference_proof:
       input.event === 'before_after' && input.referenceProof
         ? {
@@ -622,6 +638,8 @@ export async function runPhaseB(input: PhaseBInput): Promise<PhaseBResult> {
         prompt: EVENT_PROMPTS[input.event],
         rubric_anchors: RUBRIC_EXCERPT,
         proof_text: input.transcript,
+        proof_transcript: input.transcript,
+        is_typed: true,
         note: 'Typed proof: no Ollie follow-up and no quote requirement; tiers are scored directly from the typed text.',
       }
     : {
@@ -631,19 +649,63 @@ export async function runPhaseB(input: PhaseBInput): Promise<PhaseBResult> {
         proof_transcript: input.transcript,
         ollie_question: input.questionText,
         answer_transcript: input.answerText,
+        is_typed: false,
         quotes: { evidence: input.quotes.evidence, struggle: input.quotes.struggle },
       };
 
   const outcome = await callPrism({
     ctx,
     state,
-    questions: tierQuestions(input.isTyped ? 'typed' : 'answer'),
+    // Phase B always includes the 3 safety nouls alongside the 3 tiers.
+    questions: phaseBQuestions(input.isTyped ? 'typed' : 'answer'),
     timeoutMs: 5000,
     deadlineMs: 10_000,
   });
 
   return {
     tiers: outcome.ok ? parseTiers(outcome.body) : null,
+    safetySignals: outcome.ok ? parseSafety(outcome.body) : null,
+    prismRaw: outcome.ok ? outcome.body : null,
+    modelIds: unique(outcome.modelIds),
+    requestIds: unique(outcome.requestIds),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* runProofOnlyPrism (Phase A JSON failure / missing follow-up)        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Proof-only Prism batch when a voice proof has no usable follow-up/question: grade the proof
+ * with the Rescue explain instructions (no answer assumed) plus safety nouls, so Vouch never
+ * locks unfair empty-answer tiers. Callers still force needs_witness for the missing follow-up.
+ */
+export async function runProofOnlyPrism(input: ProofOnlyPrismInput): Promise<ProofOnlyPrismResult> {
+  const ctx = {
+    admin: input.admin,
+    userId: input.userId,
+    proofId: input.proofId,
+    route: input.route,
+  };
+  const outcome = await callPrism({
+    ctx,
+    state: {
+      event: input.event,
+      prompt: EVENT_PROMPTS[input.event],
+      rubric_anchors: RUBRIC_EXCERPT,
+      proof_transcript: input.transcript,
+      skill: input.skillName,
+      focus_milestone: input.focusMilestone,
+      is_typed: false,
+      mode: input.mode,
+    },
+    questions: { ...tierQuestions('rescue'), ...safetyQuestions() },
+    timeoutMs: 5000,
+    deadlineMs: 10_000,
+  });
+  return {
+    tiers: outcome.ok ? parseTiers(outcome.body) : null,
+    safetySignals: outcome.ok ? parseSafety(outcome.body) : null,
     prismRaw: outcome.ok ? outcome.body : null,
     modelIds: unique(outcome.modelIds),
     requestIds: unique(outcome.requestIds),

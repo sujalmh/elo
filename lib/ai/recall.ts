@@ -54,6 +54,72 @@ export interface GenerateRecallQuestionsResult {
 }
 
 const MAX_QUESTION_CHARS = 160;
+export const RECALL_MIN_EXPECTED_FACT_CHARS = 8;
+export const RECALL_MIN_GROUNDING_RATIO = 0.6;
+export const RECALL_MIN_OVERLAP_TOKENS = 2;
+
+const RECALL_STOPWORDS = new Set([
+  'a', 'an', 'the', 'of', 'to', 'in', 'on', 'at', 'for', 'and', 'or', 'but', 'is', 'are',
+  'was', 'were', 'be', 'been', 'being', 'that', 'this', 'these', 'those', 'it', 'its', 'as',
+  'by', 'with', 'from', 'into', 'about', 'than', 'then', 'so', 'if', 'not', 'no', 'do', 'does',
+  'did', 'has', 'have', 'had', 'will', 'would', 'shall', 'should', 'can', 'could', 'may', 'might',
+  'must', 'i', 'you', 'he', 'she', 'we', 'they', 'them', 'his', 'her', 'their', 'our', 'your',
+  'my', 'me', 'him', 'us', 'who', 'whom', 'which', 'what', 'when', 'where', 'why', 'how',
+]);
+
+/** Meaningful tokens for grounding checks (Unicode-aware, lowercase, stopwords/short tokens dropped). */
+export function recallContentTokens(text: string): Set<string> {
+  const normalized = String(text ?? '').normalize('NFC').toLowerCase();
+  const matches = normalized.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const out = new Set<string>();
+  for (const token of matches) {
+    if (token.length < 2) continue;
+    if (RECALL_STOPWORDS.has(token)) continue;
+    out.add(token);
+  }
+  return out;
+}
+
+export interface ExpectedFactGrounding {
+  ok: boolean;
+  ratio: number;
+  overlap: number;
+  contentTokenCount: number;
+  citedCorpusTokenCount: number;
+}
+
+/**
+ * Ground an expected_fact in ONLY the cited earlier proofs (transcripts + validated quotes):
+ * - at least 8 characters,
+ * - at least 60% of its content tokens appear in the cited corpus,
+ * - at least 2 distinct overlapping content tokens.
+ */
+export function expectedFactGrounding(
+  expectedFact: string,
+  citedProofs: readonly RecallEarlierProof[],
+): ExpectedFactGrounding {
+  const trimmed = typeof expectedFact === 'string' ? expectedFact.trim() : '';
+  const factTokens = recallContentTokens(trimmed);
+  const corpusTokens = new Set<string>();
+  for (const proof of citedProofs) {
+    for (const token of recallContentTokens(proof.transcript)) corpusTokens.add(token);
+    for (const quote of proof.validatedQuotes ?? []) {
+      for (const token of recallContentTokens(quote)) corpusTokens.add(token);
+    }
+  }
+  let overlap = 0;
+  for (const token of factTokens) {
+    if (corpusTokens.has(token)) overlap += 1;
+  }
+  const contentTokenCount = factTokens.size;
+  const ratio = contentTokenCount > 0 ? overlap / contentTokenCount : 0;
+  const ok =
+    trimmed.length >= RECALL_MIN_EXPECTED_FACT_CHARS &&
+    contentTokenCount > 0 &&
+    overlap >= RECALL_MIN_OVERLAP_TOKENS &&
+    ratio >= RECALL_MIN_GROUNDING_RATIO;
+  return { ok, ratio, overlap, contentTokenCount, citedCorpusTokenCount: corpusTokens.size };
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -121,9 +187,37 @@ interface RawRecall {
   source_proof_ids: string[];
 }
 
-function validateRawRecall(parsed: unknown): ChatValidation<RawRecall> {
+export function validateRawRecall(
+  parsed: unknown,
+  earlierProofs: readonly RecallEarlierProof[],
+): ChatValidation<RawRecall> {
   const violations: string[] = [];
   if (!isRecord(parsed)) return { ok: false, violations: ['output is not a JSON object'] };
+
+  const earlierById = new Map(earlierProofs.map((proof) => [proof.proofId, proof]));
+  let citedProofs: RecallEarlierProof[] = [];
+  let sourceIdsValid = false;
+
+  if (!Array.isArray(parsed.source_proof_ids) || parsed.source_proof_ids.some((id) => typeof id !== 'string')) {
+    violations.push('source_proof_ids must be a non-empty array of supplied proof ids');
+  } else {
+    const ids = (parsed.source_proof_ids as string[]).map((id) => id.trim()).filter(Boolean);
+    if (ids.length === 0) {
+      violations.push('source_proof_ids must contain at least one supplied proof id');
+    } else if (ids.length > 4) {
+      violations.push('source_proof_ids must contain at most 4 proof ids');
+    } else if (new Set(ids).size !== ids.length) {
+      violations.push('source_proof_ids must not repeat proof ids');
+    } else {
+      const unknown = ids.filter((id) => !earlierById.has(id));
+      if (unknown.length > 0) {
+        violations.push('source_proof_ids must only contain proof_id values supplied in earlier_proofs');
+      } else {
+        sourceIdsValid = true;
+        citedProofs = ids.map((id) => earlierById.get(id) as RecallEarlierProof);
+      }
+    }
+  }
 
   if (!Array.isArray(parsed.questions) || parsed.questions.length !== 2) {
     violations.push('questions must be an array of exactly 2 questions');
@@ -146,10 +240,20 @@ function validateRawRecall(parsed: unknown): ChatValidation<RawRecall> {
           violations.push(`questions[${index}].${key} must be a question ending with ?`);
         }
       }
+      const expectedFact = typeof question.expected_fact === 'string' ? question.expected_fact.trim() : '';
+      if (expectedFact && expectedFact.length < RECALL_MIN_EXPECTED_FACT_CHARS) {
+        violations.push(
+          `questions[${index}].expected_fact must be at least ${RECALL_MIN_EXPECTED_FACT_CHARS} characters`,
+        );
+      } else if (expectedFact && sourceIdsValid) {
+        const grounding = expectedFactGrounding(expectedFact, citedProofs);
+        if (!grounding.ok) {
+          violations.push(
+            `questions[${index}].expected_fact must be grounded in the cited earlier proofs transcripts/quotes (at least ${Math.round(RECALL_MIN_GROUNDING_RATIO * 100)}% of content tokens and ${RECALL_MIN_OVERLAP_TOKENS} overlapping content tokens)`,
+          );
+        }
+      }
     });
-  }
-  if (!Array.isArray(parsed.source_proof_ids) || parsed.source_proof_ids.some((id) => typeof id !== 'string')) {
-    violations.push('source_proof_ids must be an array of strings');
   }
 
   if (violations.length > 0) return { ok: false, violations };
@@ -217,7 +321,9 @@ export async function generateRecallQuestions(
       temperature: 0.2,
       timeoutMs: 7000,
       deadlineMs: 15_000,
-      validate: validateRawRecall,
+      // Validator gets the supplied earlier proofs so source ids + expected_fact grounding
+      // violations trigger the one repair attempt, then warm-up fallback on failure.
+      validate: (parsed) => validateRawRecall(parsed, earlier),
     });
 
     if (outcome.ok && outcome.value) {
@@ -241,6 +347,16 @@ export async function generateRecallQuestions(
       const sourceProofIds: string[] = [];
       for (const id of raw.source_proof_ids) {
         if (earlierIdSet.has(id) && !sourceProofIds.includes(id)) sourceProofIds.push(id);
+      }
+      if (sourceProofIds.length === 0) {
+        return {
+          questions: buildLadderWarmupQuestions(input),
+          sourceProofIds: [],
+          modelIds: outcome.modelIds,
+          requestIds: outcome.requestIds,
+          usedFallback: true,
+          promptVersion: PROMPTS_VERSION,
+        };
       }
 
       return {

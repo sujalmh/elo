@@ -56,7 +56,6 @@ function groundState(overrides: Partial<OllieGroundState> = {}): OllieGroundStat
         name: 'Guitar',
         declaredLevel: 'some',
         focus: 'Switch chords cleanly',
-        canDo: ['I can switch from C to G slowly.'],
         plan: { minutesTarget: 20, daysOfWeek: [...WEEKDAYS], preferredTime: '19:30', cueAfter: 'after dinner' },
       },
       {
@@ -64,7 +63,6 @@ function groundState(overrides: Partial<OllieGroundState> = {}): OllieGroundStat
         name: 'Python',
         declaredLevel: 'new',
         focus: null,
-        canDo: ['I can write a small loop.'],
         plan: { minutesTarget: 20, daysOfWeek: [...WEEKDAYS], preferredTime: '19:30' },
       },
     ],

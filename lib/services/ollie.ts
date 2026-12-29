@@ -113,10 +113,27 @@ async function synthesizeReplyAudio(params: {
 }
 
 /** Last 8 messages, each capped at 800 chars (keeps coach state lean). */
-function trimMessages(messages: OllieChatMessage[]): OllieChatMessage[] {
+export function trimOllieMessages(messages: OllieChatMessage[]): OllieChatMessage[] {
   return messages.slice(-8).map((message) => ({
     role: message.role,
     content: String(message.content ?? '').slice(0, 800),
+  }));
+}
+
+/** Compact Ollie coach shelf state: omits per-skill can-do arrays (sent once as ladder_can_do). */
+export function mapOllieShelfState(shelf: SkillWithPlan[]): OllieGroundState['shelf'] {
+  return shelf.map(({ skill, plan }) => ({
+    id: skill.id,
+    name: skill.name,
+    declaredLevel: skill.declaredLevel,
+    focus: skill.focusMilestone || null,
+    plan: {
+      minutesTarget: plan.minutesTarget,
+      daysOfWeek: [...plan.daysOfWeek],
+      preferredTime: plan.preferredTime,
+      ...(plan.cueAfter ? { cueAfter: plan.cueAfter } : {}),
+      ...(plan.cuePlace ? { cuePlace: plan.cuePlace } : {}),
+    },
   }));
 }
 
@@ -133,7 +150,7 @@ async function handleOnboardingChat(params: {
 }): Promise<OllieChatResponse> {
   const { userId, profileName, language, request, admin } = params;
   const prior = sanitizeProposal(request.proposal ?? null);
-  const messages = trimMessages(Array.isArray(request.messages) ? request.messages : []);
+  const messages = trimOllieMessages(Array.isArray(request.messages) ? request.messages : []);
 
   let reply = '';
   let suggestions: string[] = [];
@@ -246,20 +263,9 @@ async function buildGroundState(params: {
     selectedSkillName: selected.skill.name,
     targetSkillId: target.skill.id,
     targetSkillName: target.skill.name,
-    shelf: shelf.map(({ skill, plan }) => ({
-      id: skill.id,
-      name: skill.name,
-      declaredLevel: skill.declaredLevel,
-      focus: skill.focusMilestone || null,
-      canDo: ladderCanDos(skill.ladder).slice(0, 15),
-      plan: {
-        minutesTarget: plan.minutesTarget,
-        daysOfWeek: [...plan.daysOfWeek],
-        preferredTime: plan.preferredTime,
-        ...(plan.cueAfter ? { cueAfter: plan.cueAfter } : {}),
-        ...(plan.cuePlace ? { cuePlace: plan.cuePlace } : {}),
-      },
-    })),
+    // Shelf entries stay small; the target skill's ladder can-dos are sent once as
+    // `ladder_can_do` in the coach state (see handleCoachChat).
+    shelf: mapOllieShelfState(shelf),
     today: today
       ? {
           proofDate: today.proofDate,
@@ -476,8 +482,8 @@ async function handleCoachChat(params: {
     admin,
     profileActiveSkillId,
   });
-  const messages = trimMessages(Array.isArray(request.messages) ? request.messages : []);
-  const targetCanDo = state.shelf.find((entry) => entry.id === state.targetSkillId)?.canDo ?? [];
+  const messages = trimOllieMessages(Array.isArray(request.messages) ? request.messages : []);
+  const targetCanDo = ladderCanDos(target.skill.ladder).slice(0, 15);
 
   let reply = '';
   let suggestions: string[] = [];

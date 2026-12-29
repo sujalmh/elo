@@ -5,6 +5,7 @@ import {
   SAFETY_REJECT_THRESHOLD,
   VERIFY_THRESHOLD,
   applyGates,
+  mergeSafetySignals,
   vouchResult,
   type GateInput,
   type GateResult,
@@ -174,6 +175,52 @@ describe('Prism gating matrix', () => {
     expect(gate({ mode: 'bonus', tiers: tiersOf([2, 2, 2]) }).score).toBe(10.0);
     expect(gate({ mode: 'rescue', tiers: tiersOf([2, 2, 2]) }).score).toBe(6.0);
     expect(gate({ mode: 'rescue', tiers: tiersOf([1, 1, 1]) }).score).toBe(5.0);
+  });
+});
+
+describe('mergeSafetySignals (Phase A + Phase B fail-closed merge)', () => {
+  it('takes on_task min and injection/nsfw max when both batches exist', () => {
+    expect(
+      mergeSafetySignals(
+        { onTask: 0.95, injection: 0.1, nsfw: 0.2 },
+        { onTask: 0.8, injection: 0.3, nsfw: 0.05 },
+      ),
+    ).toEqual({ onTask: 0.8, injection: 0.3, nsfw: 0.2 });
+  });
+
+  it('fails closed (null) for low/missing fields when either batch is missing a noul', () => {
+    expect(mergeSafetySignals(SAFE, { onTask: 0.95, injection: 0.05, nsfw: null })).toEqual({
+      onTask: 0.95,
+      injection: 0.05,
+      nsfw: null,
+    });
+    expect(mergeSafetySignals(SAFE, null)).toEqual({ onTask: null, injection: null, nsfw: null });
+    expect(mergeSafetySignals(null, null)).toBeNull();
+  });
+
+  it('preserves a known injection/nsfw rejection signal even if the other batch is missing', () => {
+    expect(
+      mergeSafetySignals(
+        { onTask: 0.95, injection: 0.9, nsfw: 0.05 },
+        { onTask: 0.95, injection: null, nsfw: null },
+      ),
+    ).toEqual({ onTask: 0.95, injection: 0.9, nsfw: null });
+    const gateResult = gate({
+      safety: mergeSafetySignals(
+        { onTask: 0.95, injection: 0.9, nsfw: 0.05 },
+        { onTask: 0.95, injection: null, nsfw: null },
+      ),
+    });
+    expect(gateResult.status).toBe('rejected');
+  });
+
+  it('missing nouls fail closed to needs_witness unless a reject signal exists', () => {
+    expect(
+      gate({
+        safety: mergeSafetySignals(SAFE, { onTask: 0.95, injection: 0.05, nsfw: null }),
+      }).status,
+    ).toBe('needs_witness');
+    expect(gate({ safety: mergeSafetySignals(SAFE, null) }).status).toBe('needs_witness');
   });
 });
 

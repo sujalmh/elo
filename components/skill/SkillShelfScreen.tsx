@@ -44,6 +44,10 @@ import {
 } from './overviewFallback';
 import styles from './SkillShelfScreen.module.css';
 
+function safeNumber(value: number | null | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
 const PRACTICE_STATUS_LABEL: Record<PracticeLogStatus, string> = {
   scored: 'Scored',
   needs_witness: 'Waiting for a Crewmate',
@@ -161,6 +165,8 @@ export interface SkillShelfScreenProps {
   today: TodayState;
   skills: SkillSummary[];
   preview?: boolean;
+  /** Optional `?skill=` deep link from Today's skill card; falls back to the selected skill. */
+  initialSkillId?: string | null;
   initialOverview?: SkillOverviewResponse | null;
   /** Dev preview only: sample global ladder data (real UI hides the ladder until the API is live). */
   previewLeaderboard?: GlobalLeaderboardResponse | null;
@@ -181,6 +187,7 @@ export function SkillShelfScreen({
   today,
   skills,
   preview = false,
+  initialSkillId = null,
   initialOverview = null,
   previewLeaderboard = null,
   previewReading = null,
@@ -199,6 +206,9 @@ export function SkillShelfScreen({
   }, [normalizedSkills]);
 
   const initialSelectedId =
+    (initialSkillId
+      ? normalizedSkills.find((skill) => skill.id === initialSkillId)?.id
+      : undefined) ??
     normalizedSkills.find((skill) => skill.isSelected)?.id ??
     normalizedSkills.find((skill) => skill.id === today.skillId)?.id ??
     normalizedSkills[0]?.id ??
@@ -622,12 +632,21 @@ export function SkillShelfScreen({
               const isCurrent = skill.id === selectedSummary?.id;
               const icon = skill.icon ?? 'custom';
               const days = plannedDayCount(skill.plan?.daysOfWeek);
+              const targetMinutes = Math.max(1, safeNumber(skill.weeklyTargetMinutes));
+              const pct = Math.max(
+                0,
+                Math.min(
+                  100,
+                  Math.round((Math.max(0, safeNumber(skill.minutesThisWeek)) / targetMinutes) * 100),
+                ),
+              );
+              const hasElo = Boolean(skill.elo && Number.isFinite(skill.elo.rating));
               return (
                 <div className={styles.shelfCell} role="listitem" key={skill.id}>
                   <button
                     type="button"
                     className={styles.skillCard}
-                    style={{ background: visual.bg, color: visual.ink }}
+                    style={{ background: 'var(--cream, #fbf1de)', color: 'var(--ink, #1b1a2f)' }}
                     aria-current={isCurrent ? 'true' : undefined}
                     aria-label={`${skill.name}, ${skill.minutesThisWeek} of ${skill.weeklyTargetMinutes} minutes this week${isCurrent ? '. Selected.' : ''}`}
                     data-testid={`skill-card-${skill.id}`}
@@ -635,27 +654,91 @@ export function SkillShelfScreen({
                       void handleSelect(skill.id);
                     }}
                   >
-                    {isCurrent ? (
-                      <span className={styles.cardTag} aria-hidden="true">
-                        On Today
+                    <span
+                      className={styles.cardBand}
+                      style={{ backgroundColor: visual.bg, color: visual.ink }}
+                    >
+                      <span className={styles.cardBandPattern} aria-hidden="true" />
+                      <span className={styles.cardGlyph} aria-hidden="true">
+                        <SkillGlyph icon={icon} />
                       </span>
-                    ) : null}
-                    <span className={styles.cardGlyph} aria-hidden="true">
-                      <SkillGlyph icon={icon} />
-                    </span>
-                    <span className={styles.cardName}>{skill.name}</span>
-                    <span className={styles.cardPlan}>
-                      {skill.plan.minutesTarget} min, {days} {days === 1 ? 'day' : 'days'} a week
-                    </span>
-                    <span className={styles.cardProgress}>
-                      {skill.minutesThisWeek} of {skill.weeklyTargetMinutes} min
-                    </span>
-                    {skill.elo && Number.isFinite(skill.elo.rating) ? (
-                      <span className={styles.cardElo} data-testid={`skill-card-elo-${skill.id}`}>
-                        <span>Elo {formatEloRating(skill.elo.rating)}</span>
-                        {skill.elo.rank != null ? <span>#{skill.elo.rank}</span> : null}
+                      <span className={styles.cardHeadCopy}>
+                        <span className={styles.cardName}>{skill.name}</span>
+                        <span className={styles.cardPlan}>
+                          {skill.plan.minutesTarget} min, {days} {days === 1 ? 'day' : 'days'} a week
+                        </span>
                       </span>
-                    ) : null}
+                      {isCurrent ? (
+                        <span className={styles.cardTag} aria-hidden="true">
+                          On Today
+                        </span>
+                      ) : null}
+                      <svg
+                        className={styles.cardChevron}
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        focusable="false"
+                      >
+                        <path
+                          d="M9.5 5.5 L16 12 L9.5 18.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                    <span className={styles.cardBody}>
+                      <span className={styles.cardProgressRow}>
+                        <span className={styles.cardProgress}>
+                          {skill.minutesThisWeek} of {skill.weeklyTargetMinutes} min
+                        </span>
+                        <span className={styles.cardProgressSub}>
+                          {skill.daysThisWeek} {skill.daysThisWeek === 1 ? 'day' : 'days'} this week
+                        </span>
+                      </span>
+                      <span className={styles.cardBar} aria-hidden="true">
+                        <span
+                          className={styles.cardBarFill}
+                          style={{ width: `${pct}%`, backgroundColor: visual.bg }}
+                        />
+                      </span>
+                      <span className={styles.cardStats}>
+                        <span className={styles.cardStat}>
+                          <span className={styles.cardStatValue}>
+                            {hasElo && skill.elo ? formatEloRating(skill.elo.rating) : '—'}
+                          </span>
+                          <span className={styles.cardStatLabel}>
+                            {hasElo && skill.elo?.rank != null ? `Elo · #${skill.elo.rank}` : 'Elo'}
+                          </span>
+                        </span>
+                        <span className={styles.cardStat}>
+                          <span className={styles.cardStatValue}>
+                            {typeof skill.lastProofScore === 'number' && Number.isFinite(skill.lastProofScore)
+                              ? skill.lastProofScore.toFixed(1)
+                              : '—'}
+                          </span>
+                          <span className={styles.cardStatLabel}>Last proof</span>
+                        </span>
+                        <span className={styles.cardStat}>
+                          <span className={styles.cardStatValue}>{skill.totalProofs}</span>
+                          <span className={styles.cardStatLabel}>Proofs</span>
+                        </span>
+                      </span>
+                      {hasElo && skill.elo ? (
+                        <span
+                          className={styles.cardHidden}
+                          data-testid={`skill-card-elo-${skill.id}`}
+                          aria-hidden="true"
+                        >
+                          Elo {formatEloRating(skill.elo.rating)}
+                          {skill.elo.rank != null ? ` #${skill.elo.rank}` : ''}
+                        </span>
+                      ) : null}
+                    </span>
                   </button>
                 </div>
               );
@@ -714,10 +797,11 @@ export function SkillShelfScreen({
           </div>
         ) : detail && selectedSummary ? (
           <div className={styles.detail} data-testid="skill-detail">
+            <div className={styles.detailHead}>
             {/* Hero strip */}
             <section
               className={styles.heroStrip}
-              style={{ background: detailVisual.soft }}
+              style={{ background: detailVisual.soft, viewTransitionName: 'active-skill-card' }}
               aria-labelledby="skill-hero-title"
             >
               <span
@@ -784,6 +868,10 @@ export function SkillShelfScreen({
               />
             ) : null}
 
+            </div>
+
+            <div className={styles.detailGrid}>
+            <div className={styles.detailMain}>
             {/* This week */}
             <section className={styles.block} aria-labelledby="skill-week-title" data-testid="skill-week">
               <div className={styles.blockHead}>
@@ -929,6 +1017,9 @@ export function SkillShelfScreen({
               )}
             </section>
 
+            </div>
+
+            <div className={styles.detailSide}>
             {/* Ollie's Notebook */}
             <section
               className={styles.block}
@@ -1186,6 +1277,8 @@ export function SkillShelfScreen({
                 Back to Today
               </ButtonLink>
             </nav>
+            </div>
+            </div>
           </div>
         ) : (
           <p className={styles.emptyNote}>

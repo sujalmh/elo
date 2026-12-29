@@ -148,7 +148,12 @@ export function ShareCardArtwork({
             <strong>{`Issued to ${trimmedName}`}</strong>
             <span>
               <span>{`No. ${issue}`}</span>
-              {beat ? <span>{` · Beat ${beat.k} of ${beat.of}`}</span> : null}
+              {beat ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>{`Beat ${beat.k} of ${beat.of}`}</span>
+                </>
+              ) : null}
             </span>
           </div>
           <span className={styles.barcode} aria-hidden="true" />

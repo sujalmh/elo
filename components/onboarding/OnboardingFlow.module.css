@@ -1198,3 +1198,80 @@
     transform: rotate(-2deg);
   }
 }
+
+/* ---------- Browser-native onboarding: desktop two-column chat + shelf preview ---------- */
+
+.flowGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.flowGrid > .chatCard,
+.flowGrid > .shelfCard {
+  margin-top: 0;
+}
+
+@media (min-width: 768px) {
+  .column {
+    max-width: 760px;
+    padding: 22px clamp(20px, 3.6vw, 30px) calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .title {
+    font-size: clamp(38px, 5vw, 48px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .column {
+    max-width: 1200px;
+    padding: 24px clamp(24px, 3vw, 40px) 64px;
+  }
+
+  .hero {
+    margin-top: 22px;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .heroOwl {
+    width: 92px;
+    height: 90px;
+  }
+
+  .title {
+    font-size: clamp(42px, 4vw, 56px);
+  }
+
+  .lede {
+    max-width: 58ch;
+    font-size: 17px;
+  }
+
+  .flowGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr);
+    gap: 30px;
+    align-items: start;
+    margin-top: 26px;
+  }
+
+  .doneCard {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (min-width: 1440px) {
+  .column {
+    max-width: 1320px;
+    padding-top: 30px;
+  }
+
+  .flowGrid {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+    gap: 38px;
+  }
+}

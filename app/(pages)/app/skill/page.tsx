@@ -79,6 +79,7 @@ export default async function SkillPage({
       today={boot.today}
       skills={skills}
       preview={false}
+      initialSkillId={params.skill ?? null}
       initialOverview={null}
     />
   );

@@ -144,6 +144,10 @@
 }
 
 .linkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   min-height: 38px;
   padding: 6px 4px;
   font-family: var(--font-ui), system-ui, sans-serif;

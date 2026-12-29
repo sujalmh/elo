@@ -476,7 +476,7 @@ export function OnboardingFlow({
             </Button>
           </section>
         ) : (
-          <>
+          <div className={styles.flowGrid}>
             <section className={styles.chatCard} data-testid="onboarding-chat" aria-label="Chat with Ollie">
               <div className={styles.chatHead}>
                 <span className={styles.chatOwl} aria-hidden="true">
@@ -529,7 +529,7 @@ export function OnboardingFlow({
               startError={startError}
               preview={preview}
             />
-          </>
+          </div>
         )}
       </main>
     </div>

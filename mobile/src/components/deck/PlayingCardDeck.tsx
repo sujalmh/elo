@@ -51,7 +51,8 @@ export interface PlayingCardDeckProps<T> {
  * Stacked playing-card deck with swipe-left-to-reveal.
  *
  * Animation phases (all driven by persistent Animated.Values, no per-frame setState):
- *   0. Drag: front follows the finger; next card scales up (card-back kept opaque until the
+ *   0. Drag: front follows the finger fully opaque (it only leaves the screen edge well
+ *      after its content could ghost); next card scales up (card-back kept opaque until the
  *      leaving card is clear, then resolves to its face) and ends leaned slightly left.
  *   1. Fling: front leaves left while the next card reaches the open front pose.
  *   2. Wrap: the new front settles from the open pose to centered rest while the swiped card
@@ -320,11 +321,6 @@ export function PlayingCardDeck<T>({
     extrapolate: 'clamp',
   });
   const frontDrop = Math.max(8, Math.round(cardWidth * 0.04));
-  const frontOpacity = dragX.interpolate({
-    inputRange: [-width * FLING_X_FACTOR, -width * 0.92, 0],
-    outputRange: [0.25, 0.85, 1],
-    extrapolate: 'clamp',
-  });
   const frontRotate = dragX.interpolate({
     inputRange: [-width * FLING_X_FACTOR, -width, 0, 90],
     outputRange: ['-16deg', '-12deg', '0deg', '4deg'],
@@ -391,7 +387,10 @@ export function PlayingCardDeck<T>({
           { translateY: frontTranslateY },
           { rotate: frontRotate },
         ];
-        opacity = frontOpacity;
+        /* Keep the leaving card fully opaque while any part of it is still on screen:
+           it only clears the left edge at dragX < -(width + 20) and flings off at -1.25w.
+           Fading it earlier would let the next card's content ghost through it. */
+        opacity = 1;
       }
     } else if (role === 'wrapped') {
       const track = deckWrapTrack(layer, width);

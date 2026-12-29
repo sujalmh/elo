@@ -158,6 +158,8 @@ describe('PlayingCardDeck open front pose, de-ghosted cover and wrap arc', () =>
     expect(open.translateX).toBeCloseTo(-0.1 * WIDTH, 5);
     expect(open.translateY).toBe(0);
     expect(open.scale).toBe(1);
+    expect(open.opacity).toBe(1);
+    expect(DECK_POSES.front.opacity).toBe(1);
     expect(open.coverOpacity).toBe(0);
 
     const nextEnd = deckCardVisual(1, 0, 4, { phase: 'drag', progress: 1, width: WIDTH });

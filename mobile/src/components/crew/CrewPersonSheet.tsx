@@ -48,7 +48,8 @@ export function CrewPersonSheet({
             <View style={styles.flex}>
               <Text style={styles.name} numberOfLines={1}>
                 {member.displayName}
-                {member.isMe ? ' (you)' : ''}
+                {member.isMe ? ' ' : ''}
+                {member.isMe ? '(you)' : ''}
               </Text>
               <Text style={styles.meta} numberOfLines={1}>
                 {member.role === 'admin' ? 'Admin' : 'Member'}

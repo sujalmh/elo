@@ -332,7 +332,8 @@ function reminderDueFor(
 function buildTwoMinPlan(skill: Skill, plan: HabitPlan): TwoMinPlan {
   const focusMilestone =
     skill.focusMilestone.trim() || skill.ladder?.levels?.[0]?.canDo?.[0] || `one small step in ${skill.name}`;
-  const minutes = Math.max(2, Math.min(8, plan.minutesTarget));
+  /* The brand promise is the 2-minute version; always offer 2 minutes (matches plan.ts). */
+  const minutes = 2;
   const focus = focusMilestone.replace(/[\s.!?…।]+$/u, '') || focusMilestone;
   return {
     minutes,

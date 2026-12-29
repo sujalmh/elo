@@ -1269,5 +1269,10 @@
   "Rescue practice": "ರೆಸ್ಕ್ಯೂ ಅಭ್ಯಾಸ",
   "Practice details": "ಅಭ್ಯಾಸದ ವಿವರಗಳು",
   "From Memory": "ನೆನಪಿನಿಂದ",
-  "{0} target · {1} IST": "{0} ಗುರಿ · {1} IST"
+  "{0} target · {1} IST": "{0} ಗುರಿ · {1} IST",
+  "With Elo since {0}": "Elo ಜೊತೆಗೆ {0} ರಿಂದ",
+  "day": "ದಿನ",
+  "days": "ದಿನಗಳು",
+  "Log {0} minutes.": "{0} ನಿಮಿಷಗಳನ್ನು ಲಾಗ್ ಮಾಡಿ.",
+  "{0} min rescue": "{0} ನಿಮಿಷ ರೆಸ್ಕ್ಯೂ"
 }

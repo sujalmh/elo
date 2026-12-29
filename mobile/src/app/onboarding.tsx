@@ -311,7 +311,9 @@ function PlanSkillRow({
             <Text style={styles.editPillText}>Edit</Text>
           </View>
           <Animated.View pointerEvents="none" style={[styles.updatedPill, { opacity: pulse }]}>
-            <Text style={styles.updatedPillText}>Updated</Text>
+            <Text style={styles.updatedPillText} numberOfLines={1}>
+              Updated
+            </Text>
           </Animated.View>
         </View>
         <Animated.View pointerEvents="none" style={[styles.rowFlash, { opacity: pulse }]} />
@@ -1253,6 +1255,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
+    minWidth: 72,
+    alignItems: 'center',
     borderWidth: 1.5,
     borderColor: colors.ink,
     borderRadius: 999,

@@ -1269,5 +1269,10 @@
   "Rescue practice": "ରେସ୍କ୍ୟୁ ଅଭ୍ୟାସ",
   "Practice details": "ଅଭ୍ୟାସ ବିବରଣୀ",
   "From Memory": "ମନେ ରଖିବାକୁ",
-  "{0} target · {1} IST": "{0} ଲକ୍ଷ୍ୟ · {1} IST"
+  "{0} target · {1} IST": "{0} ଲକ୍ଷ୍ୟ · {1} IST",
+  "With Elo since {0}": "Elo ସହିତ {0} ରୁ",
+  "day": "ଦିନ",
+  "days": "ଦିନ",
+  "Log {0} minutes.": "{0} ମିନିଟ୍ ଲଗ୍ କରନ୍ତୁ।",
+  "{0} min rescue": "{0} ମିନିଟ୍ ରେସ୍କ୍ୟୁ"
 }

@@ -525,9 +525,18 @@ export function CrewScreen({
   const practiceFeed = (overview as CrewOverviewWithPractice).practiceFeed ?? [];
   const practiceLoggedToday = new Set(
     practiceFeed
-      .filter((entry) => entry.proofDate === season.proofDate)
+      .filter((entry) => entry.proofDate === season.proofDate && !entry.isBonus)
       .map((entry) => entry.userId),
   );
+  /* baselineToday also lists unplaced members (no proof yet). A member who only logged
+     practice today belongs in the Logged group, not under Baseline proofs. */
+  const baselineProofsToday = todayBoard.baselineToday.filter(
+    (entry) => entry.isBaselineToday || entry.proofScore != null,
+  );
+  const loggedUnplaced = todayBoard.baselineToday.filter(
+    (entry) => !entry.isBaselineToday && entry.proofScore == null && practiceLoggedToday.has(entry.userId),
+  );
+  const pendingWithLogged = [...loggedUnplaced, ...todayBoard.pending];
   const feedEntries: FeedListEntry[] = [
     ...feedItems.map((proof): FeedListEntry => ({ kind: 'proof', createdAt: proof.createdAt, proof })),
     ...practiceFeed.map(
@@ -539,8 +548,8 @@ export function CrewScreen({
     return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
   });
   const nobodyScored =
-    todayBoard.ranked.length === 0 && todayBoard.baselineToday.length === 0 && todayBoard.rescues.length === 0;
-  const everyoneResting = todayBoard.pending.length === 0 && todayBoard.rest.length > 0;
+    todayBoard.ranked.length === 0 && baselineProofsToday.length === 0 && todayBoard.rescues.length === 0;
+  const everyoneResting = pendingWithLogged.length === 0 && todayBoard.rest.length > 0;
 
   /* Crew streak */
   const streakNeutral = crewStreak.todayState === 'neutral' || crewStreak.todayRequired === 0;
@@ -726,11 +735,11 @@ export function CrewScreen({
               </div>
             ) : null}
 
-            {todayBoard.baselineToday.length > 0 ? (
+            {baselineProofsToday.length > 0 ? (
               <div className={`${styles.creamCard} ${styles.groupCard}`}>
                 <h3 className={styles.groupTitle}>Baseline proofs</h3>
                 <ul className={styles.compactList}>
-                  {todayBoard.baselineToday.map((member) => (
+                  {baselineProofsToday.map((member) => (
                     <li key={member.userId} className={styles.compactRow}>
                       <Medallion initial={member.displayName} color={member.avatarColor} size="sm" title="" />
                       <span className={styles.compactName}>
@@ -752,11 +761,11 @@ export function CrewScreen({
               </div>
             ) : null}
 
-            {todayBoard.pending.length > 0 ? (
+            {pendingWithLogged.length > 0 ? (
               <div className={`${styles.creamCard} ${styles.groupCard}`}>
                 <h3 className={styles.groupTitle}>Still to give today</h3>
                 <ul className={styles.compactList}>
-                  {todayBoard.pending.map((member) => (
+                  {pendingWithLogged.map((member) => (
                     <li key={member.userId} className={styles.compactRow}>
                       <Medallion initial={member.displayName} color={member.avatarColor} size="sm" title="" />
                       <span className={styles.compactName}>

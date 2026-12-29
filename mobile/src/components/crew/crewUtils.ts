@@ -57,7 +57,9 @@ export function memberDayStatus(
     };
   }
   const baseline = todayBoard.baselineToday.find((entry) => entry.userId === userId);
-  if (baseline) {
+  /* baselineToday also carries unplaced members (no proof yet); only a real baseline proof
+     counts here, so a member who logged practice today reads "Logged" instead. */
+  if (baseline?.isBaselineToday) {
     return { badge: 'Baseline', tone: 'indigo', ringColor: colors.leaf, word: 'Baseline' };
   }
   const rescue = todayBoard.rescues.find((entry) => entry.userId === userId);
@@ -75,6 +77,9 @@ export function memberDayStatus(
   );
   if (loggedPractice) {
     return { badge: 'Logged', tone: 'indigo', ringColor: colors.butter, word: 'Logged' };
+  }
+  if (baseline) {
+    return { badge: 'Baseline', tone: 'indigo', ringColor: colors.butter, word: 'Baseline' };
   }
   const pending = todayBoard.pending.find((entry) => entry.userId === userId);
   if (pending) {

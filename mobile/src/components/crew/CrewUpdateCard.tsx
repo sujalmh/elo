@@ -158,7 +158,8 @@ export function CrewUpdateCard({
             <View style={styles.flex}>
               <Text style={styles.name} numberOfLines={1}>
                 {item.displayName}
-                {item.isMe ? ' (you)' : ''}
+                {item.isMe ? ' ' : ''}
+                {item.isMe ? '(you)' : ''}
               </Text>
               <Text style={styles.meta} numberOfLines={1}>
                 {item.skillName ?? 'Skill'} · {eventLabel(item.event)}
@@ -228,7 +229,8 @@ export function PracticeUpdateCard({
             <View style={styles.flex}>
               <Text style={styles.name} numberOfLines={1}>
                 {item.displayName}
-                {item.isMe ? ' (you)' : ''}
+                {item.isMe ? ' ' : ''}
+                {item.isMe ? '(you)' : ''}
               </Text>
               <Text style={styles.meta} numberOfLines={1}>
                 {item.skillName ?? 'Skill'}

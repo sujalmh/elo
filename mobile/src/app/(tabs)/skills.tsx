@@ -227,7 +227,7 @@ export default function SkillsScreen() {
                       )}
                     </Text>
                     <Text style={[styles.weekDays, { color: stateColor }]} numberOfLines={1}>
-                      {stateLabel} · {skill.daysThisWeek} {skill.daysThisWeek === 1 ? 'day' : 'days'}
+                      {t(stateLabel)} · {t(`${skill.daysThisWeek} ${skill.daysThisWeek === 1 ? 'day' : 'days'}`)}
                     </Text>
                   </View>
                   <View style={styles.track}>

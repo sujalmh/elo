@@ -171,7 +171,7 @@ export default function SkillPlanScreen() {
           <View style={styles.weekHead}>
             <Txt variant="eyebrow">THIS WEEK</Txt>
             <Txt variant="small">
-              {practiceDays} {practiceDays === 1 ? 'practice day' : 'practice days'}
+              {t(`${practiceDays} ${practiceDays === 1 ? 'practice day' : 'practice days'}`)}
             </Txt>
           </View>
           <View style={styles.weekRow}>

@@ -457,7 +457,9 @@ export default function SkillOverviewScreen() {
       ? t('Two minutes')
       : t(`${overview.twoMinPlan.minutes} minutes`);
   const twoMinLine = twoMinFocus ? `${twoMinTitle}: ${twoMinFocus}` : twoMinTitle;
-  const proofCount = stats.proofsFull + stats.proofsRescue;
+  const logEntryCount = overview.practiceLog.filter(
+    (entry) => entry.loggedMinutes != null || entry.proofScore != null,
+  ).length;
   /* Latest practice photo from the practice log (newest first); hidden when absent or failed. */
   const photoEntry = overview.practiceLog.find((entry) => Boolean(entry.photoUrl?.trim())) ?? null;
   const practicePhotoUrl = photoEntry?.photoUrl?.trim() || null;
@@ -642,8 +644,8 @@ export default function SkillOverviewScreen() {
                   testID="skill-nav-logs"
                   label="Practice log"
                   summary={
-                    proofCount > 0
-                      ? `${proofCount} ${proofCount === 1 ? 'proof' : 'proofs'}`
+                    logEntryCount > 0
+                      ? `${logEntryCount} ${logEntryCount === 1 ? 'entry' : 'entries'}`
                       : 'No entries yet'
                   }
                   onPress={() => openSub('logs')}
@@ -697,7 +699,8 @@ export default function SkillOverviewScreen() {
                     <View style={styles.flex}>
                       <Txt variant="bodyMedium" numberOfLines={1}>
                         {entry.displayName}
-                        {entry.isMe ? ' (you)' : ''}
+                        {entry.isMe ? ' ' : ''}
+                        {entry.isMe ? '(you)' : ''}
                       </Txt>
                       {entry.proofsRated != null ? (
                         <Txt variant="tiny">

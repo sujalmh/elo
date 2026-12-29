@@ -1269,5 +1269,10 @@
   "Rescue practice": "রেসকিউ অনুশীলন",
   "Practice details": "অনুশীলনের বিবরণ",
   "From Memory": "স্মৃতি থেকে",
-  "{0} target · {1} IST": "{0} লক্ষ্য · {1} IST"
+  "{0} target · {1} IST": "{0} লক্ষ্য · {1} IST",
+  "With Elo since {0}": "Elo-এর সাথে {0} থেকে",
+  "day": "দিন",
+  "days": "দিন",
+  "Log {0} minutes.": "{0} মিনিট লগ করুন।",
+  "{0} min rescue": "{0} মিনিট রেসকিউ"
 }

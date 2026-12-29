@@ -96,7 +96,7 @@ function CrewLoadingSkeleton({
       </View>
       {inviteCode ? (
         <View style={styles.inviteInline}>
-          <Text style={styles.inviteCodeHero}>Code {inviteCode}</Text>
+          <Text style={styles.inviteCodeHero}>{`Code ${inviteCode}`}</Text>
           <Text style={styles.inviteCopyLink}>Copy invite link</Text>
         </View>
       ) : null}
@@ -394,7 +394,7 @@ export default function CrewScreen() {
           {crew.name}
         </Text>
         <Text style={styles.crewCount} numberOfLines={1}>
-          {crew.memberCount} of {crew.maxMembers} members
+          {`${crew.memberCount} of ${crew.maxMembers} members`}
         </Text>
       </View>
       {crew.invite ? (
@@ -407,7 +407,7 @@ export default function CrewScreen() {
           style={({ pressed }) => [styles.inviteInline, pressed && { opacity: 0.8 }]}
           hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
         >
-          <Text style={styles.inviteCodeHero}>Code {crew.invite.code}</Text>
+          <Text style={styles.inviteCodeHero}>{`Code ${crew.invite.code}`}</Text>
           {copiedInvite ? (
             <View style={styles.inviteCopiedChip}>
               <CheckIcon size={12} color={colors.ink} />
@@ -487,7 +487,8 @@ export default function CrewScreen() {
                 <View style={styles.personNameRow}>
                   <Text style={styles.rowName} numberOfLines={1}>
                     {member.displayName}
-                    {member.isMe ? ' (you)' : ''}
+                    {member.isMe ? ' ' : ''}
+                    {member.isMe ? '(you)' : ''}
                   </Text>
                   {member.role === 'admin' ? (
                     <View style={styles.roleTag}>
@@ -580,7 +581,8 @@ export default function CrewScreen() {
                   <View style={styles.leagueNameRow}>
                     <Text style={styles.rowName} numberOfLines={1}>
                       {row.displayName}
-                      {row.isMe ? ' (you)' : ''}
+                      {row.isMe ? ' ' : ''}
+                      {row.isMe ? '(you)' : ''}
                     </Text>
                     {row.mostImproved ? (
                       <View style={styles.improvedPill}>

@@ -467,7 +467,7 @@ export default function LogPracticeScreen() {
             {mode === 'rescue' ? (
               <View style={styles.rescueBox}>
                 <LeafCheck size={20} />
-                <Txt variant="bodyMedium">{rescueMinutes} min rescue</Txt>
+                <Txt variant="bodyMedium">{t(`${rescueMinutes} min rescue`)}</Txt>
               </View>
             ) : (
               <View style={styles.stepper}>

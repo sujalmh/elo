@@ -1269,5 +1269,10 @@
   "Rescue practice": "રેસ્ક્યુ અભ્યાસ",
   "Practice details": "અભ્યાસની વિગતો",
   "From Memory": "યાદશક્તિથી",
-  "{0} target · {1} IST": "{0} લક્ષ્ય · {1} IST"
+  "{0} target · {1} IST": "{0} લક્ષ્ય · {1} IST",
+  "With Elo since {0}": "Elo સાથે {0} થી",
+  "day": "દિવસ",
+  "days": "દિવસ",
+  "Log {0} minutes.": "{0} મિનિટ લોગ કરો.",
+  "{0} min rescue": "{0} મિનિટ રેસ્ક્યુ"
 }

@@ -413,7 +413,7 @@ export default function YouScreen() {
       <View style={styles.topRow}>
         <Wordmark size={30} color={colors.ink} dot={colors.vermilion} />
         {memberSince ? (
-          <Text style={styles.memberSince}>With Elo since {memberSince}</Text>
+          <Text style={styles.memberSince}>{`With Elo since ${memberSince}`}</Text>
         ) : null}
       </View>
       <View style={styles.headerRow}>
@@ -604,7 +604,8 @@ export default function YouScreen() {
           <Card tone="cream">
             <Txt variant="subhead">{bootstrap.crew.name}</Txt>
             <Txt variant="small" style={{ marginTop: 3 }}>
-              {bootstrap.crew.memberCount} of {bootstrap.crew.maxMembers} members ·{' '}
+              {`${bootstrap.crew.memberCount} of ${bootstrap.crew.maxMembers} members`}
+              {' · '}
               {bootstrap.crew.role === 'admin' ? "You're the admin" : "You're a member"}
             </Txt>
             <Btn

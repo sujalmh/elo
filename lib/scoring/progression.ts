@@ -14,7 +14,7 @@ export interface NotebookEntryInput {
   /** Creation order within a day; lower comes first. */
   sequence?: number;
   event: EventType;
-  /** 105B-generated title (≤60 chars); a deterministic fallback is used when null/blank. */
+  /** Structured-model title (≤60 chars); a deterministic fallback is used when null/blank. */
   title?: string | null;
 }
 
@@ -56,7 +56,7 @@ function fallbackTitle(event: EventType, proofDate: string): string {
   return `${EVENT_LABELS[event]} (${proofDate})`;
 }
 
-/** Title from 105B when present and non-blank, else the deterministic fallback. */
+/** Title from the structured model when present and non-blank, else the deterministic fallback. */
 export function resolveNotebookTitle(
   event: EventType,
   proofDate: string,

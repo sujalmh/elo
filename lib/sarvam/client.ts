@@ -380,7 +380,14 @@ export async function logUsage(admin: SupabaseClient, row: UsageRowInput): Promi
     };
     const meta = sanitizeUsageMeta(row.meta);
     if (meta) payload.meta = meta;
-    const { error } = await admin.from('api_usage').insert(payload);
+    let error: { code?: string } | null = null;
+    try {
+      const result = await admin.from('api_usage').insert(payload);
+      error = result.error ?? null;
+    } catch (thrown) {
+      if (!meta) throw thrown;
+      error = { code: thrown instanceof Error ? thrown.name : 'unknown' };
+    }
     if (error) {
       if (meta) {
         // Deploy-safe before migration 0010: retry without the additive `meta` column.

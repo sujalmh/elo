@@ -448,8 +448,8 @@ async function computeReadingRecommendations(input: {
 }
 
 /**
- * Top 3 Reading recommendations for one learner (never throws for AI/Open Library failures).
- * Empty when there are no finished/shelf books or no candidate matches.
+ * Top 3 Reading recommendations for one learner (never throws for Open Library/cache failures;
+ * deterministic with no LLM call). Empty when there are no finished/shelf books or candidates.
  */
 export async function getReadingRecommendations(input: {
   userId: string;

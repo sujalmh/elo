@@ -455,9 +455,9 @@
 .voiceError {
   margin: 0;
   padding: 8px 10px;
-  background: var(--paper, #f3e4cb);
-  border-left: 4px solid var(--vermilion-deep, #c7361c);
-  border-radius: 6px;
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.4;

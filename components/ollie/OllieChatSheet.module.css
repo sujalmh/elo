@@ -105,11 +105,6 @@
   line-height: 1.08;
   letter-spacing: -0.02em;
   color: var(--ink, #1b1a2f);
-  outline: none;
-}
-
-.title:focus-visible {
-  outline: none;
 }
 
 .subtitle {

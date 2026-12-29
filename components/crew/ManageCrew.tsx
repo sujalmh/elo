@@ -71,7 +71,7 @@ export function ManageCrew({
         | (Partial<RenameCrewResponse> & { error?: { message?: string } })
         | null;
       if (!res.ok || !data?.crew) {
-        setNameError(data?.error?.message || "We couldn't rename your Crew. Please try again.");
+        setNameError(data?.error?.message || "We couldn't rename your Crew. Try again.");
         setNameBusy(false);
         return;
       }
@@ -114,7 +114,7 @@ export function ManageCrew({
         | (Partial<RotateInviteResponse> & { error?: { message?: string } })
         | null;
       if (!res.ok || !data?.invite) {
-        setRotateError(data?.error?.message || "We couldn't create a new invite code. Please try again.");
+        setRotateError(data?.error?.message || "We couldn't create a new invite code. Try again.");
         setRotateBusy(false);
         return;
       }

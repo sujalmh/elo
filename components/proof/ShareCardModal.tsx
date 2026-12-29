@@ -36,7 +36,7 @@ const EMPTY_GRID: ProofGrid = {
   growth: 0,
 };
 
-const FALLBACK_SAVE_ERROR = "Couldn't make your card just now. Try again.";
+const FALLBACK_SAVE_ERROR = "Couldn't make your card. Try again.";
 const PREVIEW_CARD_ID = 'fxRiyaDay2Card01';
 const CUSTOM_DEBOUNCE_MS = 500;
 const TOGGLE_DEBOUNCE_MS = 120;

@@ -16,7 +16,7 @@ import styles from '@/components/auth/MobileAuthHandoff.module.css';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Continue with Google — Elo',
+  title: 'Continue with Google | Elo',
   description: 'Finish signing in to the Elo mobile app with Google.',
   robots: { index: false, follow: false },
 };

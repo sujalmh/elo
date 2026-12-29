@@ -123,7 +123,7 @@ export function ContactSettingsCard() {
           setAvailable(false);
           return;
         }
-        setError(data?.error?.message || "We couldn't save your call settings just now. Please try again.");
+        setError(data?.error?.message || "We couldn't save your call settings. Try again.");
         setSaving(false);
         return;
       }

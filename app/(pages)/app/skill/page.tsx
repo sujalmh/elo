@@ -19,7 +19,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'My shelf — Elo',
+  title: 'My shelf | Elo',
   description:
     'Every skill on your shelf, this week’s tracker, your ladder, practice log and Ollie’s Notebook.',
 };

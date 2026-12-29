@@ -345,9 +345,9 @@
 .hintLine {
   margin: 0;
   padding: 8px 10px;
-  background: rgba(246, 167, 35, 0.22);
-  border-left: 4px solid var(--marigold, #f6a723);
-  border-radius: 6px;
+  background: #fbe7bc;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
   font-size: 13.5px;
   font-weight: 600;
   line-height: 1.4;
@@ -356,9 +356,8 @@
 .errorLine {
   margin: 0;
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbdcd3;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--vermilion-deep, #c7361c);
   border-radius: 10px;
   font-size: 14.5px;
   font-weight: 600;
@@ -527,10 +526,6 @@
   animation-delay: 60ms;
 }
 
-.askOwl {
-  animation: answerOwlBob 6.2s ease-in-out infinite;
-}
-
 .questionCard::after {
   content: '';
   position: absolute;
@@ -581,23 +576,12 @@
   }
 }
 
-@keyframes answerOwlBob {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  50% {
-    translate: 0 -4px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .topbar,
   .askHead,
   .questionCard,
   .answerArea,
   .stateBox,
-  .askOwl,
   .recCard,
   .reviewCard,
   .actionsRow,

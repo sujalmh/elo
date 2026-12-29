@@ -36,7 +36,7 @@ const AUTO_ATTEMPT_KEY = 'elo:mobile-auth-auto-attempt';
 const AUTO_ATTEMPT_TTL_MS = 15 * 60_000;
 
 const GOOGLE_FALLBACK =
-  "Google sign-in didn't work just now. Try again, or use email and password.";
+  "Google sign-in didn't work. Try again, or use email and password.";
 const GOOGLE_NOT_CONFIGURED =
   "Google sign-in isn't available right now. Use email and password in the app instead.";
 const CONFIRM_MESSAGE =
@@ -174,7 +174,7 @@ async function exchangeMobileSession(): Promise<ExchangeResult> {
     if (res.status >= 500) {
       return {
         ok: false,
-        message: message || "Elo couldn't finish connecting the app just now. Try again in a moment.",
+        message: message || "Elo couldn't finish connecting the app. Try again in a moment.",
       };
     }
     return { ok: false, message: message || HANDOFF_FAILED };

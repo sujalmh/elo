@@ -798,10 +798,6 @@
   animation-delay: 290ms;
 }
 
-.owlPeek {
-  animation: recorderBob 5.6s ease-in-out infinite;
-}
-
 .eventRibbon {
   animation: recorderRise 360ms cubic-bezier(0.22, 1, 0.36, 1) 20ms both;
 }
@@ -839,16 +835,6 @@
   }
 }
 
-@keyframes recorderBob {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  50% {
-    translate: 0 -4px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .topBar,
   .eventRibbon,
@@ -862,8 +848,7 @@
   .typedSection,
   .panelCard,
   .recoveryCard,
-  .bootBox,
-  .owlPeek {
+  .bootBox {
     animation: none;
   }
 }

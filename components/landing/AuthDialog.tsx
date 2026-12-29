@@ -50,7 +50,7 @@ const SIGNIN_FALLBACK = "We couldn't sign you in. Check your email and password 
 const CONFIRM_NOTICE = 'Check your email to confirm your account, then sign in.';
 const GOOGLE_NOT_CONFIGURED =
   "Google sign-in isn't available right now. Use email and password instead.";
-const GOOGLE_FALLBACK = "Google sign-in didn't work just now. Try again, or use email and password.";
+const GOOGLE_FALLBACK = "Google sign-in didn't work. Try again, or use email and password.";
 
 /*
  * Redirect sign-in bookkeeping (module scope, one page load).
@@ -325,7 +325,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
         return;
       }
       if (!age18 || !consent) {
-        setError('Please confirm you are 18 or older and agree to the Data & Privacy notice.');
+        setError('Confirm you are 18 or older and agree to the Data & Privacy notice.');
         return;
       }
     }
@@ -411,9 +411,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
           <div className={styles.googleReturnCard}>
             <span className={styles.googleReturnSpinner} aria-hidden="true" />
             <p className={styles.googleReturnTitle}>Finishing Google sign-in…</p>
-            <p className={styles.googleReturnCopy}>
-              Hang on a moment — you&apos;re being signed in. No need to try again.
-            </p>
+            <p className={styles.googleReturnCopy}>This takes a moment.</p>
           </div>
         </div>
       ) : null}
@@ -442,7 +440,7 @@ function AuthDialogBody({ mode, onClose, onSignedIn, onAuthRequested }: AuthDial
         </button>
 
         <h2 id="auth-title" className={styles.title}>
-          Welcome to Elo
+          Your Elo account
         </h2>
 
         <div className={styles.tabs} role="tablist" aria-label="Account">

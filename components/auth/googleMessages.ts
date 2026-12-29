@@ -22,7 +22,7 @@ const GOOGLE_UNAUTHORIZED_MESSAGE =
 const GOOGLE_NETWORK_MESSAGE = "Couldn't reach Elo. Check your connection and try again.";
 
 const GOOGLE_DEFAULT_MESSAGE =
-  "Google sign-in didn't work just now. Try again, or use email and password.";
+  "Google sign-in didn't work. Try again, or use email and password.";
 
 const GOOGLE_BLOCKED_MESSAGE =
   'Your browser blocked the Google sign-in window. Allow pop-ups for Elo and try again, or use email and password.';

@@ -66,7 +66,7 @@ const DRAFT_KEY = 'elo-onboarding-chat-draft';
 const PLANS_KEY = 'elo-onboarding-skill-plans';
 
 const GREETING =
-  "What do you want to get better at? Name one skill or a few — we'll build your shelf.";
+  "What do you want to get better at? Name one skill or a few.";
 
 type OnboardingSkillPayload = NonNullable<OnboardingCompleteRequest['skills']>[number];
 
@@ -278,7 +278,7 @@ export function OnboardingFlow({
         const serverMessage = readApiErrorMessage(body);
         submittingRef.current = false;
         setSubmitting(false);
-        setStartError(serverMessage ?? "Couldn't save your shelf just now. Try again in a moment.");
+        setStartError(serverMessage ?? "Couldn't save your shelf. Try again in a moment.");
         return;
       }
       const data = body as Partial<OnboardingCompleteResponse> | null;
@@ -363,7 +363,7 @@ export function OnboardingFlow({
             submittingRef.current = false;
             setSubmitting(false);
             setStartError(
-              `${skill.name}'s schedule didn't save${serverMessage ? `: ${serverMessage}` : ''}. Your shelf is saved — tap Retry to finish.`,
+              `${skill.name}'s schedule didn't save${serverMessage ? `: ${serverMessage}` : ''}. Your shelf is saved. Tap Retry to finish.`,
             );
             return;
           }

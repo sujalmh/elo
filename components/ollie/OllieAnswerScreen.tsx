@@ -176,12 +176,12 @@ export function OllieAnswerScreen({
             return;
           }
           setLoadState('error');
-          setLoadError("Ollie couldn't read your proof just now.");
+          setLoadError("Ollie couldn't read your proof.");
           return;
         }
         if (!body || typeof body !== 'object' || !('proof' in body) || !('question' in body)) {
           setLoadState('error');
-          setLoadError("Ollie couldn't read your proof just now.");
+          setLoadError("Ollie couldn't read your proof.");
           return;
         }
         const parsed = body as ProofQuestionResponse;
@@ -192,7 +192,7 @@ export function OllieAnswerScreen({
         }
         if (!parsed.question || typeof parsed.question.text !== 'string' || !parsed.question.text.trim()) {
           setLoadState('error');
-          setLoadError("Ollie couldn't read your proof just now.");
+          setLoadError("Ollie couldn't read your proof.");
           return;
         }
         if (cancelled) return;
@@ -302,7 +302,7 @@ export function OllieAnswerScreen({
         } else if (res.status === 401 || res.status === 403) {
           message = serverMessage ?? 'Your session ran out. Refresh and sign in again.';
         } else {
-          message = serverMessage ?? "Couldn't send your answer just now. Try again in a moment.";
+          message = serverMessage ?? "Couldn't send your answer. Try again in a moment.";
         }
         if (!mountedRef.current) return;
         setSubmitError(message);
@@ -393,7 +393,7 @@ export function OllieAnswerScreen({
             </div>
             <h1 className={styles.stateTitle}>Ollie couldn&apos;t load the question</h1>
             <p className={styles.stateBody}>
-              {loadError ?? "Ollie couldn't read your proof just now."} Try again in a moment.
+              {loadError ?? "Ollie couldn't read your proof."} Try again in a moment.
             </p>
             <div className={styles.stateActions}>
               <Button
@@ -637,7 +637,7 @@ export function OllieAnswerScreen({
                   {wordCount} of {ANSWER_MIN_WORDS} words
                 </span>
                 {!typedEnough ? (
-                  <span>{wordCount === 0 ? 'Write at least 8 words.' : 'A few more words, please.'}</span>
+                  <span>{wordCount === 0 ? 'Write at least 8 words.' : 'Add a few more words.'}</span>
                 ) : null}
               </div>
               <Button

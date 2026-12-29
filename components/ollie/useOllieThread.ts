@@ -12,7 +12,7 @@ import {
 } from '@/lib/contracts';
 import { mergeProposal, normalizeProposal } from './onboardingFallback';
 
-export const OLLIE_CHAT_ERROR_LINE = "I couldn't answer just now. Try again in a moment.";
+export const OLLIE_CHAT_ERROR_LINE = "I couldn't answer. Try again in a moment.";
 
 /** A thread turn: the chat message plus optional reply audio (assistant turns). */
 export interface ThreadMessage extends OllieChatMessage {

@@ -507,7 +507,7 @@ export function LogPracticeSheet({
         | null;
 
       if (!res.ok || !data || typeof data.checkinId !== 'string' || data.checkinId.length === 0) {
-        setError(data?.error?.message || 'Could not save your practice just now. Please try again.');
+        setError(data?.error?.message || 'Could not save your practice. Try again.');
         setSubmitting(false);
         return;
       }

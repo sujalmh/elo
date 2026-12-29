@@ -8,7 +8,7 @@ import { OllieAnswerScreen } from '@/components/ollie/OllieAnswerScreen';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Ollie asks — Elo',
+  title: 'Ollie asks | Elo',
   description: "Answer Ollie's one follow-up question about today's proof, by voice or by typing.",
 };
 

@@ -220,7 +220,7 @@ export function Owl({ variant = 'hero', className, title }: OwlProps) {
       <ellipse cx="140" cy="146" rx="112" ry="104" fill="#FCE085" opacity="0.68" />
       <path d="M22 196 Q54 176 80 186 Q60 218 28 220 Z" fill="#A9C862" opacity="0.48" />
       <path d="M214 78 Q242 54 268 74 Q256 108 224 102 Z" fill="#A9C862" opacity="0.45" />
-      {/* Sparkles and petals */}
+      {/* Four-point stars and petals */}
       <path
         d="M46 56 L49 64 L57 67 L49 70 L46 78 L43 70 L35 67 L43 64 Z"
         fill="#FBF1DE"

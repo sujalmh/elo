@@ -21,26 +21,10 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 82% 34%, rgba(107, 111, 214, 0.32), transparent 42%),
-    radial-gradient(circle at 12% 86%, rgba(246, 167, 35, 0.16), transparent 38%),
-    var(--indigo);
+  background: var(--indigo);
   color: var(--cream);
   border-bottom: 3px solid var(--ink);
   padding: 0 clamp(18px, 4vw, 44px) clamp(58px, 7vw, 96px);
-}
-
-.heroBackdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.heroBackdrop svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .topbar {
@@ -160,23 +144,15 @@
   align-items: center;
   gap: 9px;
   padding: 7px 13px;
-  border: 1.5px solid rgba(251, 241, 222, 0.72);
+  border: 1.5px solid var(--cream);
   border-radius: 999px;
-  background: rgba(20, 29, 86, 0.38);
+  background: var(--indigo-deep);
   font-family: var(--font-ui), system-ui, sans-serif;
   font-weight: 700;
   font-size: 12px;
   letter-spacing: 0.055em;
   text-transform: uppercase;
   color: var(--cream);
-}
-
-.kickerDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--marigold-light);
-  border: 1.5px solid var(--ink);
 }
 
 .heroTitle {
@@ -271,9 +247,9 @@
   gap: 7px;
   min-height: 34px;
   padding: 6px 12px;
-  border: 1.5px solid rgba(251, 241, 222, 0.72);
+  border: 1.5px solid var(--cream);
   border-radius: 999px;
-  background: rgba(251, 241, 222, 0.11);
+  background: var(--indigo-deep);
   font-family: var(--font-ui), system-ui, sans-serif;
   font-weight: 600;
   font-size: 13px;
@@ -316,15 +292,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.deckShadow {
-  position: absolute;
-  inset: auto 7% 7% 7%;
-  height: 40px;
-  border-radius: 50%;
-  background: rgba(11, 17, 53, 0.45);
-  filter: blur(12px);
 }
 
 .deckBack {
@@ -386,7 +353,6 @@
 
 .deckFront .proofCard {
   transform: rotate(1.8deg);
-  animation: cardFloat 7s ease-in-out 900ms infinite;
 }
 
 .floatTag {
@@ -407,7 +373,6 @@
   font-size: 12.5px;
   color: var(--ink);
   transform: rotate(-4deg);
-  animation: tagFloat 6.2s ease-in-out 950ms infinite;
 }
 
 .floatTagDot {
@@ -433,7 +398,6 @@
   box-shadow: 3px 4px 0 var(--ink);
   color: var(--ink);
   transform: rotate(2.4deg);
-  animation: tagFloatAlt 6.8s ease-in-out 1100ms infinite;
 }
 
 .floatChipOwl {
@@ -465,16 +429,6 @@
   color: #5a5470;
 }
 
-.artKite {
-  position: absolute;
-  top: -18px;
-  right: 4%;
-  z-index: 5;
-  width: 58px;
-  height: 84px;
-  animation: kiteSway 6.4s ease-in-out infinite;
-}
-
 .artRosette {
   position: absolute;
   left: 1%;
@@ -482,28 +436,6 @@
   z-index: 5;
   width: 46px;
   height: 46px;
-  animation: twinkle 5.2s ease-in-out infinite;
-}
-
-.artStar {
-  position: absolute;
-  right: 10%;
-  top: 31%;
-  z-index: 5;
-  width: 28px;
-  height: 28px;
-  animation: twinkle 4.4s ease-in-out 300ms infinite;
-}
-
-.artLeaf {
-  position: absolute;
-  left: 4%;
-  bottom: 8px;
-  z-index: 3;
-  width: 72px;
-  height: 72px;
-  opacity: 0.9;
-  transform: rotate(-8deg);
 }
 
 /* ------------------------------------------------------------------ */
@@ -704,7 +636,6 @@
   margin: 11px 0 0;
   padding: 9px 11px;
   border: 1.5px solid var(--ink);
-  border-left-width: 4px;
   border-radius: 9px;
   background: var(--paper);
   font-family: var(--font-display), Georgia, 'Times New Roman', serif;
@@ -954,12 +885,6 @@
   transform: rotate(-0.35deg);
 }
 
-.noteStar {
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-}
-
 /* ------------------------------------------------------------------ */
 /* Proof Card showcase                                                 */
 /* ------------------------------------------------------------------ */
@@ -1019,9 +944,7 @@
   padding: 26px 18px 20px;
   border: 2.5px solid var(--ink);
   border-radius: 26px;
-  background:
-    radial-gradient(circle at 86% 10%, rgba(255, 198, 75, 0.4), transparent 36%),
-    var(--landing-lavender);
+  background: var(--landing-lavender);
   box-shadow: 5px 6px 0 var(--ink);
 }
 
@@ -1084,15 +1007,6 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.showcaseStar {
-  position: absolute;
-  top: -14px;
-  right: -10px;
-  width: 42px;
-  height: 42px;
-  transform: rotate(10deg);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1425,9 +1339,7 @@
   padding: clamp(22px, 3vw, 36px);
   border: 2.5px solid var(--ink);
   border-radius: 26px;
-  background:
-    radial-gradient(circle at 92% 14%, rgba(255, 198, 75, 0.28), transparent 38%),
-    var(--indigo-deep);
+  background: var(--indigo-deep);
   color: var(--cream);
   box-shadow: 5px 6px 0 var(--ink);
 }
@@ -1496,9 +1408,7 @@
 .finalCta {
   position: relative;
   padding: clamp(54px, 7vw, 92px) clamp(18px, 4vw, 44px);
-  background:
-    radial-gradient(circle at 50% 8%, rgba(255, 255, 255, 0.3), transparent 40%),
-    var(--marigold);
+  background: var(--marigold);
   border-top: 3px solid var(--ink);
   border-bottom: 3px solid var(--ink);
   text-align: center;
@@ -1508,13 +1418,6 @@
   position: relative;
   max-width: 760px;
   margin: 0 auto;
-}
-
-.finalStar {
-  width: 42px;
-  height: 42px;
-  margin: 0 auto 12px;
-  animation: twinkle 4.8s ease-in-out infinite;
 }
 
 .finalCta .kicker {
@@ -1678,57 +1581,15 @@
   }
 }
 
-@keyframes cardFloat {
-  0%,
-  100% {
-    transform: translateY(0) rotate(1.8deg);
-  }
-  50% {
-    transform: translateY(-8px) rotate(1.2deg);
-  }
-}
 
-@keyframes tagFloat {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-4deg);
-  }
-  50% {
-    transform: translateY(-5px) rotate(-3.2deg);
-  }
-}
 
-@keyframes tagFloatAlt {
-  0%,
-  100% {
-    transform: translateY(0) rotate(2.4deg);
-  }
-  50% {
-    transform: translateY(5px) rotate(1.8deg);
-  }
-}
 
-@keyframes kiteSway {
-  0%,
-  100% {
-    transform: rotate(-4deg) translateY(0);
-  }
-  50% {
-    transform: rotate(3deg) translateY(-4px);
-  }
-}
 
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(0.9) rotate(6deg);
-  }
-}
+
+
+
+
+
 
 @keyframes showcaseCardIn {
   from {
@@ -2041,30 +1902,11 @@
     font-size: 9.5px;
   }
 
-  .artKite {
-    width: 44px;
-    height: 64px;
-    top: -12px;
-    right: 2%;
-  }
-
   .artRosette {
     width: 36px;
     height: 36px;
     left: 0;
     bottom: 54px;
-  }
-
-  .artStar {
-    width: 22px;
-    height: 22px;
-  }
-
-  .artLeaf {
-    width: 54px;
-    height: 54px;
-    bottom: 2px;
-    left: 0;
   }
 
   .sectionHow,
@@ -2103,13 +1945,6 @@
 
   .showcaseFrame {
     width: 100%;
-  }
-
-  .showcaseStar {
-    width: 32px;
-    height: 32px;
-    top: -10px;
-    right: -4px;
   }
 
   .publicStrip {
@@ -2195,28 +2030,9 @@
   .heroCopy,
   .deckBack,
   .deckFront,
-  .deckFront .proofCard,
-  .floatTag,
-  .floatChip,
-  .artKite,
-  .artRosette,
-  .artStar,
-  .finalStar,
   .showcaseFrame,
   .weightFill {
     animation: none;
-  }
-
-  .deckFront .proofCard {
-    transform: rotate(1.8deg);
-  }
-
-  .floatTag {
-    transform: rotate(-4deg);
-  }
-
-  .floatChip {
-    transform: rotate(2.4deg);
   }
 
   .loopCard,

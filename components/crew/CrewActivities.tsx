@@ -157,7 +157,7 @@ export function CrewActivities({
         body: JSON.stringify(snoozeMinutes ? { response, snoozeMinutes } : { response }),
       });
       if (!res.ok) {
-        setRowError(activity.id, await apiErrorMessage(res, "We couldn't save that answer. Please try again."));
+        setRowError(activity.id, await apiErrorMessage(res, "We couldn't save that answer. Try again."));
         return;
       }
       const data = (await res.json().catch(() => null)) as ActivityMutationResponse | null;
@@ -192,7 +192,7 @@ export function CrewActivities({
         body: JSON.stringify({ callReminder: !activity.callReminder }),
       });
       if (!res.ok) {
-        setRowError(activity.id, await apiErrorMessage(res, "We couldn't change call reminders just now."));
+        setRowError(activity.id, await apiErrorMessage(res, "We couldn't change call reminders."));
         return;
       }
       const data = (await res.json().catch(() => null)) as ActivityMutationResponse | null;
@@ -227,7 +227,7 @@ export function CrewActivities({
         body: JSON.stringify({ cancel: true }),
       });
       if (!res.ok) {
-        setRowError(activity.id, await apiErrorMessage(res, "We couldn't cancel that activity. Please try again."));
+        setRowError(activity.id, await apiErrorMessage(res, "We couldn't cancel that activity. Try again."));
         return;
       }
       setActivities((current) => current ? current.filter((item) => item.id !== activity.id) : current);
@@ -293,11 +293,11 @@ export function CrewActivities({
       body: JSON.stringify(input),
     });
     if (!res.ok) {
-      throw new Error(await apiErrorMessage(res, "We couldn't plan that activity. Please try again."));
+      throw new Error(await apiErrorMessage(res, "We couldn't plan that activity. Try again."));
     }
     const data = (await res.json().catch(() => null)) as ActivityMutationResponse | null;
     if (!data?.activity) {
-      throw new Error("We couldn't read the saved activity. Please try again.");
+      throw new Error("We couldn't read the saved activity. Try again.");
     }
     setActivities((current) => [...(current ?? []), data.activity]);
     setLoaded(true);

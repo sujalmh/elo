@@ -85,7 +85,7 @@ export function callLabel(call: ActivityCallSummary | null | undefined): string 
     }
     case 'snoozed': {
       const time = formatIstTime(call.scheduledAt);
-      return time ? `Snoozed — callback at ${time}` : 'Snoozed — callback queued';
+      return time ? `Snoozed: callback at ${time}` : 'Snoozed: callback queued';
     }
     case 'dialing':
       return 'Calling…';

@@ -9,7 +9,7 @@ import { SettingsScreen } from '@/components/settings/SettingsScreen';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Settings — Elo',
+  title: 'Settings | Elo',
   description: 'Your name, app language, practice plan, reminders, Crew and data choices in Elo.',
 };
 

@@ -535,13 +535,13 @@
 }
 
 .shelfBusy {
-  background: rgba(251, 241, 222, 0.7);
-  border-left: 4px solid var(--marigold, #f6a723);
+  background: #fbe7bc;
+  border: 2px solid var(--ink, #1b1a2f);
 }
 
 .shelfError {
-  background: rgba(251, 241, 222, 0.85);
-  border-left: 4px solid var(--vermilion-deep, #c7361c);
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
 }
 
 /* ---------- ONE action card for the selected skill (prompt, season, CTA) ---------- */
@@ -1058,9 +1058,11 @@ a.sessionRow:active {
 }
 
 .cueText {
-  margin: 2px 0 0;
-  padding-left: 12px;
-  border-left: 3px solid rgba(27, 26, 47, 0.35);
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 10px;
+  background: var(--cream, #fbf1de);
   font-family: var(--font-display, Georgia, 'Times New Roman', serif);
   font-style: italic;
   font-weight: 600;
@@ -1447,24 +1449,6 @@ a.sessionRow:active {
   animation-delay: 380ms;
 }
 
-.doodleStarOne,
-.doodleStarTwo {
-  animation: todayTwinkle 4.8s ease-in-out infinite;
-}
-
-.doodleStarTwo {
-  animation-delay: 1.3s;
-}
-
-.doodleLeaf {
-  transform-origin: 50% 85%;
-  animation: todaySway 7s ease-in-out infinite;
-}
-
-.doodleRosette {
-  animation: todayTwinkle 6.4s ease-in-out 0.8s infinite;
-}
-
 @keyframes todayRise {
   from {
     opacity: 0;
@@ -1507,28 +1491,6 @@ a.sessionRow:active {
   }
 }
 
-@keyframes todayTwinkle {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(1) rotate(0deg);
-  }
-  50% {
-    opacity: 0.82;
-    transform: scale(1.08) rotate(5deg);
-  }
-}
-
-@keyframes todaySway {
-  0%,
-  100% {
-    transform: rotate(-10deg);
-  }
-  50% {
-    transform: rotate(-4deg) translateY(-2px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .top,
   .banner,
@@ -1540,11 +1502,7 @@ a.sessionRow:active {
   .shelfCell,
   .sessionItem,
   .shelfBarFill,
-  .pip,
-  .doodleStarOne,
-  .doodleStarTwo,
-  .doodleLeaf,
-  .doodleRosette {
+  .pip {
     animation: none;
   }
 }

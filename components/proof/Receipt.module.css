@@ -594,8 +594,7 @@
 }
 
 .check {
-  border-left: 2px solid rgba(251, 241, 222, 0.36);
-  padding: 1px 0 1px 12px;
+  padding: 2px 0;
   display: flex;
   flex-direction: column;
   gap: 3px;

@@ -49,7 +49,7 @@ export interface RecorderScreenProps {
 }
 
 const CUES: Record<EventType, readonly [string, string, string]> = {
-  teach_it: ['What clicked today', 'One example or analogy', 'Say it simply'],
+  teach_it: ['What clicked today', 'One example or analogy', 'Say it plainly'],
   tricky_bit: ["What's still tricky", 'The exact mix-up', 'One small fix to try'],
   remix: ['A new way to use it', 'Apply it to your skill', 'One example'],
   before_after: ['Your Day 1 idea, redone', 'What you can do now', 'What changed'],
@@ -484,7 +484,7 @@ export function RecorderScreen({
         const info = (body as Partial<ApiErrorBody> | null)?.error;
         setRecallError(
           (typeof info?.message === 'string' && info.message.trim()) ||
-            "Ollie couldn't pick your From Memory questions just now. Try again.",
+            "Ollie couldn't pick your From Memory questions. Try again.",
         );
         setRecallState('error');
         return;
@@ -496,7 +496,7 @@ export function RecorderScreen({
         !Array.isArray(data.questions) ||
         data.questions.length < 2
       ) {
-        setRecallError("Ollie couldn't pick your From Memory questions just now. Try again.");
+        setRecallError("Ollie couldn't pick your From Memory questions. Try again.");
         setRecallState('error');
         return;
       }
@@ -660,7 +660,7 @@ export function RecorderScreen({
         code === 'proof_state_invalid' &&
         /from memory|expired|start again|recall/i.test(message ?? '')
       ) {
-        restartRecall('Those questions expired. Here are two fresh ones — start again.');
+        restartRecall('Those questions expired. Here are two fresh ones. Start again.');
         return false;
       }
       setSubmitError(friendlySubmitError(code, message));

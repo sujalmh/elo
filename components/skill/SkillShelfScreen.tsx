@@ -334,7 +334,7 @@ export function SkillShelfScreen({
         if (cancelled) return;
         if (!res.ok || !data || !data.skill) {
           setOverview(null);
-          setError(data?.error?.message || "We couldn't open this skill just now. Please try again.");
+          setError(data?.error?.message || "We couldn't open this skill. Try again.");
           setLoading(false);
           return;
         }
@@ -380,7 +380,7 @@ export function SkillShelfScreen({
         router.refresh();
       } else {
         setSelectError(
-          data?.error?.message || "We couldn't save that shelf pick just now. You can still look around.",
+          data?.error?.message || "We couldn't save that shelf pick. You can still look around.",
         );
       }
     } catch {
@@ -474,7 +474,7 @@ export function SkillShelfScreen({
         | { plan?: HabitPlan; effectiveFrom?: string; error?: { message?: string } }
         | null;
       if (!res.ok || !data?.plan) {
-        setPlanError(data?.error?.message || "We couldn't save that schedule just now. Please try again.");
+        setPlanError(data?.error?.message || "We couldn't save that schedule. Try again.");
         setSavingPlan(false);
         return;
       }
@@ -700,7 +700,7 @@ export function SkillShelfScreen({
           </div>
         ) : error ? (
           <div className={styles.errorCard} role="alert">
-            <p className={styles.errorTitle}>We couldn&apos;t open this skill just now.</p>
+            <p className={styles.errorTitle}>We couldn&apos;t open this skill.</p>
             <p className={styles.errorLine}>{error}</p>
             <Button
               type="button"
@@ -1297,7 +1297,7 @@ export function SkillShelfScreen({
                         </span>
                         <span className={styles.ladderRating}>Elo {formatEloRating(entry.rating)}</span>
                         <span className={styles.ladderDelta} data-tone={tone}>
-                          {delta ?? '—'}
+                          {delta ?? '--'}
                         </span>
                       </li>
                     );
@@ -1307,7 +1307,7 @@ export function SkillShelfScreen({
                       <span className={styles.ladderRank}>{ladderData.myRank}</span>
                       <span className={styles.ladderName}>{profile.displayName} (you)</span>
                       <span className={styles.ladderRating}>
-                        {ladderData.myRating != null ? `Elo ${formatEloRating(ladderData.myRating)}` : '—'}
+                        {ladderData.myRating != null ? `Elo ${formatEloRating(ladderData.myRating)}` : '--'}
                       </span>
                       <span
                         className={styles.ladderDelta}
@@ -1319,7 +1319,7 @@ export function SkillShelfScreen({
                               : 'down'
                         }
                       >
-                        {eloDeltaText(ladderData.myDelta, 1) ?? '—'}
+                        {eloDeltaText(ladderData.myDelta, 1) ?? '--'}
                       </span>
                     </li>
                   ) : null}

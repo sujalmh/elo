@@ -170,9 +170,8 @@
 
 .joiningNote {
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbe7bc;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--marigold, #f6a723);
   border-radius: 10px;
   font-size: 15px;
   font-weight: 700;
@@ -311,9 +310,8 @@
   display: block;
   margin-top: 14px;
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbdcd3;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--vermilion, #e4472b);
   border-radius: 10px;
   font-size: 15px;
   font-weight: 700;
@@ -338,9 +336,9 @@
   display: inline-block;
   margin-top: 8px;
   padding: 6px 10px;
-  background: var(--cream, #fbf1de);
-  border-left: 5px solid var(--vermilion, #e4472b);
-  border-radius: 6px;
+  background: #fbdcd3;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.35;
@@ -929,9 +927,8 @@
 .startError {
   margin-top: 12px;
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbdcd3;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--vermilion, #e4472b);
   border-radius: 10px;
   font-size: 14.5px;
   font-weight: 600;
@@ -1124,23 +1121,6 @@
   transform: rotate(1.5deg) translateY(-2px);
 }
 
-.decorStarA,
-.decorStarB {
-  animation: onboardingTwinkle 4.8s ease-in-out infinite;
-}
-
-.decorStarB {
-  animation-delay: 1.2s;
-}
-
-.decorRosette {
-  animation: onboardingTwinkle 6.2s ease-in-out 0.6s infinite;
-}
-
-.decorKite {
-  animation: onboardingFloat 6.8s ease-in-out infinite;
-}
-
 @keyframes onboardingRise {
   from {
     opacity: 0;
@@ -1185,28 +1165,6 @@
   }
 }
 
-@keyframes onboardingTwinkle {
-  0%,
-  100% {
-    opacity: 0.85;
-    scale: 1;
-  }
-  50% {
-    opacity: 0.58;
-    scale: 0.92;
-  }
-}
-
-@keyframes onboardingFloat {
-  0%,
-  100% {
-    translate: 0 0;
-  }
-  50% {
-    translate: 0 -6px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .hero,
   .chatCard,
@@ -1215,11 +1173,7 @@
   .skillItem,
   .skillScheduleLine,
   .schedulePanel,
-  .heroOwl,
-  .decorStarA,
-  .decorStarB,
-  .decorRosette,
-  .decorKite {
+  .heroOwl {
     animation: none;
     transition: none;
   }

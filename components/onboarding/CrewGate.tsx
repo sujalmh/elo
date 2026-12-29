@@ -293,7 +293,7 @@ export function CrewGate({ preview = false, joinCode, onCrewReady }: CrewGatePro
         </header>
 
         <h1 className={styles.gateTitle}>Find your Crew</h1>
-        <p className={styles.gateLede}>Elo works best with 2 to 8 friends learning different things.</p>
+        <p className={styles.gateLede}>Elo is built for 2 to 8 friends learning different things.</p>
 
         <div className={styles.gateCard}>
           {createdCrew ? (

@@ -123,7 +123,7 @@ export function TodayActivities({
         ),
       });
       if (!res.ok) {
-        const message = await apiErrorMessage(res, "We couldn't save that answer. Please try again.");
+        const message = await apiErrorMessage(res, "We couldn't save that answer. Try again.");
         setErrors((current) => ({ ...current, [activity.id]: message }));
         return;
       }
@@ -166,7 +166,7 @@ export function TodayActivities({
         body: JSON.stringify({ callReminder: !activity.callReminder }),
       });
       if (!res.ok) {
-        const message = await apiErrorMessage(res, "We couldn't change call reminders just now.");
+        const message = await apiErrorMessage(res, "We couldn't change call reminders.");
         setErrors((current) => ({ ...current, [activity.id]: message }));
         return;
       }

@@ -52,7 +52,7 @@ function joinErrorMessage(code?: string, serverMessage?: string): string {
 const HOW_IT_WORKS = [
   'Pick one skill',
   'One short daily voice proof',
-  'A fair Season League — no XP',
+  'A fair Season League',
 ] as const;
 
 /**

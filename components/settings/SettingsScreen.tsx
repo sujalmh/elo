@@ -261,7 +261,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         announceProfile('Saved.');
         return;
       }
-      setProfileError(readError(data, 'Could not save your profile. Please try again.'));
+      setProfileError(readError(data, 'Could not save your profile. Try again.'));
     } catch {
       setProfileError('Could not reach Elo. Check your connection and try again.');
     }
@@ -362,7 +362,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         );
         return;
       }
-      setPlanError(readError(data, 'Could not save your plan. Please try again.'));
+      setPlanError(readError(data, 'Could not save your plan. Try again.'));
     } catch {
       setPlanError('Could not reach Elo. Check your connection and try again.');
     }
@@ -405,7 +405,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         router.refresh();
         return;
       }
-      setLeaveError(readError(data, 'Could not leave your Crew. Please try again.'));
+      setLeaveError(readError(data, 'Could not leave your Crew. Try again.'));
     } catch {
       setLeaveError('Could not reach Elo. Check your connection and try again.');
     }
@@ -434,7 +434,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         router.refresh();
         return;
       }
-      setDeleteError(readError(data, 'Could not delete your account. Please try again.'));
+      setDeleteError(readError(data, 'Could not delete your account. Try again.'));
     } catch {
       setDeleteError('Could not reach Elo. Check your connection and try again.');
     }
@@ -458,7 +458,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
         router.refresh();
         return;
       }
-      setSignoutError(readError(data, 'Could not sign you out. Please try again.'));
+      setSignoutError(readError(data, 'Could not sign you out. Try again.'));
     } catch {
       setSignoutError('Could not reach Elo. Check your connection and try again.');
     }
@@ -570,7 +570,7 @@ export function SettingsScreen({ profile, crew, plan, skills }: SettingsScreenPr
           </h2>
           <p className={styles.sectionLede}>
             {selectedSkill
-              ? `Each skill keeps its own days, time and minutes. You're editing ${selectedSkill.name} — changes save to that skill only.`
+              ? `You're editing ${selectedSkill.name}. Changes save to that skill only.`
               : 'Days, time and minutes for your practice.'}
           </p>
 

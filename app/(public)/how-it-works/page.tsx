@@ -9,9 +9,9 @@ import { Seal } from '@/components/ui/Seal';
 import styles from './page.module.css';
 
 export const metadata: Metadata = {
-  title: 'How Elo works — Elo',
+  title: 'How Elo works | Elo',
   description:
-    'The daily ritual, five shared prompts, Ollie’s voice, Proof 5 and Proof Score, the 2-minute Rescue, and the fair Season League — a short guide to Elo.',
+    'The daily loop, five prompts, Ollie, Proof 5, Proof Score, the 2-minute Rescue and the Season League.',
 };
 
 /* ------------------------------------------------------------------ */
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 const STEPS: { title: string; text: string }[] = [
   {
     title: 'Build your shelf with Ollie',
-    text: 'Say what you want to get better at — one skill or a few, typed or spoken. Ollie sets up a five-level ladder, a weekly plan and one if-then cue for each skill.',
+    text: 'Name one skill or a few, typed or spoken. Ollie sets up a five-level ladder, a weekly plan and one if-then cue for each skill.',
   },
   {
     title: 'Log what you did',
@@ -105,10 +105,10 @@ const LEAGUE_ROWS = [
 ];
 
 const STACK: { name: string; text: string }[] = [
-  { name: 'Saaras v4', text: 'Speech to text in 23 languages, code-mix aware.' },
-  { name: 'Sarvam 105B and a fallback model', text: 'Structured questions, quotes and ladders.' },
-  { name: 'Prism', text: 'Safety checks and calibrated scoring tiers.' },
-  { name: 'Bulbul v4 Flash', text: 'Ollie’s voice in 11 languages.' },
+  { name: 'Saaras v4', text: 'Hears voice notes and proofs, including code-mixed speech.' },
+  { name: 'DeepSeek', text: 'Structures the ladder, proofs, replies and follow-up questions.' },
+  { name: 'Prism', text: 'Applies rubric and safety checks for scoring.' },
+  { name: 'Bulbul', text: 'Speaks Ollie’s prompts, replies and Proof Card notes.' },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -199,10 +199,9 @@ export default function HowItWorksPage() {
             <h1 className={styles.heroTitle}>How Elo works</h1>
             <p className={styles.heroTagline}>Your daily proof, rated.</p>
             <p className={styles.heroLede}>
-              Elo is a daily practice ritual for small Crews. Keep a shelf of skills you’re
-              growing, log what you did, and give one short proof. Ollie listens, asks one curious
-              question, and your Crew climbs a fair Season League. Here is the whole system, in
-              plain words.
+              Elo is a daily practice tracker for small Crews. Keep a shelf of skills, log what
+              you did and give one short proof. Ollie asks one follow-up, and your Crew shares a
+              Season League.
             </p>
             <div className={styles.heroActions}>
               <ButtonLink href={PAGES.landing} variant="primary" size="lg">
@@ -247,8 +246,7 @@ export default function HowItWorksPage() {
               Five prompts, one for everyone
             </h2>
             <p className={styles.sectionLede}>
-              Every Season runs five days, one shared prompt per day. Your tracker leads; the
-              prompt is a gentle nudge, not a curriculum.
+              Every Season runs five days, one shared prompt per day.
             </p>
             <ul className={styles.events}>
               {EVENTS.map((event, index) => (
@@ -396,9 +394,7 @@ export default function HowItWorksPage() {
               <p className={styles.leagueNote}>
                 Raising a proof score never lowers your League Score.
               </p>
-              <p className={styles.leagueTagline}>
-                No XP. No popularity. Your own plan sets the pace.
-              </p>
+              <p className={styles.leagueTagline}>Your own plan sets the pace.</p>
             </div>
           </div>
         </section>
@@ -410,7 +406,7 @@ export default function HowItWorksPage() {
               <div className={styles.doubtHead}>
                 <div>
                   <h2 id="how-doubt" className={styles.h2}>
-                    Doubt is handled honestly
+                    When Ollie is unsure
                   </h2>
                   <p className={styles.sectionLede}>
                     When the AI is unsure, a person in your Crew steps in. Scores stay out of
@@ -421,9 +417,9 @@ export default function HowItWorksPage() {
               </div>
               <ul className={styles.doubtList}>
                 <li>
-                  <strong>Needs a Crewmate.</strong> If the AI is unsure — two or more uncertain
-                  checks, an off-task answer, or a required quote that can’t be verified — the
-                  proof waits for one Crew-mate to Vouch.
+                  <strong>Needs a Crewmate.</strong> If Ollie is unsure (two or more uncertain
+                  checks, an off-task answer, or an unverified quote), the proof waits for one
+                  Crewmate to Vouch.
                 </li>
                 <li>
                   A Vouch does not grade. It replays the stored Prism tiers.
@@ -438,11 +434,11 @@ export default function HowItWorksPage() {
           </div>
         </section>
 
-        {/* 7 — Built with Sarvam */}
+        {/* 7 - Sarvam stack */}
         <section className={styles.section} aria-labelledby="how-sarvam">
           <div className={styles.wrap}>
             <h2 id="how-sarvam" className={styles.h2}>
-              Built with Sarvam
+              Sarvam stack
             </h2>
             <ul className={styles.stack}>
               {STACK.map((row) => (
@@ -460,7 +456,7 @@ export default function HowItWorksPage() {
         <div className={styles.footerInner}>
           <div className={styles.footerBrand}>
             <Wordmark tone="cream" />
-            <span className={styles.footerName}>Elo — Painted League</span>
+            <span className={styles.footerName}>Elo / Painted League</span>
           </div>
           <nav className={styles.footerLinks} aria-label="Footer">
             <Link href={PAGES.landing} className={styles.footerLink}>

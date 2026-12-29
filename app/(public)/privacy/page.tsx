@@ -7,7 +7,7 @@ import { BackButton } from '@/components/ui/BackButton';
 import styles from './privacy.module.css';
 
 export const metadata: Metadata = {
-  title: 'Data & Privacy — Elo',
+  title: 'Data & Privacy | Elo',
   description:
     'What Elo collects, why it needs it, what stays private, how long it keeps data, and the choices you have.',
 };
@@ -34,7 +34,7 @@ export default function PrivacyPage() {
         </h1>
         <p className={styles.lede}>
           Elo is a daily practice tracker for small Crews. This page says what we keep, why we need
-          it, and how you remove it. No legal fog.
+          it, and how you remove it.
         </p>
 
         <section className={styles.section} aria-labelledby="privacy-collect">
@@ -74,7 +74,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>To rate your daily proof:</strong> voice proofs go to Sarvam AI for
-              transcription (Saaras), Ollie&rsquo;s follow-up question (Sarvam 105B), safety and
+              transcription (Saaras), Ollie&rsquo;s follow-up question (DeepSeek), safety and
               scoring checks (Prism) and spoken questions (Bulbul). Transcripts, scores and
               feedback are stored on Supabase, and Elo runs on Vercel.
             </li>
@@ -161,7 +161,7 @@ export default function PrivacyPage() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <span className={styles.footerBrand}>Elo — Painted League</span>
+          <span className={styles.footerBrand}>Elo / Painted League</span>
           <nav className={styles.footerLinks} aria-label="Footer">
             <a
               href="https://github.com/sujalmh/elo"

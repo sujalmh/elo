@@ -15,7 +15,7 @@ import { VouchScreen, type VouchEmptyState } from '@/components/vouch/VouchScree
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Vouch for your Crewmate — Elo',
+  title: 'Vouch for your Crewmate | Elo',
   description:
     "Listen to your Crewmate's proof, then vouch so Ollie can score it or flag it if something's off. One small favour keeps your Crew's League fair.",
 };

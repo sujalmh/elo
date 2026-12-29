@@ -398,7 +398,7 @@ export function CrewScreen({
       if (!res.ok || !data || data.ok !== true || typeof data.cheerCount !== 'number') {
         setCheerError({
           proofId: item.proofId,
-          message: data?.error?.message || "We couldn't send your cheer. Please try again.",
+          message: data?.error?.message || "We couldn't send your cheer. Try again.",
         });
         if (res.status === 409 || res.status === 404 || res.status === 403) router.refresh();
         return;
@@ -446,7 +446,7 @@ export function CrewScreen({
         setAudioNotice({
           proofId: item.proofId,
           kind: 'error',
-          message: data?.error?.message || "We couldn't open that recording right now. Please try again.",
+          message: data?.error?.message || "We couldn't open that recording right now. Try again.",
         });
         return;
       }
@@ -860,7 +860,7 @@ export function CrewScreen({
                         </div>
                         <div className={styles.ladderScoreBox}>
                           <p className={styles.ladderScore}>
-                            <strong>{hasScore ? row.leagueScore!.toFixed(1) : '—'}</strong>
+                            <strong>{hasScore ? row.leagueScore!.toFixed(1) : '--'}</strong>
                           </p>
                           <p className={styles.ladderScoreLabel}>League Score</p>
                         </div>

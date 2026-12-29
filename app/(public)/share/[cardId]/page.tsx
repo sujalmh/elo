@@ -46,12 +46,12 @@ export async function generateMetadata({
   const card = await loadPublicCard(cardId);
   if (!card) {
     return {
-      title: 'Proof Card not found — Elo',
+      title: 'Proof Card not found | Elo',
       description: 'This Proof Card isn’t here. The link may be mistyped, or the card was removed.',
       robots: { index: false, follow: false },
     };
   }
-  const title = `${card.sharerName}'s Proof Card — Elo`;
+  const title = `${card.sharerName}'s Proof Card | Elo`;
   const description = `${card.sharerName} scored ${card.proofScore.toFixed(1)}/10 on ${
     EVENT_LABEL[card.event]
   } in Elo. See the card.`;

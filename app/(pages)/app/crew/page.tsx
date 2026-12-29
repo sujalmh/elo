@@ -11,9 +11,9 @@ import { CrewScreen } from '@/components/crew/CrewScreen';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Crew — Elo',
+  title: 'Crew | Elo',
   description:
-    "Your Crew's board, Season League Ladder, streak and today's proof feed — all in one warm place.",
+    "Your Crew's board, Season League Ladder, streak and today's proof feed.",
 };
 
 interface CrewPageProps {

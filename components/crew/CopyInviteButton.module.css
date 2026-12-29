@@ -33,8 +33,7 @@
   font-size: 14.5px;
   line-height: 1.4;
   color: var(--ink, #1b1a2f);
-  background: var(--cream, #fbf1de);
+  background: #fbdcd3;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--vermilion-deep, #c7361c);
   border-radius: 10px;
 }

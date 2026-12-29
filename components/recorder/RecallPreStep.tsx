@@ -75,7 +75,7 @@ export function RecallPreStep({
         <span className={styles.kicker}>{eventLabel}</span>
         <h1 className={styles.title}>Ollie&apos;s two questions</h1>
         <p className={styles.lede}>
-          Read or hear both first. Then answer both in one proof — a voice take or a typed proof.
+          Read or hear both first. Then answer both in one proof, voice or typed.
         </p>
       </header>
 
@@ -116,7 +116,7 @@ export function RecallPreStep({
                     <track kind="captions" />
                   </audio>
                 ) : (
-                  <p className={styles.noAudio}>Audio isn&apos;t available for this question — read it above.</p>
+                  <p className={styles.noAudio}>Audio isn&apos;t available for this question. Read it above.</p>
                 )}
               </div>
             </li>
@@ -133,7 +133,7 @@ export function RecallPreStep({
           onClick={onStart}
           data-testid="recall-start"
         >
-          I&apos;ve got the questions — start
+          Start proof
         </Button>
         <p className={styles.expiry}>These questions last 15 minutes. If they expire, Ollie will pick two fresh ones.</p>
         <ButtonLink href={PAGES.today} variant="underline" className={styles.linkOnField}>

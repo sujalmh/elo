@@ -18,11 +18,11 @@ function fallbackBrief(displayName: string, today: TodayState, skillName: string
   const streakLine = streak > 0 ? ` ${streak}-day streak.` : ' Fresh start today.';
   const stateLine =
     today.cta === 'rest'
-      ? ' Rest day — rest well, or log bonus practice.'
+      ? ' Rest day. Log bonus practice if you want.'
       : today.proof?.proofScore != null
-        ? ` Today's proof is in — ${today.proof.proofScore.toFixed(1)}/10.`
-        : ' Ready — log practice and tell me about it.';
-  return `Hi ${firstName}. Season ${today.seasonNo}, day ${today.seasonDay} — ${event}.${skill}${streakLine}${stateLine}`;
+        ? ` Today's proof is in. ${today.proof.proofScore.toFixed(1)}/10.`
+        : ' Ready. Log practice and tell me about it.';
+  return `Hi ${firstName}. Season ${today.seasonNo}, day ${today.seasonDay}. ${event}.${skill}${streakLine}${stateLine}`;
 }
 
 export interface OllieDailyBriefProps {
@@ -123,17 +123,17 @@ export function OllieDailyBrief({ displayName, today, skillName, preview = false
       audio.onerror = () => {
         setPlaying(false);
         audioRef.current = null;
-        setAudioNote("Ollie's voice couldn't play just now — his line is above.");
+        setAudioNote("Ollie's voice couldn't play. His line is above.");
       };
       setPlaying(true);
       void audio.play().catch(() => {
         setPlaying(false);
         audioRef.current = null;
-        setAudioNote("Ollie's voice couldn't play just now — his line is above.");
+        setAudioNote("Ollie's voice couldn't play. His line is above.");
       });
     } catch {
       setPlaying(false);
-      setAudioNote("Ollie's voice couldn't play just now — his line is above.");
+      setAudioNote("Ollie's voice couldn't play. His line is above.");
     }
   }, [brief.audioUrl, playing]);
 
@@ -146,13 +146,13 @@ export function OllieDailyBrief({ displayName, today, skillName, preview = false
           <Owl variant="stamp" title="" className={styles.owl} />
         </span>
         <div className={styles.headCopy}>
-          <p className={styles.kicker}>Ollie says…</p>
+          <p className={styles.kicker}>Ollie</p>
           <p className={styles.sub}>
             {playing
               ? 'Ollie is speaking…'
               : loading
                 ? 'Ollie is thinking…'
-                : 'Your daily brief · Bulbul voice'}
+                : 'Your daily brief'}
           </p>
         </div>
         {brief.audioUrl ? (
@@ -177,11 +177,8 @@ export function OllieDailyBrief({ displayName, today, skillName, preview = false
         </p>
       ) : null}
       {!loading && !preview && !brief.audioUrl ? (
-        <p className={styles.note}>Ollie&apos;s voice is unavailable right now — his line is above.</p>
+        <p className={styles.note}>Ollie&apos;s voice is unavailable. His line is above.</p>
       ) : null}
-      <p className={styles.sarvam}>
-        Powered by Sarvam — Saaras hears · 105B thinks · Prism scores · Bulbul speaks
-      </p>
     </section>
   );
 }

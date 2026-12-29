@@ -223,9 +223,8 @@
 
 .stateNote {
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbe7bc;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--marigold, #f6a723);
   border-radius: 10px;
   font-family: var(--font-ui, system-ui, sans-serif);
   font-weight: 600;
@@ -244,9 +243,8 @@
 
 .formError {
   padding: 10px 12px;
-  background: var(--paper, #f3e4cb);
+  background: #fbdcd3;
   border: 2px solid var(--ink, #1b1a2f);
-  border-left: 6px solid var(--vermilion, #e4472b);
   border-radius: 10px;
   font-family: var(--font-ui, system-ui, sans-serif);
   font-weight: 700;

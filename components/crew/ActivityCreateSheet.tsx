@@ -160,7 +160,7 @@ export function ActivityCreateSheet({ open, onCreate, onClose }: ActivityCreateS
       await latestRef.current.onCreate(input);
       latestRef.current.onClose();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "We couldn't plan that activity. Please try again.");
+      setError(err instanceof Error && err.message ? err.message : "We couldn't plan that activity. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -265,7 +265,7 @@ export function ActivityCreateSheet({ open, onCreate, onClose }: ActivityCreateS
               disabled={submitting}
               data-testid="crew-activity-note"
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Optional — what should everyone bring?"
+              placeholder="What should everyone bring? (optional)"
             />
           </div>
 

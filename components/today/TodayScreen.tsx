@@ -363,7 +363,7 @@ export function TodayScreen({
         router.refresh();
       } else {
         setSelectError(
-          data?.error?.message || "We couldn't save that switch just now. You can still look around.",
+          data?.error?.message || "We couldn't save that switch. You can still look around.",
         );
       }
     } catch {
@@ -400,7 +400,7 @@ export function TodayScreen({
         return;
       }
       const data = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      setRetryMsg(data?.error?.message ?? 'Ollie could not retry just now. Please try again.');
+      setRetryMsg(data?.error?.message ?? 'Ollie could not retry. Try again.');
     } catch {
       setRetryMsg('Could not reach Elo. Check your connection and try again.');
     }

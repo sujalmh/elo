@@ -384,7 +384,7 @@ export function ReadingSection({
       });
       const data = (await res.json().catch(() => null)) as { entry?: ReadingEntry; error?: { message?: string } } | null;
       if (!res.ok || !data?.entry) {
-        return { ok: false, error: data?.error?.message || 'Could not save that change just now.' };
+        return { ok: false, error: data?.error?.message || 'Could not save that change.' };
       }
       setOverview((prev) => (prev ? mergeReadingEntry(prev, data.entry as ReadingEntry) : prev));
       refreshQuietly();
@@ -533,7 +533,7 @@ export function ReadingSection({
         | { session?: ReadingSession; entry?: ReadingEntry; error?: { message?: string } }
         | null;
       if (!res.ok || !data?.session || !data?.entry) {
-        setLogError(data?.error?.message || 'Could not log that reading just now. Please try again.');
+        setLogError(data?.error?.message || 'Could not log that reading. Try again.');
         setLogSaving(false);
         return;
       }
@@ -594,7 +594,7 @@ export function ReadingSection({
         | { entry?: ReadingEntry; error?: { message?: string } }
         | null;
       if (!res.ok || !data?.entry) {
-        return { ok: false, error: data?.error?.message || 'Could not add that book just now.' };
+        return { ok: false, error: data?.error?.message || 'Could not add that book.' };
       }
       const entry = data.entry;
       setOverview((prev) => {
@@ -722,7 +722,7 @@ export function ReadingSection({
         | (ReadingPrivacyResponse & Partial<ReadingPrivacyResponseWithPublic>)
         | null;
       if (!res.ok || !data) {
-        setPrivacyError('Could not save that privacy choice. Please try again.');
+        setPrivacyError('Could not save that privacy choice. Try again.');
         setPrivacySaving(false);
         return;
       }
@@ -737,7 +737,7 @@ export function ReadingSection({
       );
       setPrivacySaving(false);
     } catch {
-      setPrivacyError('Could not save that privacy choice. Please try again.');
+      setPrivacyError('Could not save that privacy choice. Try again.');
       setPrivacySaving(false);
     }
   };
@@ -839,7 +839,7 @@ export function ReadingSection({
                 <div className={styles.progressLine}>
                   <ProgressBar pct={currentPct} />
                   <span className={styles.progressText}>
-                    p. {current.currentPage} of {current.totalPages ?? '—'}, {currentPct}%
+                    p. {current.currentPage} of {current.totalPages ?? '--'}, {currentPct}%
                   </span>
                 </div>
               </div>
@@ -983,7 +983,7 @@ export function ReadingSection({
                         </span>
                       ) : entry.status === 'reading' ? (
                         <span className={styles.bookRowMeta}>
-                          p. {entry.currentPage} of {entry.totalPages ?? '—'}, {pct}%
+                          p. {entry.currentPage} of {entry.totalPages ?? '--'}, {pct}%
                         </span>
                       ) : (
                         <span className={styles.bookRowMeta}>On your list</span>
@@ -1213,7 +1213,7 @@ export function ReadingSection({
             <span className={styles.privacyCopy}>
               <span className={styles.privacyLabel}>Show my reading on public Proof Cards</span>
               <span className={styles.privacyHelper}>
-                Off by default. Only you can opt in — your public Proof Card never mentions books unless this is on.
+                Off by default. Only you can opt in. Your public Proof Card never mentions books unless this is on.
               </span>
             </span>
           </label>

@@ -9,7 +9,7 @@ import { OnboardingFlow } from '@/components/onboarding/OnboardingFlow';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Set up your shelf — Elo',
+  title: 'Set up your shelf | Elo',
   description: 'Tell Ollie what you want to get better at and set your practice rhythm.',
 };
 

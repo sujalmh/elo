@@ -326,7 +326,8 @@
 .shelfError {
   margin: 0 2px;
   padding: 8px 10px;
-  border-radius: 6px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
   font-size: 13px;
@@ -335,13 +336,11 @@
 }
 
 .shelfBusy {
-  background: rgba(251, 241, 222, 0.7);
-  border-left: 4px solid var(--marigold, #f6a723);
+  background: #fbe7bc;
 }
 
 .shelfError {
-  background: rgba(251, 241, 222, 0.85);
-  border-left: 4px solid var(--vermilion-deep, #c7361c);
+  background: #fbdcd3;
 }
 
 /* ---------- Loading / error / empty ---------- */
@@ -845,9 +844,9 @@
 .inlineError {
   margin: 10px 0 0;
   padding: 8px 10px;
-  border-left: 4px solid var(--vermilion-deep, #c7361c);
-  border-radius: 6px;
-  background: var(--paper, #f3e4cb);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
+  background: #fbdcd3;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 600;
   font-size: 13px;
@@ -858,9 +857,9 @@
 .inlineOk {
   margin: 10px 0 0;
   padding: 8px 10px;
-  border-left: 4px solid var(--leaf, #1e7a52);
-  border-radius: 6px;
-  background: rgba(213, 235, 221, 0.75);
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 8px;
+  background: #d5ebdd;
   font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
   font-weight: 700;
   font-size: 13px;
@@ -1900,28 +1899,6 @@ a.logRow:active {
   min-height: 44px;
 }
 
-.titleStar {
-  animation: skillTwinkle 4.8s ease-in-out infinite;
-}
-
-.starOne,
-.starTwo {
-  animation: skillTwinkle 5.2s ease-in-out infinite;
-}
-
-.starTwo {
-  animation-delay: 1.4s;
-}
-
-.leafOne {
-  transform-origin: 50% 85%;
-  animation: skillSway 7.2s ease-in-out infinite;
-}
-
-.rosette {
-  animation: skillTwinkle 6.4s ease-in-out 0.6s infinite;
-}
-
 @keyframes skillRise {
   from {
     opacity: 0;
@@ -1964,28 +1941,6 @@ a.logRow:active {
   }
 }
 
-@keyframes skillTwinkle {
-  0%,
-  100% {
-    opacity: 0.9;
-    scale: 1;
-  }
-  50% {
-    opacity: 0.6;
-    scale: 0.92;
-  }
-}
-
-@keyframes skillSway {
-  0%,
-  100% {
-    transform: rotate(-10deg);
-  }
-  50% {
-    transform: rotate(-4deg) translateY(-2px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .topbar,
   .titleRow,
@@ -1995,12 +1950,7 @@ a.logRow:active {
   .detail .block,
   .shelfCell,
   .weekBar,
-  .statCell,
-  .titleStar,
-  .starOne,
-  .starTwo,
-  .leafOne,
-  .rosette {
+  .statCell {
     animation: none;
   }
 

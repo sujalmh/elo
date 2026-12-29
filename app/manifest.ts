@@ -6,7 +6,7 @@ import type { MetadataRoute } from 'next';
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Elo — Your daily proof, rated',
+    name: 'Elo: Your daily proof, rated',
     short_name: 'Elo',
     description:
       'Track the skills you are learning, log what you practised, give one short daily proof, and climb a fair Season League with your Crew.',

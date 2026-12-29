@@ -18,6 +18,16 @@ Elo turns practice into a daily proof. Name a skill, spend a few minutes on it, 
 
 Built for the **Sarvam AI Year-End Hackathon 2026**, Track T4: Learn a New Skill.
 
+## On the web
+
+The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark and a Mon to Sun week strip.
+
+![Elo on the web: Today dashboard](design/assets/elo/readme/web-today.png)
+
+![Elo on the web: Crew updates and Season League](design/assets/elo/readme/web-crew.png)
+
+On a phone the web app switches to the same bottom navigation as the Android app, so one account works everywhere.
+
 ## On your phone
 
 The Android app carries the same cards, voice recorder, Ollie chat and Crew feed as the web app. [Download the APK](https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview).
@@ -36,23 +46,23 @@ Open [elo-lyart-ten.vercel.app](https://elo-lyart-ten.vercel.app) and sign in wi
 
 All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin), `aisha.demo@elo.app`, `rohan.demo@elo.app`, `tanvi.demo@elo.app`, `kabir.demo@elo.app`, `meera.demo@elo.app`, `arjun.demo@elo.app` and `isha.demo@elo.app`.
 
-1. Open **Today** for Riya's skill card, streak and Elo, then **See today's card** for the Proof Card.
-2. Open **Crew** for Crew updates, Crewmates, group activities and the Season League.
-3. Open **Skills** for the practice log, weekly stats, practice photo and Elo rating. Tap **Ollie** to ask about a skill by text or voice.
+1. Open **Today** for Riya's skill card, week strip, streak and Elo, then **See today's card** for the Proof Card.
+2. Open **Crew** for stories, Crew updates, Crewmates, group activities and the Season League. Tanvi's proof for 29 December is waiting for a Vouch so you can try that flow.
+3. Open **Skills** for the shelf, practice log, weekly chart, practice photo and Elo rating. Open **Ollie** to ask about a skill by text or voice.
 4. Open the public Proof Cards for [Riya (Guitar)](https://elo-lyart-ten.vercel.app/share/YGemxMNcR18I7McZ) and [Aisha (Python)](https://elo-lyart-ten.vercel.app/share/F3BTK_Vaw4tWzGMe).
-5. Sign up with your own email to start onboarding and create a Crew.
+5. Sign up with your own email to start onboarding, pick an app language and create a Crew.
 
 ## What Elo does
 
 - **Onboarding with Ollie.** Say what you want to learn and when. Ollie builds a shelf of 1 to 5 skills, each with its own days, time and minutes, and a five-level ladder for every skill.
 - **Practice logs in seconds.** Log minutes, a short note typed or dictated, and an optional practice photo. Ollie can also log a session from chat, and the log appears on Today, the Skill page and the Crew feed.
 - **Voice proofs.** Each day has a prompt: Practice update, Tricky bit, From memory, Try it another way or Then and now. Record a short voice proof or type it. Ollie asks one follow-up, then scores Evidence, Explain and Struggle.
-- **Proof Cards.** Every scored proof becomes a receipt and a public Proof Card with the score, five tiles, a quote and your practice photo.
+- **Proof Cards.** Every scored proof becomes a receipt and a public Proof Card with the score, five tiles, a quote, your practice photo, the elo wordmark and a Mon to Sun practice strip. Share or download the card as a PNG from the web.
 - **Crews and a fair Season League.** Crews hold 2 to 8 members. Each five-day Season combines Proof Quality (55%), Consistency (40%) and Growth Index (5%). Cheer a proof, vouch for a Crewmate when Ollie asks for a second look, or flag something that looks off.
 - **Ollie chat that acts.** Ask Ollie to change your plan, switch today's skill, update your focus, add a skill or log practice. Ollie confirms only after the action is saved.
 - **Reading extras.** A Reading or Books skill adds a bookshelf, Open Library search, reading pace and optional Crew visibility.
 - **Crew activities.** Plan a group session, reply Do it now / Do it later / Not today, and opt in to reminder calls.
-- **11 languages.** The mobile app works in English and 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Ollie replies in the language of your latest message.
+- **11 languages.** The Android app UI is translated into English and 10 Indian languages: Hindi, Bengali, Gujarati, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. The web app has the same app-language picker in onboarding and Settings and translates its navigation and UI labels into the same languages. Ollie replies in the language of your latest message on both.
 
 ## The daily loop
 
@@ -64,7 +74,7 @@ All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin)
 
 ## Proof Cards
 
-Every scored proof becomes a public card at `/share/<code>`, with the proof photo, score, five tiles, the line Ollie quoted and your streak. Share it with your Crew or send the link anywhere.
+Every scored proof becomes a public card at `/share/<code>`, with your practice photo, Proof Score, five tiles, the quoted line, your streak and a Mon to Sun week strip. Practised days show +, missed and rest days show ×, and later days stay open. The elo wordmark sits inside the card. Share it with your Crew, send the link anywhere, or download it as a PNG from the web.
 
 ![Elo public Proof Card](design/assets/elo/readme/proof-card-web.png)
 
@@ -75,7 +85,7 @@ Every scored proof becomes a public card at `/share/<code>`, with the proof phot
 - **Season League:** 55% Proof Quality, 40% Consistency and 5% Growth Index over a five-day Season. A Baseline is your first full proof of the Season. Ranked scores need a Baseline and at least one full proof; Most Improved needs two ranked proofs after the Baseline.
 - **Skill Elo:** new skills start at 400. Each scored proof moves the rating with K=32 and a 100 floor against a par-1000 anchor.
 
-In Hostel Crew, Aisha tops the seeded Season at 85.3 and takes Most Improved. All eight members have seven days of proofs and practice photos.
+In Hostel Crew, Aisha tops the seeded Season at 85.3 and takes Most Improved. All eight members have seven days of proofs and practice photos. Once 29 December closes and Tanvi's proof is vouched, the full table reads: Aisha 85.3, Rohan 78.5, Tanvi 75.3, Riya 69.5, Kabir 66.9, Meera 66.4, Arjun 65.0 and Isha 61.9. While the day is still open, the live Crew tab counts only ended days for Consistency, so a few scores show provisionally higher.
 
 ## Sarvam AI
 
@@ -124,6 +134,7 @@ bun run dev
 Useful commands:
 
 ```bash
+bun run verify                  # typegen, typecheck, Vitest and production build
 bun run ai:usage                # AI usage and budget report, last 7 days by default
 bun scripts/seed-demo.ts        # dry run of the Hostel Crew showcase seed
 bun scripts/seed-demo.ts --apply
@@ -151,7 +162,7 @@ All three require `Authorization: Bearer <CRON_SECRET>`. The Cloudflare Worker d
 
 ## Tech stack
 
-- **Web:** Next.js 16 App Router, React 19, TypeScript strict, CSS Modules with the Painted Pastel League tokens.
+- **Web:** Next.js 16 App Router, React 19, TypeScript strict, CSS Modules with the Painted Pastel League tokens, and a browser-native shell that switches between a desktop sidebar and a phone dock.
 - **Mobile:** Expo SDK 58 and React Native in [`mobile/`](mobile/README.md), bearer auth, Android APK in GitHub Releases.
 - **Backend:** Supabase Postgres, Auth and private Storage. Row level security is deny-all; route handlers and RPCs use the service role after session or bearer auth.
 - **AI:** Sarvam API through server routes only. Keys never reach the browser or app bundle.

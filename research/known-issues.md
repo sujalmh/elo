@@ -499,3 +499,39 @@ Evidence copied to `research/media/batch26/` (summary `b26-evidence.txt`, onboar
 
 ### Android APK from `66b3683` (final)
 Built on the Mac (`~/elo-apk`, `origin/main` @ `66b3683`) with `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a`: Gradle exit 0 (`BUILD SUCCESSFUL in 10s`, 457 tasks: 13 executed, 444 up-to-date; npm install up to date). **`elo-mobile-66b3683.apk`** - 31,169,580 bytes, sha256 `331d98bb58b345ad390c11e84b660fb778427cbbcf7133752ac44f6d7c926a38` (debug-signed arm64-v8a; same package/version, in-place install). An intermediate `elo-mobile-1fab863.apk` (31,167,876 B, sha256 `f3500dde...`) was built and superseded after QA fixes. Final uploaded to GitHub release `mobile-v0.1.0-preview` - https://github.com/sujalmh/elo/releases/tag/mobile-v0.1.0-preview - title "Elo Mobile - Android preview APK (66b3683)", old `elo-mobile-5b773ac.apk`/`1fab863` removed, notes `release-body-66b3683.md` (batch 26 fixes, web upgrade/anti-slop, full demo Crew, install steps).
+
+---
+
+## Q. Browser-native web pass + share card week strip (29 Dec 2026, post-batch 26)
+
+### Commits (rebased onto `a9edd3a` README redesign)
+- `52d4bc4` Web parity A-C: onboarding/Crew gate app-language picker, karaoke word-timed TTS highlight, Proof Card PNG Share image / Download image with painted artwork + watermark (`html-to-image`, `ShareCardArtwork`).
+- `85a6762` Web parity D: Today skill deck (painted front card, WeekStatusStrip, mini streak/Elo tiles, drag/swipe + arrows/keyboard), Crew teaser deck on Today.
+- `bc1091a` Web parity E: Crew stories strip, updates deck, centered person dialog (bottom sheet on phones), Flag/Vouch/Cheer/See card, desktop rail.
+- `ae309c9` Web parity F: browser-native AppShell (left sidebar on desktop, phone dock with center Ollie stamp), Skills shelf grid + 2-column detail, desktop onboarding 2-column flow, responsive/i18n/tests.
+- `b82658e` Share card: elo wordmark inside the card + ShareCardWeekStrip (Mon-Sun, + practised / x missed / x muted rest / dot upcoming), i18n keys, ShareCardModal plumbing.
+- `a269b41` Big-screen polish for Settings (2-col You page), Receipt (2-col card + feedback), Vouch, Recorder, Ollie answer.
+- `420d303` Backend: share card week strip data (`lib/services/shareWeek.ts`), ReceiptResponse.week / ShareCardPreview.week / ShareCardData.week; computed on receipt and public card; fixtures + tests.
+- `5312bbd` Integrated week strip + elo wordmark on ReceiptScreen and PublicCardScreen; Crew rail normal flow + mobile order (updates, streak, board, ladder, feed, activities, Crewmates); Settings doodle gutters; localized busy labels and daily brief label.
+- README rebuilt around both web and phone: added `design/assets/elo/readme/web-today.png`, `web-crew.png`, refreshed `proof-card-web.png`; On the web section, language and share card copy, 29 Dec live/season note.
+
+### What changed
+- App shell switches at 901px: desktop/tablet landscape gets a fixed left sidebar (Today, Crew, Skills, You, Talk with Ollie) and a wide canvas (max 1160-1280px); phones keep the bottom dock with center painted Ollie button and labels Today / Crew / Ollie / Skills / You.
+- Today desktop 2-col dashboard: primary deck + action card + Crew teaser; rail daily brief, activities, recent practice, cue, 2-minute card. Mobile stacks single column.
+- Crew desktop 2-col: stories + updates deck + feed/activities/Crewmates left; streak/board/league rail right in normal page flow. Person details open a centered modal on desktop. Mobile order is updates -> streak -> board -> ladder -> feed -> activities -> Crewmates.
+- Skills: shelf card grid + selected skill panel; weekly chart + notebook 2-col; Reading inside the detail pane.
+- Onboarding 2-col (chat left, your shelf right); language picker in header; saved profile language used for Ollie fallback.
+- Share card: week strip with aria labels; elo wordmark inside the card footer on ShareCardArtwork (share/download PNG), ReceiptScreen card and PublicCardScreen; watermark kept. Verified PNG download (elo-proof-card-02.png) and public card (Riya/Aisha).
+- Motion: karaoke text on Ollie chat replies via `useOllieAudio` 10 Hz progress; no infinite idle motion added.
+- i18n: web dictionaries 1255 -> 1351 keys each (10 languages), parity test green; onboarding picker, share strings, sidebar/dock labels and week strip aria labels translated; busy labels (`Sharing…`/`Saving…`) and `Ollie's daily brief` reuse existing keys.
+
+### Verification
+- `bun run verify` exit 0: 86 test files / 743 tests, Next production build OK. Slop lint components+app: Grade A 0.1 per 1k lines, 0 HIGH, 6 baseline MED. `tsc --noEmit` 0.
+- Local browser QA (Chrome 1440/1280/1024/768/390): no horizontal overflow on Today, Crew, Skill, Settings, Receipt, Public share, Onboarding preview. Inspected screenshots for Today dashboard, Crew, Skill, Settings, Receipt, Share modal/PNG, Public card and Onboarding 2-col. Mobile dock/sidebar switch verified; Crew mobile order verified; onboarding language switch to hi-IN verified; share image download produced a PNG with elo wordmark + week strip; week strip aria labels verified; story/person dialog verified.
+- Production after push `5312bbd` (CI success): `/app/today` as Riya shows sidebar + dashboard; `/app/crew` shows stories/deck/rail; public share card shows week strip + elo wordmark; README images captured from production.
+- Housekeeping: deleted stale GitHub release `mobile-v0.2.0-preview` (old 7fdbd92 APK, 28 Dec) and tag so `mobile-v0.1.0-preview` (66b3683, 31,169,580 B, sha256 331d98bb58b345ad390c11e84b660fb778427cbbcf7133752ac44f6d7c926a38) is the only Latest release; asset download 200.
+
+### Known limits / notes
+- Mobile app was not modified (per instruction). Share card wordmark + week strip are implemented on the web Receipt, web PNG share/download and public `/share` page; the Android APK share card still uses the previous painted card (serial + bottom watermark, no week strip).
+- Web translations are partial for dynamic/server copy (dates and some Ollie lines remain English); README states that the web app translates navigation and UI labels.
+- README demo video placeholder is still pending the video agent/public URL.

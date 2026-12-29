@@ -13,7 +13,7 @@ import {
   type UpdatePlanRequest,
 } from '@/lib/contracts';
 import { isOllieLang } from '@/lib/domain/types';
-import { useProfileLanguage } from '@/lib/i18n/LanguageProvider';
+import { useAppLanguage, useProfileLanguage } from '@/lib/i18n/LanguageProvider';
 import { Owl } from '@/components/brand/Owl';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
@@ -37,6 +37,7 @@ import {
   fallbackSuggestions,
   sanitizePlan,
 } from '@/components/ollie/onboardingFallback';
+import { AppLanguagePicker } from './AppLanguagePicker';
 import { CrewGate } from './CrewGate';
 import { ShelfCard } from './ShelfCard';
 import {
@@ -93,6 +94,7 @@ export function OnboardingFlow({
 }: OnboardingFlowProps) {
   const router = useRouter();
   const audio = useOllieAudio();
+  const { language } = useAppLanguage();
   useProfileLanguage(initialProfile.ollieLang);
 
   // In dev preview, `?step=chat` passes the fixture Crew so the gate is skipped.
@@ -252,7 +254,7 @@ export function OnboardingFlow({
     const firstSchedule = skillSchedules[0];
     const plan = planInputFrom(firstSchedule);
 
-    const ollieLang = isOllieLang(initialProfile.ollieLang) ? initialProfile.ollieLang : 'en-IN';
+    const ollieLang = isOllieLang(language) ? language : 'en-IN';
 
     const payload: OnboardingCompleteRequest = { skills: skillsPayload, plan, ollieLang };
 
@@ -384,7 +386,7 @@ export function OnboardingFlow({
       setSubmitting(false);
       setStartError("Couldn't reach Elo. Check your connection and try again.");
     }
-  }, [audio, initialProfile.ollieLang, planFor, preview, proposal, router]);
+  }, [audio, language, planFor, preview, proposal, router]);
 
   /* ================================================================ */
   /* Crew gate                                                         */
@@ -416,7 +418,10 @@ export function OnboardingFlow({
       <main className={styles.column}>
         <header className={styles.topbar}>
           <Wordmark tone="ink" />
-          {preview ? <span className={styles.previewBadge}>Preview mode</span> : null}
+          <div className={styles.topbarTools}>
+            <AppLanguagePicker preview={preview} tone="ink" testId="onboarding-language" />
+            {preview ? <span className={styles.previewBadge}>Preview mode</span> : null}
+          </div>
         </header>
 
         <div className={styles.hero}>

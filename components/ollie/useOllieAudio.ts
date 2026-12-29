@@ -4,6 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const OLLIE_MUTED_KEY = 'elo-ollie-muted';
 
+export interface OllieAudioProgress {
+  position: number;
+  duration: number;
+  progress: number;
+}
+
 export interface OllieAudioApi {
   /** True when Ollie's voice is muted (persisted in localStorage). */
   muted: boolean;
@@ -15,18 +21,30 @@ export interface OllieAudioApi {
   stop: () => void;
   /** URL currently playing, or null. */
   playingUrl: string | null;
+  /** Playback head in seconds while speaking (0 otherwise). */
+  position: number;
+  /** Clip duration in seconds (0 until known). */
+  duration: number;
+  /** Clamped playback progress 0..1 while speaking (0 otherwise). */
+  progress: number;
 }
+
+const EMPTY_PROGRESS: OllieAudioProgress = { position: 0, duration: 0, progress: 0 };
+const PROGRESS_TICK_MS = 100;
 
 /**
  * Shared Ollie audio player: one `new Audio(url)` at a time, mute persisted
  * under `elo-ollie-muted` ('1' = muted, default unmuted). Autoplay rejections
- * and missing URLs fail silently so text is always enough.
+ * and missing URLs fail silently so text is always enough. Exposes a 10 Hz
+ * playback clock for karaoke reply highlighting.
  */
 export function useOllieAudio(): OllieAudioApi {
   const [muted, setMuted] = useState(false);
   const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  const [clock, setClock] = useState<OllieAudioProgress>(EMPTY_PROGRESS);
   const mutedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const clockTimerRef = useRef<number | null>(null);
 
   // Read the persisted mute once on mount (keeps SSR markup stable).
   useEffect(() => {
@@ -36,11 +54,19 @@ export function useOllieAudio(): OllieAudioApi {
       mutedRef.current = next;
       setMuted(next);
     } catch {
-      // Storage unavailable (private mode) — stay unmuted.
+      // Storage unavailable (private mode), stay unmuted.
+    }
+  }, []);
+
+  const clearClock = useCallback(() => {
+    if (clockTimerRef.current !== null) {
+      window.clearInterval(clockTimerRef.current);
+      clockTimerRef.current = null;
     }
   }, []);
 
   const stop = useCallback(() => {
+    clearClock();
     const current = audioRef.current;
     audioRef.current = null;
     if (current) {
@@ -53,7 +79,8 @@ export function useOllieAudio(): OllieAudioApi {
       }
     }
     setPlayingUrl(null);
-  }, []);
+    setClock(EMPTY_PROGRESS);
+  }, [clearClock]);
 
   const play = useCallback(
     (url: string | null | undefined, opts?: { force?: boolean }) => {
@@ -63,21 +90,41 @@ export function useOllieAudio(): OllieAudioApi {
       try {
         const audio = new Audio(url);
         audioRef.current = audio;
+        setClock(EMPTY_PROGRESS);
         const clear = () => {
           if (audioRef.current === audio) {
+            clearClock();
             audioRef.current = null;
             setPlayingUrl(null);
+            setClock(EMPTY_PROGRESS);
           }
         };
         audio.onended = clear;
         audio.onerror = clear;
         setPlayingUrl(url);
-        void audio.play().catch(clear);
+        void audio.play().then(
+          () => {
+            if (audioRef.current !== audio) return;
+            clearClock();
+            clockTimerRef.current = window.setInterval(() => {
+              if (audioRef.current !== audio) return;
+              const duration =
+                Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+              const position = Number.isFinite(audio.currentTime)
+                ? Math.max(0, audio.currentTime)
+                : 0;
+              const progress = duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0;
+              setClock({ position, duration, progress });
+            }, PROGRESS_TICK_MS);
+          },
+          () => clear(),
+        );
       } catch {
         setPlayingUrl(null);
+        setClock(EMPTY_PROGRESS);
       }
     },
-    [stop],
+    [clearClock, stop],
   );
 
   const toggleMute = useCallback(() => {
@@ -94,5 +141,14 @@ export function useOllieAudio(): OllieAudioApi {
 
   useEffect(() => stop, [stop]);
 
-  return { muted, toggleMute, play, stop, playingUrl };
+  return {
+    muted,
+    toggleMute,
+    play,
+    stop,
+    playingUrl,
+    position: clock.position,
+    duration: clock.duration,
+    progress: clock.progress,
+  };
 }

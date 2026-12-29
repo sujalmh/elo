@@ -8,6 +8,7 @@
         "@supabase/ssr": "^0.7.0",
         "@supabase/supabase-js": "^2.89.0",
         "firebase": "^13.5.1",
+        "html-to-image": "^2.3.77",
         "jose": "^6.3.1",
         "next": "16.5.3",
         "react": "19.3.1",
@@ -396,6 +397,8 @@
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin", "hasInstallScript": true }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 
     "get-caller-file": ["get-caller-file@2.0.5", "", {}, "sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg=="],
+
+    "html-to-image": ["html-to-image@2.3.77", "", {}, "sha512-hmctft5m1c7GJvWkzWLlSzRRo29n+vxBNYGN0qUMJJKqCyNzF9dgGbOYDUeGMubz9uWkfDVVeTAaxQl5WFwiHg=="],
 
     "http-parser-js": ["http-parser-js@0.5.10", "", {}, "sha512-Pysuw9XpUq5dVc/2SMHpuTY01RFl8fttgcyunjL7eEMhGM3cI4eOmiCycJDVCo/7O7ClfQD3SaI6ftDzqOXYMA=="],
 

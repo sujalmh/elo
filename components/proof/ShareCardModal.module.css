@@ -47,3 +47,32 @@
   font-size: 15px;
   min-height: 44px;
 }
+
+.capture {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.imageNotice,
+.imageError {
+  margin: 0;
+  padding: 7px 10px;
+  border: 2px solid var(--ink, #1b1a2f);
+  border-radius: 10px;
+  font-family: var(--font-ui, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--ink, #1b1a2f);
+}
+
+.imageNotice {
+  background: #d5ebdd;
+}
+
+.imageError {
+  background: #fbdcd3;
+}

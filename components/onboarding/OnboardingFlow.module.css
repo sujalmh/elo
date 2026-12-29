@@ -427,10 +427,26 @@
 
 .topbar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   min-height: 44px;
+}
+
+.topbarTools {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.gateLanguageRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
 }
 
 .previewBadge {

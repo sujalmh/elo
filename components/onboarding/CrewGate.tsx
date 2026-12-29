@@ -15,6 +15,7 @@ import { Wordmark } from '@/components/brand/Wordmark';
 import { Owl } from '@/components/brand/Owl';
 import { Kite, Rosette, Star4 } from '@/components/brand/Motifs';
 import { Button } from '@/components/ui/Button';
+import { AppLanguagePicker } from './AppLanguagePicker';
 import styles from './OnboardingFlow.module.css';
 
 export interface CrewGateProps {
@@ -296,6 +297,9 @@ export function CrewGate({ preview = false, joinCode, onCrewReady }: CrewGatePro
         <p className={styles.gateLede}>Elo is built for 2 to 8 friends learning different things.</p>
 
         <div className={styles.gateCard}>
+          <div className={styles.gateLanguageRow}>
+            <AppLanguagePicker preview={preview} tone="ink" testId="onboarding-language" />
+          </div>
           {createdCrew ? (
             <div className={styles.createdPanel}>
               <div className={styles.createdHead}>

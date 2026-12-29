@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { toBlob } from 'html-to-image';
 import { Button } from '@/components/ui/Button';
-import { Seal } from '@/components/ui/Seal';
 import {
   API,
   EVENT_LABEL,
@@ -14,7 +14,7 @@ import {
   type ShareCardResponse,
 } from '@/lib/contracts';
 import { buildShareCardText } from '@/lib/domain/shareCard';
-import { ProofFive } from './ProofFive';
+import { ShareCardArtwork } from './ShareCardArtwork';
 import styles from './Receipt.module.css';
 import statusStyles from './ShareCardModal.module.css';
 
@@ -37,11 +37,36 @@ const EMPTY_GRID: ProofGrid = {
 };
 
 const FALLBACK_SAVE_ERROR = "Couldn't make your card. Try again.";
+const SHARE_IMAGE_ERROR = "Couldn't share the image. Try again.";
+const DOWNLOAD_IMAGE_ERROR = "Couldn't save the image. Try again.";
 const PREVIEW_CARD_ID = 'fxRiyaDay2Card01';
 const CUSTOM_DEBOUNCE_MS = 500;
 const TOGGLE_DEBOUNCE_MS = 120;
 
 type SaveState = 'idle' | 'saving' | 'ready' | 'error';
+type ImageAction = 'share' | 'download' | null;
+
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.setTimeout(resolve, 80);
+      });
+    });
+  });
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.rel = 'noopener';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function padIssue(issueNo: number): string {
   return String(Math.max(0, Math.round(issueNo))).padStart(2, '0');
@@ -142,6 +167,7 @@ export function ShareCardModal({
   preview = false,
 }: ShareCardModalProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const captureRef = useRef<HTMLDivElement | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const requestSeqRef = useRef(0);
   const immediateSaveRef = useRef(false);
@@ -175,26 +201,37 @@ export function ShareCardModal({
   const [copied, setCopied] = useState<'text' | 'link' | null>(null);
   const [cardUrl, setCardUrl] = useState<string>(existingCard?.url ?? '');
   const [cardText, setCardText] = useState<string>(existingCard?.text ?? '');
+  const [savedPreview, setSavedPreview] = useState<ShareCardResponse['preview'] | null>(
+    existingCard?.preview ?? null,
+  );
   const [saving, setSaving] = useState<SaveState>('idle');
   const [error, setError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [imageBusy, setImageBusy] = useState<ImageAction>(null);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [omitPhoto, setOmitPhoto] = useState(false);
 
   const existingUrl = existingCard?.url ?? '';
   const existingText = existingCard?.text ?? '';
 
-  /* If the receipt already carries a card, seed URL/text so copy works right away. */
+  /* If the receipt already carries a card, seed URL/text/preview so copy and image work right away. */
   useEffect(() => {
     if (existingUrl) {
       setCardUrl(existingUrl);
       setCardText(existingText);
     }
-  }, [existingUrl, existingText]);
+    if (existingCard?.preview) setSavedPreview(existingCard.preview);
+  }, [existingUrl, existingText, existingCard?.preview]);
 
   /* Open/close the native dialog as `open` changes. */
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open) {
+      setImageNotice(null);
+      setImageError(null);
+      setOmitPhoto(false);
       if (!dialog.open) {
         try {
           if (typeof dialog.showModal === 'function') dialog.showModal();
@@ -225,7 +262,7 @@ export function ShareCardModal({
   const skillAvailable = skillName.trim().length > 0 && !proof.isBaseline;
   const effectiveSkillVisible = skillVisible && skillAvailable;
   const shownSkill = effectiveSkillVisible ? skillName : null;
-  const beat = existingCard?.preview.beat ?? null;
+  const beat = savedPreview?.beat ?? null;
 
   /* Save the card (real mode) whenever the modal is open and the selection changes. */
   useEffect(() => {
@@ -295,6 +332,7 @@ export function ShareCardModal({
           }
           setCardUrl(data.url);
           setCardText(typeof data.text === 'string' ? data.text : '');
+          setSavedPreview(data.preview ?? null);
           setSaving('ready');
           setError(null);
         } catch {
@@ -354,16 +392,23 @@ export function ShareCardModal({
     }, 2000);
   };
 
+  const clearImageFeedback = () => {
+    setImageNotice(null);
+    setImageError(null);
+  };
+
   const selectCandidate = (index: number) => {
     setSelectedIndex(index);
     setCustomText('');
     setCopied(null);
+    clearImageFeedback();
   };
 
   const handleCustomChange = (value: string) => {
     setCustomText(value);
     setSelectedIndex(null);
     setCopied(null);
+    clearImageFeedback();
   };
 
   const handleCopyText = async () => {
@@ -383,6 +428,160 @@ export function ShareCardModal({
   const handleRetry = () => {
     immediateSaveRef.current = true;
     setRetryNonce((value) => value + 1);
+  };
+
+  const canShareImage = quoteValid && imageBusy === null && saving !== 'saving';
+  const imageFilename = `elo-proof-card-${padIssue(proof.issueNo)}.png`;
+
+  /** Save the current quote / skill selection to the server before capturing the card. */
+  const saveCardNow = async (): Promise<boolean> => {
+    if (!quoteValid) return false;
+    if (preview) return true;
+    const seq = ++requestSeqRef.current;
+    setSaving('saving');
+    setError(null);
+    try {
+      const payload: ShareCardRequest = {
+        quote,
+        custom: customMode,
+        skillVisible: effectiveSkillVisible,
+      };
+      const res = await fetch(API.proofs.shareCard(proof.id), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      let body: unknown = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      if (seq !== requestSeqRef.current) return false;
+      if (!res.ok) {
+        setSaving('error');
+        setError(readSaveErrorMessage(body) ?? FALLBACK_SAVE_ERROR);
+        return false;
+      }
+      const data = body as ShareCardResponse | null;
+      if (!data || typeof data.url !== 'string' || data.url.length === 0) {
+        setSaving('error');
+        setError(FALLBACK_SAVE_ERROR);
+        return false;
+      }
+      setCardUrl(data.url);
+      setCardText(typeof data.text === 'string' ? data.text : '');
+      setSavedPreview(data.preview ?? null);
+      setSaving('ready');
+      setError(null);
+      return true;
+    } catch {
+      if (seq !== requestSeqRef.current) return false;
+      setSaving('error');
+      setError(FALLBACK_SAVE_ERROR);
+      return false;
+    }
+  };
+
+  const captureCardBlob = async (): Promise<Blob> => {
+    const saved = await saveCardNow();
+    if (!saved) throw new Error('save failed');
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      try {
+        await document.fonts.ready;
+      } catch {
+        // Font embedding still falls back to system faces.
+      }
+    }
+    await waitForPaint();
+    const node = captureRef.current;
+    if (!node) throw new Error('capture node missing');
+    const options = {
+      cacheBust: true,
+      pixelRatio: 2,
+      backgroundColor: '#FBF1DE',
+      waitForFonts: true,
+    };
+    let blob: Blob | null = null;
+    try {
+      blob = await toBlob(node, options);
+    } catch {
+      blob = null;
+    }
+    if (blob) return blob;
+    if (!omitPhoto && receipt.practicePhotoUrl) {
+      setOmitPhoto(true);
+      await waitForPaint();
+      try {
+        try {
+          blob = await toBlob(node, options);
+        } catch {
+          blob = null;
+        }
+      } finally {
+        setOmitPhoto(false);
+      }
+      if (blob) return blob;
+    }
+    throw new Error('capture failed');
+  };
+
+  const handleShareImage = async () => {
+    if (!canShareImage) return;
+    setImageBusy('share');
+    setImageError(null);
+    setImageNotice(null);
+    try {
+      const blob = await captureCardBlob();
+      const file = new File([blob], imageFilename, { type: 'image/png' });
+      const nav = navigator as Navigator & {
+        canShare?: (data?: ShareData) => boolean;
+        share?: (data?: ShareData) => Promise<void>;
+      };
+      let canShareFiles = false;
+      if (typeof nav.share === 'function') {
+        try {
+          canShareFiles =
+            typeof nav.canShare === 'function' ? nav.canShare({ files: [file] }) : true;
+        } catch {
+          canShareFiles = false;
+        }
+      }
+      if (canShareFiles && nav.share) {
+        try {
+          await nav.share({ files: [file], title: 'Elo Proof Card', text: shareText });
+          setImageNotice('Image shared.');
+        } catch (err) {
+          if (!(err instanceof DOMException && err.name === 'AbortError')) {
+            setImageError(SHARE_IMAGE_ERROR);
+          }
+        }
+      } else {
+        downloadBlob(blob, imageFilename);
+        setImageNotice('Image downloaded.');
+      }
+    } catch {
+      setImageError(SHARE_IMAGE_ERROR);
+    } finally {
+      setImageBusy(null);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    if (!canShareImage) return;
+    setImageBusy('download');
+    setImageError(null);
+    setImageNotice(null);
+    try {
+      const blob = await captureCardBlob();
+      downloadBlob(blob, imageFilename);
+      setImageNotice('Image downloaded.');
+    } catch {
+      setImageError(DOWNLOAD_IMAGE_ERROR);
+    } finally {
+      setImageBusy(null);
+    }
   };
 
   return (
@@ -425,37 +624,25 @@ export function ShareCardModal({
           </button>
         </div>
 
-        {/* Live mini Proof Card preview — no audio, no transcript. */}
-        <div className={styles.miniCard} role="group" aria-label="Proof Card preview">
-          <div className={styles.miniSeal}>
-            <Seal kind="checked" />
-          </div>
-          <div className={styles.miniTop}>
-            <span className={styles.miniEvent}>{EVENT_LABEL[proof.event]}</span>
-            <span className={styles.miniMeta}>Elo #{padIssue(proof.issueNo)}</span>
-          </div>
-          <div className={styles.miniScoreRow}>
-            <span className={styles.miniScore}>{proofScore.toFixed(1)}</span>
-            <span className={styles.miniOutOf}>/10</span>
-            {proof.isRescue ? (
-              <span className={styles.miniNote}>Rescue, capped at 6.0</span>
-            ) : proof.isBaseline ? (
-              <span className={styles.miniNote}>Baseline proof</span>
-            ) : null}
-          </div>
-          <ProofFive grid={grid} uncertain={uncertain} animate={false} className={styles.miniFive} />
-          {quote.length > 0 ? (
-            <p className={styles.miniQuote}>
-              <mark>{quote}</mark>
-            </p>
-          ) : null}
-          <div className={styles.miniFooter}>
-            <div className={styles.miniPerson}>
-              <span className={styles.miniName}>{profileName}</span>
-              {shownSkill ? <span className={styles.miniSkill}>{shownSkill}</span> : null}
-            </div>
-            <Barcode className={styles.miniBarcode} />
-          </div>
+        <div ref={captureRef} className={statusStyles.capture} data-testid="share-capture">
+          <ShareCardArtwork
+            issueNo={proof.issueNo}
+            eventLabel={EVENT_LABEL[proof.event]}
+            proofScore={proofScore}
+            capped={proof.capped}
+            isRescue={proof.isRescue}
+            isBaseline={proof.isBaseline}
+            grid={grid}
+            uncertain={uncertain}
+            quote={quote}
+            sharerName={savedPreview?.sharerName ?? profileName}
+            skillName={shownSkill}
+            streak={savedPreview?.streak ?? receipt.tracker.streak.current}
+            beat={savedPreview?.beat ?? null}
+            dayNo={receipt.tracker.seasonDay ?? null}
+            photoUrl={omitPhoto ? null : (receipt.practicePhotoUrl ?? null)}
+            url={savedPreview?.url ?? (hasCardUrl ? cardUrl : null)}
+          />
         </div>
 
         {/* Quote picker */}
@@ -514,6 +701,7 @@ export function ShareCardModal({
               onChange={(event) => {
                 setSkillVisible(event.target.checked);
                 setCopied(null);
+                clearImageFeedback();
               }}
             />
             <span>Show skill?</span>
@@ -531,13 +719,32 @@ export function ShareCardModal({
             variant="primary"
             size="lg"
             full
-            onClick={() => void handleCopyText()}
-            disabled={!canCopyText}
-            data-testid="share-copy-text"
+            onClick={() => void handleShareImage()}
+            disabled={!canShareImage}
+            data-testid="share-image"
           >
-            {copied === 'text' ? 'Copied' : 'Copy text'}
+            {imageBusy === 'share' ? 'Sharing?' : 'Share image'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            full
+            onClick={() => void handleDownloadImage()}
+            disabled={!canShareImage}
+            data-testid="share-download"
+          >
+            {imageBusy === 'download' ? 'Saving?' : 'Download image'}
           </Button>
           <div className={styles.modalLinks}>
+            <Button
+              variant="underline"
+              className={styles.modalLink}
+              onClick={() => void handleCopyText()}
+              disabled={!canCopyText}
+              data-testid="share-copy-text"
+            >
+              {copied === 'text' ? 'Copied' : 'Copy text'}
+            </Button>
             <Button
               variant="underline"
               className={styles.modalLink}
@@ -552,11 +759,12 @@ export function ShareCardModal({
             </Button>
           </div>
           <span className={styles.srOnly} role="status" aria-live="polite">
-            {copied === 'text'
-              ? 'Share text copied.'
-              : copied === 'link'
-                ? 'Link copied.'
-                : ''}
+            {imageNotice ??
+              (copied === 'text'
+                ? 'Share text copied.'
+                : copied === 'link'
+                  ? 'Link copied.'
+                  : '')}
           </span>
         </div>
 
@@ -582,6 +790,16 @@ export function ShareCardModal({
                 Try again
               </Button>
             </div>
+          ) : null}
+          {imageNotice ? (
+            <p className={statusStyles.imageNotice} role="status" data-testid="share-image-notice">
+              {imageNotice}
+            </p>
+          ) : null}
+          {imageError ? (
+            <p className={statusStyles.imageError} role="alert" data-testid="share-image-error">
+              {imageError}
+            </p>
           ) : null}
         </div>
       </div>

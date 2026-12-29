@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Owl } from '@/components/brand/Owl';
 import { SkillGlyph } from '@/components/skills/SkillGlyph';
 import { fallbackSkillLook, skillTheme } from '@/components/skills/skillTheme';
+import { KaraokeText } from './KaraokeText';
 import type { OllieAudioApi } from './useOllieAudio';
 import type { ThreadMessage } from './useOllieThread';
 import styles from './OllieChat.module.css';
@@ -146,7 +147,9 @@ export function OllieThread({
           <Owl variant="stamp" title="" className={styles.miniOwl} />
         </span>
         <div className={`${styles.bubble} ${styles.bubbleAssistant}`}>
-          <p className={styles.bubbleText}>{greeting}</p>
+          <p className={styles.bubbleText}>
+            <KaraokeText text={greeting} active={false} progress={0} />
+          </p>
         </div>
       </div>
 
@@ -154,6 +157,7 @@ export function OllieThread({
         const isUser = message.role === 'user';
         const url = !isUser && message.audioUrl ? message.audioUrl : null;
         const playing = Boolean(url && audio.playingUrl === url);
+        const speakingHere = playing && !audio.muted;
         return (
           <div
             key={`${message.role}-${index}`}
@@ -165,7 +169,13 @@ export function OllieThread({
               </span>
             ) : null}
             <div className={`${styles.bubble} ${isUser ? styles.bubbleUser : styles.bubbleAssistant}`}>
-              <p className={styles.bubbleText}>{message.content}</p>
+              <p className={styles.bubbleText}>
+                <KaraokeText
+                  text={message.content}
+                  active={!isUser && speakingHere}
+                  progress={!isUser && speakingHere ? audio.progress : 0}
+                />
+              </p>
               {url ? (
                 <div className={styles.audioRow}>
                   <button

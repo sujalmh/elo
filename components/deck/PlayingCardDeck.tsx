@@ -35,6 +35,8 @@ export interface PlayingCardDeckProps<T> {
   empty?: ReactNode;
   /** Reserve card space before the first client measurement (SSR/first paint). */
   initialHeight?: number;
+  /** Click/tap the front card (not a drag) advances it to the back of the deck. */
+  clickToAdvance?: boolean;
 }
 
 type DeckPhase = 'idle' | 'drag' | 'settle' | 'fling' | 'wrap';
@@ -100,6 +102,7 @@ export function PlayingCardDeck<T>({
   cardClassName,
   empty = null,
   initialHeight = 330,
+  clickToAdvance = false,
 }: PlayingCardDeckProps<T>) {
   const count = data.length;
   const reducedMotion = usePrefersReducedMotion();
@@ -359,10 +362,16 @@ export function PlayingCardDeck<T>({
   };
 
   const handleClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!suppressClickRef.current) return;
-    suppressClickRef.current = false;
-    event.preventDefault();
-    event.stopPropagation();
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!clickToAdvance) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, textarea, select, [role="button"]')) return;
+    step(1);
   };
 
   if (count <= 0 || !activeItem) {

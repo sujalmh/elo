@@ -7,7 +7,7 @@
 }
 
 .stage:focus-visible {
-  outline: 3px solid var(--ink, #1b1a2f);
+  outline: 3px solid var(--deck-focus-ring, var(--ink, #1b1a2f));
   outline-offset: 2px;
   border-radius: 20px;
 }
@@ -187,7 +187,7 @@
 }
 
 .navBtn:focus-visible {
-  outline: 3px solid var(--ink, #1b1a2f);
+  outline: 3px solid var(--deck-focus-ring, var(--ink, #1b1a2f));
   outline-offset: 2px;
 }
 
@@ -198,7 +198,7 @@
   font-weight: 800;
   font-size: 13px;
   line-height: 1.2;
-  color: var(--ink, #1b1a2f);
+  color: var(--deck-counter, var(--ink, #1b1a2f));
   font-variant-numeric: tabular-nums;
 }
 

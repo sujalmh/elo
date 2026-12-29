@@ -6,6 +6,7 @@ import { PAGES, type ProofGrid, type ShareCardWeekDay } from '@/lib/contracts';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { Button } from '@/components/ui/Button';
 import { ShareCardArtwork } from '@/components/proof/ShareCardArtwork';
+import { HeroSkillDeck } from './HeroSkillDeck';
 import { AuthDialog, type AuthMode } from './AuthDialog';
 import styles from './LandingScreen.module.css';
 
@@ -277,10 +278,8 @@ export function LandingScreen() {
             </div>
           </div>
 
-          <div className={styles.heroStage} aria-label="Example Proof Card">
-            <div className={styles.heroCardWrap}>
-              <SampleProofCard />
-            </div>
+          <div className={styles.heroStage} aria-label="Example Today skill deck">
+            <HeroSkillDeck />
           </div>
         </div>
       </section>

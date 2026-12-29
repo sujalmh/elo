@@ -20,7 +20,9 @@ Built for the **Sarvam AI Year-End Hackathon 2026**, Track T4: Learn a New Skill
 
 ## On the web
 
-The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark and a Mon to Sun week strip.
+The web app is designed for desktop browsers first: a full-width Painted League workspace with a left navigation rail, not a stretched phone layout. Today pairs the skill card, Mon to Sun strip and Crew updates with Ollie's brief, activities, recent practice and the 2-minute card. Crew combines stories and a swipeable updates deck with the streak, daily board and Season League. Skills opens a card shelf with a tracker, weekly chart and notebook. Onboarding and Settings include an app-language picker, Ollie's spoken replies highlight word by word, and every Proof Card can be shared or downloaded as a PNG with the elo wordmark, a Mon to Sun week strip and a QR code to the GitHub repo. The landing page also plays a 16-second silent phone demo of onboarding, Today, Crew and Ollie chat.
+
+![Elo landing page: phone demo section](design/assets/elo/readme/web-demo.png)
 
 ![Elo on the web: Today dashboard](design/assets/elo/readme/web-today.png)
 
@@ -74,7 +76,7 @@ All eight Hostel Crew members use the same password: `riya.demo@elo.app` (admin)
 
 ## Proof Cards
 
-Every scored proof becomes a public card at `/share/<code>`, with your practice photo, Proof Score, five tiles, the quoted line, your streak and a Mon to Sun week strip. Practised days show +, missed and rest days show ×, and later days stay open. The elo wordmark sits inside the card. Share it with your Crew, send the link anywhere, or download it as a PNG from the web.
+Every scored proof becomes a public card at `/share/<code>`, with your practice photo, Proof Score, five tiles, the quoted line, your streak and a Mon to Sun week strip. Practised days show +, missed and rest days show ×, and later days stay open. The elo wordmark sits inside the card, and a footer QR code opens the GitHub repo. Share it with your Crew, send the link anywhere, or download it as a PNG from the web.
 
 ![Elo public Proof Card](design/assets/elo/readme/proof-card-web.png)
 

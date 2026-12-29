@@ -606,3 +606,21 @@ Built on the Mac (`~/elo-apk`, `origin/main` @ `66b3683`) with `./gradlew assemb
 - Headless Chrome 1440x900 production checks: public share height exactly 900 px with loaded 612x612 photo; share modal panel 805 px tall at top 47 / bottom 853 with notice shown, same height before and after download, no watermark strip, new photo in preview; Today renders "Proof scored" and no "Proof in"; Crew field `display:none`, no `champRosette`; Skills no "Season minutes"/"Total minutes"/"Opening your shelf".
 - Demo state cleanup: removed the test-created Day-5 share card rows (`qOYcXIfotSvuwRfG`, `2Lorr7vAq78-0QYB`) after QA/recording. `bun scripts/verify-demo-seed.ts` PASS: 8 users, 1 crew, 8 skills, 56 check-ins/proofs, 2 share cards, 18 practice photos; sample-data clearance unchanged.
 - Remaining known limits: Android app untouched (old share artwork/photo), demo video link in README still pending from the video owner, no Ember Muse pass was run on the 1:17 recording itself (the fixes it requested were verified by production screenshots/DOM checks and the recording above).
+
+---
+
+## T. Repo QR + landing phone demo (29 Dec 2026)
+
+User request: replace the Proof Card barcode with a QR code to the GitHub repo, add a mobile video to the landing page demo/showcase, then close out everything. User also confirmed all previously open known issues are checked and closed (29 Dec 2026).
+
+### Changed (`e091821`)
+- **QR footer**: new `components/brand/RepoQr.tsx` + `RepoQr.module.css`. Version 2 QR (25 x 25 modules, ECC L, 2-module quiet zone, crisp edges) for `https://github.com/sujalmh/elo`, clickable link with focus style and accessible label. Replaced the decorative barcode in `ShareCardArtwork` (landing hero + showcase, share sheet preview and PNG capture; 48 px), `ReceiptScreen` cards (56 px) and `PublicCardScreen` (54 px, 48 px small screens). Removed the old `Barcode`/`CardBarcode` SVGs. Public share desktop top/main padding trimmed so the page stays exactly 900 px tall at 1440 x 900 with the larger footer.
+- **Landing phone demo**: new `#demo` section between the Proof Card showcase and Season League (also linked from the top nav as "Demo"). Copy: "See the loop in motion" with four points and Start practising / Download Android APK actions. Phone mockup plays `public/media/elo-mobile-demo.mp4` (16.0 s, 540 x 1174, 30 fps, H.264, 640 KB, no audio) with poster `elo-mobile-demo-poster.jpg` (71 KB). The loop shows Ollie onboarding plan build, Today skill deck swipe, Crew updates and Ollie chat updating a practice time (built from the existing mobile screen recordings in `research/media/videos` + `step1a-plan-enter`). Includes a Play/Pause demo toggle and pauses automatically for `prefers-reduced-motion`.
+- **README**: refreshed `hero.png` and `proof-card-web.png` (QR visible), added `web-demo.png`, and documented the QR footer and phone demo.
+
+### Verification
+- `bun run verify` exit 0: 86 test files / 743 tests + production build. Slop lint components + app: Grade A, 0.1 per 1k lines, 0 HIGH, 6 baseline MED.
+- Production `e091821`: Vercel success, CI success. Headless Chrome 1440 x 900: landing video autoplays muted and loops (duration 16 s, 540 x 1174); demo section is 817 px tall and fits one viewport; nav includes Demo; no horizontal overflow. At 390 x 844 landing stacks cleanly with no overflow (demo section 1153 px, video 206 x 448). Public share is exactly 900 px tall again with the footer visible.
+- QR decode: jsQR reads `https://github.com/sujalmh/elo` from production landing hero screenshot, public share screenshot, receipt/share-sheet screenshot, share-sheet preview (48 px), and the downloaded PNG (`elo-proof-card-05 (5).png`, 680 x 1236). Live surfaces link to the repo.
+- Database state: test-created Day-5 share cards removed after QA; `bun scripts/verify-demo-seed.ts` PASS (2 share cards, 56 proofs, 18 practice photos).
+- Open issues: none tracked here; all previously open items were checked and closed by the user on 29 Dec 2026.

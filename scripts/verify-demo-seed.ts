@@ -9,6 +9,14 @@
  * --vouch mutates the demo data (one Vouch as Riya). Run `bun scripts/seed-demo.ts --apply` afterwards
  * to restore the clean unvouched state, then run this script again without flags.
  *
+ * Verifies the 8-member Hostel Crew showcase (MAX_CREW_MEMBERS): 7 Proof Days per member
+ * (2 pre-Season history days Dec 23-24 + Season 1 Dec 25-29) = 56 check-ins, 56 proofs (55 scored
+ * + 1 needs_witness for Tanvi on the Vouch day), 55 Notebook entries, 2 public Proof Cards
+ * (Riya + Aisha Season Day 2 on Dec 26), 18 member practice photos in design/assets/elo/demo/
+ * (Dec 24 + Dec 29 for all; Dec 26 for Riya + Aisha), and the worked-example League:
+ * Aisha 85.3 (#1, Most Improved), Rohan 78.5 (#2), Tanvi 75.3 (#3), Riya 69.5 (#4),
+ * Kabir 66.9 (#5), Meera 66.4 (#6), Arjun 65.0 (#7), Isha 61.9 (#8).
+ *
  * Uses only the demo emails from seed-demo.ts, real services/scoring, and the public demo password.
  * Never prints Supabase/Sarvam keys.
  */
@@ -61,12 +69,22 @@ const ALL_DAYS = [true, true, true, true, true, true, true];
 const SEASON_START = '2026-12-25';
 const SEASON_END = '2026-12-29';
 const SEASON_DATES = [SEASON_START, '2026-12-26', '2026-12-27', '2026-12-28', SEASON_END];
+const HISTORY_DATES = ['2026-12-23', '2026-12-24'] as const;
+const ALL_DATES = [...HISTORY_DATES, ...SEASON_DATES];
+const HISTORY_OFFSET = HISTORY_DATES.length;
 const DAY5_NOW = new Date('2026-12-29T06:00:00.000Z');
 const RIYA_DAY2_QUOTE = 'Clean F chord today. My pinky still drags on the C change.';
-const RIYA_PHOTO_DAYS = [1, 4] as const;
+const AISHA_DAY2_QUOTE = 'I opened the file in Python and used split to get a list of words';
 const CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 const SHARE_CARD_ID_PATTERN = /^[A-Za-z0-9_-]{12,32}$/;
 const CLEANUP_BUCKETS = ['practice-photos', 'proof-audio', 'tts-audio'] as const;
+
+/** Photo dates per member: 2026-12-24 + 2026-12-29 for all, 2026-12-26 for Riya + Aisha cards. */
+function photoDatesFor(key: DemoMember['key']): string[] {
+  const dates = ['2026-12-24', '2026-12-29'];
+  if (key === 'riya' || key === 'aisha') dates.push('2026-12-26');
+  return dates;
+}
 
 type Tier3 = [Tier, Tier, Tier];
 type Combo = readonly [Tier, Tier, Tier];
@@ -88,15 +106,19 @@ function comboForScore(score: number): Combo {
 }
 
 interface DemoMember {
-  key: 'riya' | 'aisha' | 'rohan' | 'tanvi';
+  key: 'riya' | 'aisha' | 'rohan' | 'tanvi' | 'kabir' | 'meera' | 'arjun' | 'isha';
   displayName: string;
   email: string;
   avatarColor: AvatarColor;
   role: 'admin' | 'member';
+  joinedAt: string;
   skill: string;
   declaredLevel: DeclaredLevel;
+  /** 7 values in ALL_DATES order: 2 history days + 5 Season days. */
   scores: number[];
+  /** 7 values in ALL_DATES order: 2 history days + 5 Season days. */
   minutes: number[];
+  /** 7 notebook titles in ALL_DATES order. */
   notebookTitles: string[];
 }
 
@@ -107,11 +129,14 @@ const DEMO: DemoMember[] = [
     email: 'riya.demo@elo.app',
     avatarColor: 'marigold',
     role: 'admin',
+    joinedAt: '2026-12-24T09:55:00.000Z',
     skill: 'Guitar',
     declaredLevel: 'some',
-    scores: [5.0, 6.7, 6.7, 5.0, 8.3],
-    minutes: [30, 30, 30, 15, 15],
+    scores: [5.0, 5.0, 5.0, 6.7, 6.7, 5.0, 8.3],
+    minutes: [30, 30, 30, 30, 30, 15, 15],
     notebookTitles: [
+      'First open-chord session before the Season',
+      'Keeping the thumb behind the neck on C to G',
       'Holding C and G cleanly',
       'Slow the C change with pinky first',
       'Playing the C to G change from memory',
@@ -125,11 +150,14 @@ const DEMO: DemoMember[] = [
     email: 'aisha.demo@elo.app',
     avatarColor: 'leaf',
     role: 'member',
+    joinedAt: '2026-12-24T10:00:00.000Z',
     skill: 'Python',
     declaredLevel: 'some',
-    scores: [5.0, 6.7, 8.3, 8.3, 8.3],
-    minutes: [30, 30, 30, 30, 30],
+    scores: [5.0, 5.0, 5.0, 6.7, 8.3, 8.3, 8.3],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
     notebookTitles: [
+      'Printing lines in Python before the Season',
+      'Looping over a list and counting items',
       'Reading a CSV file with a for loop',
       'Counting words with split in Python',
       'Word-count loop from memory',
@@ -143,11 +171,14 @@ const DEMO: DemoMember[] = [
     email: 'rohan.demo@elo.app',
     avatarColor: 'indigo',
     role: 'member',
+    joinedAt: '2026-12-24T10:05:00.000Z',
     skill: 'UPSC',
-    declaredLevel: 'comfortable',
-    scores: [6.7, 8.3, 8.3, 8.3, 8.3],
-    minutes: [30, 30, 30, 15, 15],
+    declaredLevel: 'some',
+    scores: [5.0, 5.0, 6.7, 8.3, 8.3, 8.3, 8.3],
+    minutes: [30, 30, 30, 30, 30, 15, 15],
     notebookTitles: [
+      'Mughal administration terms and a rough summary',
+      'Comparing mansabdari and jagirdari in a table',
       'Indus river system and its five rivers',
       'Where the Indus tributaries join',
       'Drawing the Indus map from memory',
@@ -161,11 +192,14 @@ const DEMO: DemoMember[] = [
     email: 'tanvi.demo@elo.app',
     avatarColor: 'vermilion',
     role: 'member',
+    joinedAt: '2026-12-24T10:10:00.000Z',
     skill: 'Tamil',
     declaredLevel: 'some',
-    scores: [5.0, 5.0, 5.0, 6.7, 6.7],
-    minutes: [30, 30, 30, 30, 30],
+    scores: [5.0, 5.0, 5.0, 5.0, 5.0, 6.7, 6.7],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
     notebookTitles: [
+      'Reading a Tamil signboard before the Season',
+      'Practising a Tamil sentence about a morning train',
       'Reading a Tamil paragraph aloud',
       'Reading a Tamil headline about local trains',
       'Ten Tamil words from memory',
@@ -173,10 +207,112 @@ const DEMO: DemoMember[] = [
       'Reading a full Tamil headline smoothly',
     ],
   },
+  {
+    key: 'kabir',
+    displayName: 'Kabir',
+    email: 'kabir.demo@elo.app',
+    avatarColor: 'sky',
+    role: 'member',
+    joinedAt: '2026-12-24T10:15:00.000Z',
+    skill: 'Cooking',
+    declaredLevel: 'some',
+    scores: [5.0, 5.0, 5.0, 5.0, 3.3, 5.0, 5.0],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
+    notebookTitles: [
+      'Cooking tomato rice and measuring salt',
+      'Sauteing onions for vegetable soup',
+      'Vegetable soup and golden onions',
+      'Keeping garlic from browning in pasta sauce',
+      'Tomato pasta sauce from memory',
+      'Rice cooker soup vegetables experiment',
+      'Tasting first and cooking garlic slowly',
+    ],
+  },
+  {
+    key: 'meera',
+    displayName: 'Meera',
+    email: 'meera.demo@elo.app',
+    avatarColor: 'rose',
+    role: 'member',
+    joinedAt: '2026-12-24T10:20:00.000Z',
+    skill: 'Workout',
+    declaredLevel: 'some',
+    scores: [5.0, 5.0, 5.0, 3.3, 3.3, 5.0, 5.0],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
+    notebookTitles: [
+      'Squats and a short plank before the Season',
+      'Lunges, breathing and balance at home',
+      'Three sets of squats and push-ups',
+      'Keeping hips still during plank shoulder taps',
+      'Workout moves from memory',
+      'Terrace workout with music',
+      'Three steady full-body rounds',
+    ],
+  },
+  {
+    key: 'arjun',
+    displayName: 'Arjun',
+    email: 'arjun.demo@elo.app',
+    avatarColor: 'marigold',
+    role: 'member',
+    joinedAt: '2026-12-24T10:25:00.000Z',
+    skill: 'Sketching',
+    declaredLevel: 'some',
+    scores: [5.0, 5.0, 5.0, 3.3, 5.0, 3.3, 5.0],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
+    notebookTitles: [
+      'Sketching a cup with a simple shadow',
+      'Window plants with light construction lines',
+      'Sketching shoes from simple shapes',
+      'Fixing thumb and finger proportions in a hand sketch',
+      'Mug sketch from memory',
+      'Sketching with my left hand',
+      'Measuring proportions for a cup and hand',
+    ],
+  },
+  {
+    key: 'isha',
+    displayName: 'Isha',
+    email: 'isha.demo@elo.app',
+    avatarColor: 'indigo',
+    role: 'member',
+    joinedAt: '2026-12-24T10:30:00.000Z',
+    skill: 'Reading',
+    declaredLevel: 'new',
+    scores: [5.0, 5.0, 5.0, 5.0, 3.3, 3.3, 3.3],
+    minutes: [30, 30, 30, 30, 30, 30, 30],
+    notebookTitles: [
+      'Reading a short story before bed',
+      'Reading a chapter and noting the problem',
+      'First chapter: character and setting',
+      'Tracking speakers in a long dialogue',
+      'Retelling the opening chapters from memory',
+      'Drawing a town map while reading',
+      'Finishing a full chapter and keeping notes',
+    ],
+  },
 ];
 
-const EXPECTED_LEAGUE: Record<string, number> = { Aisha: 85.3, Rohan: 78.5, Tanvi: 75.3, Riya: 69.5 };
-const EXPECTED_RANK: Record<string, number> = { Aisha: 1, Rohan: 2, Tanvi: 3, Riya: 4 };
+const EXPECTED_LEAGUE: Record<string, number> = {
+  Aisha: 85.3,
+  Rohan: 78.5,
+  Tanvi: 75.3,
+  Riya: 69.5,
+  Kabir: 66.9,
+  Meera: 66.4,
+  Arjun: 65.0,
+  Isha: 61.9,
+};
+const EXPECTED_RANK: Record<string, number> = {
+  Aisha: 1,
+  Rohan: 2,
+  Tanvi: 3,
+  Riya: 4,
+  Kabir: 5,
+  Meera: 6,
+  Arjun: 7,
+  Isha: 8,
+};
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
@@ -255,8 +391,8 @@ async function resolveDemoUsers(admin: SupabaseClient): Promise<{ users: DemoUse
     users.push({ def, userId: userId! });
   }
   const demoIds = new Set(users.map((u) => u.userId));
-  assert.equal(allUsers.filter((u) => DEMO.some((d) => d.email === u.email)).length, 4, 'exactly four demo emails exist');
-  assert.equal(demoIds.size, 4, 'demo users must be four distinct auth users');
+  assert.equal(allUsers.filter((u) => DEMO.some((d) => d.email === u.email)).length, 8, 'exactly eight demo emails exist');
+  assert.equal(demoIds.size, 8, 'demo users must be eight distinct auth users');
   return { users, allUsers };
 }
 
@@ -269,7 +405,7 @@ async function verifyCredentials(users: DemoUser[]): Promise<void> {
     assert.equal(data.user?.id, user.userId, `${user.def.email} must sign in with the public demo password`);
     await anon.auth.signOut();
   }
-  console.log(`✓ Credentials: all four demo accounts sign in with the shared demo password`);
+  console.log(`✓ Credentials: all eight demo accounts sign in with the shared demo password`);
 }
 
 async function resolveCrew(admin: SupabaseClient, users: DemoUser[]) {
@@ -284,15 +420,20 @@ async function resolveCrew(admin: SupabaseClient, users: DemoUser[]) {
     'crew members',
     admin.from('crew_members').select('crew_id, user_id, role, active, joined_at').eq('crew_id', crew.id),
   );
+  assert.equal(crew.code, 'CREW26', 'recreated Hostel Crew code must be CREW26');
   const active = members.filter((m) => m.active);
-  assert.equal(members.length, 4, 'Crew must have exactly 4 membership rows');
-  assert.equal(active.length, 4, 'Crew must have 4 active members');
+  assert.equal(members.length, 8, 'Crew must have exactly 8 membership rows');
+  assert.equal(active.length, 8, 'Crew must have 8 active members (8/8 = MAX_CREW_MEMBERS)');
   const demoIds = new Set(users.map((u) => u.userId));
-  assert.deepEqual(new Set(active.map((m) => m.user_id)), demoIds, 'active members are exactly the four demo users');
+  assert.deepEqual(new Set(active.map((m) => m.user_id)), demoIds, 'active members are exactly the eight demo users');
   const riya = users.find((u) => u.def.key === 'riya')!;
+  const seenJoined = new Set<string>();
   for (const m of active) {
     const def = users.find((u) => u.userId === m.user_id)!.def;
     assert.equal(m.role, def.role, `${def.displayName} role must be ${def.role}`);
+    assert.equal(m.joined_at, def.joinedAt, `${def.displayName} joinedAt`);
+    assert.ok(!seenJoined.has(m.joined_at), 'joinedAt must be staggered across members');
+    seenJoined.add(m.joined_at);
   }
   assert.equal(crew.created_by, riya.userId, 'Riya created the Crew');
   return { crew, members: active };
@@ -458,7 +599,7 @@ function printLeagueRows(rows: FullSeasonRow[], title: string): void {
 }
 
 function assertWorkedExample(rows: FullSeasonRow[], label: string): void {
-  assert.equal(rows.length, 4, `${label}: four rows`);
+  assert.equal(rows.length, 8, `${label}: eight rows`);
   const byName = new Map(rows.map((r) => [r.displayName, r]));
   for (const def of DEMO) {
     const row = byName.get(def.displayName);
@@ -467,6 +608,14 @@ function assertWorkedExample(rows: FullSeasonRow[], label: string): void {
     assert.equal(row!.leagueScore, EXPECTED_LEAGUE[def.displayName], `${label}: ${def.displayName} League Score`);
     assert.equal(row!.rank, EXPECTED_RANK[def.displayName], `${label}: ${def.displayName} rank`);
   }
+  const newMembers = DEMO.filter((d) => ['kabir', 'meera', 'arjun', 'isha'].includes(d.key));
+  const newRows = rows.filter((r) => newMembers.some((d) => d.displayName === r.displayName));
+  assert.deepEqual(
+    newRows.map((r) => r.rank).sort((a, b) => Number(a) - Number(b)),
+    [5, 6, 7, 8],
+    `${label}: new members occupy ranks 5-8`,
+  );
+  for (const row of newRows) assert.ok(Number(row.leagueScore) < 69.5, `${label}: ${row.displayName} below Riya 69.5`);
   assert.deepEqual(rows.filter((r) => r.mostImproved).map((r) => r.displayName), ['Aisha'], `${label}: Most Improved`);
 }
 
@@ -510,9 +659,9 @@ async function runVouch(admin: SupabaseClient): Promise<void> {
     proofDateFor(now) === proof.proof_date || proofDateFor(now) < SEASON_START || proofDateFor(now) > SEASON_END,
     'pending proof should be on the current Proof Day (or on 2026-12-29 when today is outside Season 1)',
   );
-  const expectedScore = tanvi.def.scores[dayIndex];
+  const expectedScore = tanvi.def.scores[HISTORY_OFFSET + dayIndex];
   const expectedCombo = comboForScore(expectedScore);
-  assert.equal(expectedScore, tanvi.def.scores[dayIndex]);
+  assert.equal(expectedScore, tanvi.def.scores[HISTORY_OFFSET + dayIndex]);
   console.log(`\nVouch demo proof: Tanvi · ${proof.proof_date} (${eventForProofDate(proof.proof_date)}, Issue #${issueNoFor(proof.proof_date)}) · id ${proof.id}`);
   console.log(`  expected after Vouch: score ${expectedScore} from Prism top tiers [${expectedCombo.join(', ')}]`);
 
@@ -633,14 +782,14 @@ async function runVouch(admin: SupabaseClient): Promise<void> {
     derivedForNew,
     'Vouched Notebook status must equal deriveNotebookStatus (later transitions replayed)',
   );
-  assert.equal(allNb.length, 5, 'Tanvi has 5 Notebook entries after Vouch (one per scored proof)');
+  assert.equal(allNb.length, 7, 'Tanvi has 7 Notebook entries after Vouch (one per scored proof)');
   console.log(`✓ Notebook entry created: "${notebook[0].title}" [${notebook[0].status}] · Tanvi entries=${allNb.length}`);
 
-  // Full-season worked example AFTER Vouch: all 5 proofs of all 4 members are scored.
+  // Full-season worked example AFTER Vouch: all 56 proofs are scored (including history days).
   const afterRows = await fullSeasonLeagueFromDb(admin, crew.id, users, 'treat-needs-as-vouched');
-  printLeagueRows(afterRows, 'Full-season League AFTER Vouch (all 20 proofs scored; asOf 2026-12-29, includeAsOfDay=true):');
+  printLeagueRows(afterRows, 'Full-season League AFTER Vouch (all 56 proofs scored; asOf 2026-12-29, includeAsOfDay=true):');
   assertWorkedExample(afterRows, 'post-Vouch worked example');
-  console.log('✓ Worked example: Aisha 85.3 (#1, Most Improved) · Rohan 78.5 (#2) · Tanvi 75.3 (#3) · Riya 69.5 (#4)');
+  console.log('✓ Worked example: Aisha 85.3 (#1, Most Improved) · Rohan 78.5 (#2) · Tanvi 75.3 (#3) · Riya 69.5 (#4) · Kabir 66.9 (#5) · Meera 66.4 (#6) · Arjun 65.0 (#7) · Isha 61.9 (#8)');
 
   // Live reads after Vouch.
   const overview = await getCrewOverview(riya.userId, admin, now);
@@ -663,8 +812,8 @@ async function runVouch(admin: SupabaseClient): Promise<void> {
 
   const tanviSkill = await getSkillOverview(tanvi.userId, admin, DAY5_NOW);
   assert.equal(tanviSkill.practiceLog.length, 5);
-  assert.equal(tanviSkill.practiceLog.filter((e) => e.dayStatus === 'scored').length, 5, 'Tanvi practice log shows 5 scored days after Vouch');
-  assert.equal(tanviSkill.notebook.length, 5);
+  assert.equal(tanviSkill.practiceLog.filter((e) => e.dayStatus === 'scored').length, 5, 'Tanvi practice log shows 5 scored Season days after Vouch');
+  assert.equal(tanviSkill.notebook.length, 7, 'Tanvi notebook includes 2 history + 5 Season entries after Vouch');
   console.log(
     `✓ getSkillOverview(Tanvi, as of 2026-12-29): quality ${tanviSkill.stats.proofQuality} · growth ${tanviSkill.stats.growthIndex} · consistency ${tanviSkill.stats.consistency} · ` +
       `logs=${tanviSkill.practiceLog.length} (scored ${tanviSkill.practiceLog.filter((e) => e.dayStatus === 'scored').length}) · notebook=${tanviSkill.notebook.length}`,
@@ -674,7 +823,7 @@ async function runVouch(admin: SupabaseClient): Promise<void> {
   line('═');
   console.log('LIVE VOUCH VERIFICATION PASSED');
   console.log(`  proof ${proof.id} · Tanvi ${proof.proof_date}: scored ${expectedScore} by Riya · Notebook "${notebook[0].title}" created`);
-  console.log('  full-season League: Aisha 85.3 · Rohan 78.5 · Tanvi 75.3 · Riya 69.5');
+  console.log('  full-season League: Aisha 85.3 · Rohan 78.5 · Tanvi 75.3 · Riya 69.5 · Kabir 66.9 · Meera 66.4 · Arjun 65.0 · Isha 61.9');
   line('═');
   console.log('This Vouch mutated the demo data. Restore the clean unvouched state with:');
   console.log('  bun scripts/seed-demo.ts --apply');
@@ -692,20 +841,24 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   const { users, allUsers } = await resolveDemoUsers(admin);
   const userByKey = new Map(users.map((u) => [u.def.key, u]));
   const riya = userByKey.get('riya')!;
+  const aisha = userByKey.get('aisha')!;
   const tanvi = userByKey.get('tanvi')!;
   const appUrl = getEnv().appUrl;
 
-  console.log(`Elo · Hostel Crew demo — FINAL STATE VERIFICATION (now ${nowIso})\n`);
+  console.log(`Elo - Hostel Crew demo - FINAL STATE VERIFICATION (now ${nowIso})\n`);
   await verifyCredentials(users);
   const { crew, members } = await resolveCrew(admin, users);
   const invite = buildInvite(crew.code);
-  console.log(`✓ Crew "${CREW_NAME}" id=${crew.id} code=${crew.code} · ${members.length} active members (Riya admin, Aisha/Rohan/Tanvi members) · ${invite.url}`);
+  console.log(
+    `✓ Crew "${CREW_NAME}" id=${crew.id} code=${crew.code} · ${members.length} active members (8/8 MAX; Riya admin, 7 members) · ${invite.url}`,
+  );
 
   /* ---------- Vouch day ---------- */
   const currentProofDay = proofDateFor(now);
   const vouchDate = SEASON_DATES.includes(currentProofDay) ? currentProofDay : SEASON_END;
   const vouchIndex = SEASON_DATES.indexOf(vouchDate);
-  if (currentProofDay !== vouchDate) {
+  const inSeasonNow = currentProofDay === vouchDate;
+  if (!inSeasonNow) {
     console.log(`  note: actual Proof Day ${currentProofDay} is outside Season 1; expected Vouch date clamped to ${vouchDate}.`);
   }
 
@@ -714,17 +867,17 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     'profiles',
     admin.from('profiles').select('id, display_name, ollie_lang, avatar_color, active_skill_id, onboarded_at, season_anchor_date').in('id', users.map((u) => u.userId)),
   );
-  assert.equal(profiles.length, 4);
+  assert.equal(profiles.length, 8);
   const skills = await must<Array<{ id: string; user_id: string; name: string; declared_level: string; ladder_json: unknown; focus_milestone: string | null; active: boolean }>>(
     'skills',
     admin.from('skills').select('id, user_id, name, declared_level, ladder_json, focus_milestone, active').in('user_id', users.map((u) => u.userId)),
   );
-  assert.equal(skills.length, 4, '4 skills total for demo users');
+  assert.equal(skills.length, 8, '8 skills total for demo users');
   const plans = await must<Array<{ id: string; skill_id: string; user_id: string; days_of_week: boolean[]; minutes_target: number; preferred_time: string; if_then_text: string; cue_after: string | null; cue_place: string | null }>>(
     'plans',
     admin.from('habit_plans').select('id, skill_id, user_id, days_of_week, minutes_target, preferred_time, if_then_text, cue_after, cue_place').in('user_id', users.map((u) => u.userId)),
   );
-  assert.equal(plans.length, 4, '4 habit plans total for demo users');
+  assert.equal(plans.length, 8, '8 habit plans total for demo users');
 
   const skillByUser = new Map<string, (typeof skills)[number]>();
   for (const user of users) {
@@ -760,35 +913,51 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     assert.equal(plan.cue_place, CUE_PLACE);
     skillByUser.set(user.userId, skill);
   }
-  console.log('✓ Profiles/skills/plans: 4 onboarded profiles, 4 template ladders (focus = defaultFocusFor), 4 plans (7 days, 30 min, 19:30, composed if-then)');
+  const newMemberExpectations: Array<[DemoMember['key'], string, string, DeclaredLevel]> = [
+    ['kabir', 'kabir.demo@elo.app', 'Cooking', 'some'],
+    ['meera', 'meera.demo@elo.app', 'Workout', 'some'],
+    ['arjun', 'arjun.demo@elo.app', 'Sketching', 'some'],
+    ['isha', 'isha.demo@elo.app', 'Reading', 'new'],
+  ];
+  for (const [key, email, skillName, level] of newMemberExpectations) {
+    const def = userByKey.get(key)!.def;
+    assert.equal(def.email, email, `${key} email`);
+    assert.equal(def.skill, skillName, `${key} skill`);
+    assert.equal(def.declaredLevel, level, `${key} declared level`);
+    assert.equal(def.role, 'member', `${key} role`);
+    assert.equal(skillByUser.get(userByKey.get(key)!.userId)?.name, skillName, `${key} skill row`);
+    assert.equal(skillByUser.get(userByKey.get(key)!.userId)?.declared_level, level, `${key} skill level row`);
+  }
+  console.log('✓ Profiles/skills/plans: 8 onboarded profiles (8 skills incl. new Kabir/Cooking, Meera/Workout, Arjun/Sketching, Isha/Reading; Rohan declared some), 8 template ladders, 8 plans (7 days, 30 min, 19:30)');
 
   /* ---------- Check-ins ---------- */
   const checkins = await must<Array<{ id: string; user_id: string; skill_id: string; proof_date: string; mode: string; is_bonus: boolean; logged_minutes: number; log_note: string | null; photo_path: string | null; re_record_used: boolean }>>(
     'checkins',
     admin.from('checkins').select('id, user_id, skill_id, proof_date, mode, is_bonus, logged_minutes, log_note, photo_path, re_record_used').in('user_id', users.map((u) => u.userId)),
   );
-  assert.equal(checkins.length, 20, '20 check-ins total');
+  assert.equal(checkins.length, 56, '56 check-ins total (8 members x 7 days)');
   const checkinById = new Map(checkins.map((c) => [c.id, c]));
   const checkinByUserDate = new Map(checkins.map((c) => [`${c.user_id}|${c.proof_date}`, c]));
   for (const user of users) {
-    for (let d = 0; d < 5; d += 1) {
-      const c = checkinByUserDate.get(`${user.userId}|${SEASON_DATES[d]}`);
-      assert.ok(c, `check-in for ${user.def.displayName} ${SEASON_DATES[d]}`);
+    const expectedPhotoDates = photoDatesFor(user.def.key);
+    for (let d = 0; d < ALL_DATES.length; d += 1) {
+      const date = ALL_DATES[d];
+      const c = checkinByUserDate.get(`${user.userId}|${date}`);
+      assert.ok(c, `check-in for ${user.def.displayName} ${date}`);
       assert.equal(c!.skill_id, skillByUser.get(user.userId)!.id);
       assert.equal(c!.mode, 'full');
       assert.equal(c!.is_bonus, false);
-      assert.equal(c!.logged_minutes, user.def.minutes[d], `${user.def.displayName} D${d + 1} minutes`);
+      assert.equal(c!.logged_minutes, user.def.minutes[d], `${user.def.displayName} ${date} minutes`);
       assert.equal(c!.re_record_used, false);
       assert.ok(c!.log_note && c!.log_note.trim().length > 3, 'realistic log note');
-      const expectPhoto = user.def.key === 'riya' && (RIYA_PHOTO_DAYS as readonly number[]).includes(d);
-      if (expectPhoto) {
-        assert.equal(c!.photo_path, practicePhotoPath(user.userId, SEASON_DATES[d], c!.id, 'jpg'), 'photo path convention');
+      if (expectedPhotoDates.includes(date)) {
+        assert.equal(c!.photo_path, practicePhotoPath(user.userId, date, c!.id, 'jpg'), 'photo path convention');
       } else {
-        assert.equal(c!.photo_path, null, `${user.def.displayName} D${d + 1} has no photo`);
+        assert.equal(c!.photo_path, null, `${user.def.displayName} ${date} has no photo`);
       }
     }
   }
-  console.log('✓ Check-ins: 20 (4 members × 5 days, full, non-bonus, minutes per worked example, real notes; photos only on Riya Day 2 & Day 5)');
+  console.log('✓ Check-ins: 56 (8 members x 7 days Dec 23-29, full, non-bonus, minutes per schedule; photos on Dec 24 + Dec 29 for all, Dec 26 for Riya + Aisha)');
 
   /* ---------- Proofs ---------- */
   const proofs = await must<
@@ -837,8 +1006,8 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       )
       .in('user_id', users.map((u) => u.userId)),
   );
-  assert.equal(proofs.length, 20, '20 proofs total');
-  assert.equal(proofs.filter((p) => p.status === 'scored').length, 19, '19 scored proofs');
+  assert.equal(proofs.length, 56, '56 proofs total (8 members x 7 days)');
+  assert.equal(proofs.filter((p) => p.status === 'scored').length, 55, '55 scored proofs');
   const needsProofs = proofs.filter((p) => p.status === 'needs_witness');
   assert.equal(needsProofs.length, 1, 'exactly 1 needs_witness proof');
   const needsProof = needsProofs[0];
@@ -858,16 +1027,17 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   }
   for (const list of scoredByUser.values()) list.sort((a, b) => a.proof_date.localeCompare(b.proof_date));
 
-  const tanviFirstScored = scoredByUser.get(tanvi.userId)![0].proof_date;
   for (const user of users) {
     const def = user.def;
     const skillId = skillByUser.get(user.userId)!.id;
     const userScored = scoredByUser.get(user.userId)!;
-    const expectedScoredDays = 5 - (def.key === 'tanvi' ? 1 : 0);
+    const expectedScoredDays = ALL_DATES.length - (def.key === 'tanvi' ? 1 : 0);
     assert.equal(userScored.length, expectedScoredDays, `${def.displayName} scored proof count`);
+    const seasonProofDates = new Set(SEASON_DATES);
+    const userScoredSeason = userScored.filter((p) => seasonProofDates.has(p.proof_date));
+    assert.ok(userScoredSeason.length >= 4, `${def.displayName} Season scored proof count`);
 
-    // Derived Growth tiles over the user's chronological scored Season proofs.
-    const growth = deriveGrowthTiles(
+    const growthAll = deriveGrowthTiles(
       userScored.map((p) => ({
         id: p.id,
         proofDate: p.proof_date,
@@ -877,20 +1047,36 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
         score: Number(p.performance_score),
       })),
     );
-    const growthById = new Map(growth.map((g) => [g.proofId, g.growthTile]));
-    const firstScoredDate = userScored[0].proof_date;
+    const growthAllById = new Map(growthAll.map((g) => [g.proofId, g.growthTile]));
+    const growthSeason = deriveGrowthTiles(
+      userScoredSeason.map((p) => ({
+        id: p.id,
+        proofDate: p.proof_date,
+        sequence: Date.parse(p.created_at),
+        status: 'scored' as const,
+        mode: 'full' as const,
+        score: Number(p.performance_score),
+      })),
+    );
+    const growthSeasonById = new Map(growthSeason.map((g) => [g.proofId, g.growthTile]));
+    const firstSeasonScoredDate = userScoredSeason[0].proof_date;
 
-    for (let d = 0; d < 5; d += 1) {
-      const date = SEASON_DATES[d];
+    for (let d = 0; d < ALL_DATES.length; d += 1) {
+      const date = ALL_DATES[d];
+      const isHistory = d < HISTORY_OFFSET;
+      const seasonIndex = d - HISTORY_OFFSET;
+      const seasonDay = seasonIndex + 1;
       const event = eventForProofDate(date);
       const proof = proofByUserDate.get(`${user.userId}|${date}`);
       assert.ok(proof, `proof for ${def.displayName} ${date}`);
       const p = proof!;
       const target = def.scores[d];
       const combo = comboForScore(target);
-      const isNeeds = def.key === 'tanvi' && d === vouchIndex;
-      assert.equal(p.issue_no, issueNoFor(date));
+      const isNeeds = def.key === 'tanvi' && date === vouchDate;
+      assert.equal(p.issue_no, issueNoFor(date), `${def.displayName} ${date} issue_no`);
+      assert.equal(p.issue_no, isHistory ? 1 : seasonDay);
       assert.equal(p.event_type, event);
+      if (isHistory) assert.equal(p.event_type, 'teach_it', 'history days use teach_it');
       assert.equal(p.is_bonus, false);
       assert.equal(p.is_rescue, false);
       assert.equal(p.flag_count, 0);
@@ -906,15 +1092,17 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       assert.equal(Date.parse(p.created_at), Date.parse(`${date}T13:30:00.000Z`), 'created_at = 19:00 IST');
       assert.ok(p.transcript, 'transcript present');
       const words = wordCount(p.transcript!);
-      assert.ok(words >= 20 && words <= 40, `${def.displayName} D${d + 1} transcript words = ${words}`);
+      assert.ok(words >= 20 && words <= 40, `${def.displayName} ${date} transcript words = ${words}`);
 
       const quotes = asRecord(p.quotes_json)!;
       const evidenceQuote = String(quotes.evidence ?? '');
       const struggleQuote = String(quotes.struggle ?? '');
       assert.ok(evidenceQuote.length > 0 && p.transcript!.includes(evidenceQuote), 'evidence quote is a verbatim substring');
       assert.ok(struggleQuote.length > 0 && p.transcript!.includes(struggleQuote), 'struggle quote is a verbatim substring');
+      assert.ok(evidenceQuote.length <= 105 && struggleQuote.length <= 105, 'quotes <= 105 chars');
       const shareQuotes = (p.share_quotes_json as string[]) ?? [];
-      assert.ok(Array.isArray(shareQuotes) && shareQuotes.length >= 2 && shareQuotes.length <= 3, '2–3 share quotes');
+      assert.ok(Array.isArray(shareQuotes) && shareQuotes.length >= 2 && shareQuotes.length <= 3, '2-3 share quotes');
+      assert.equal(new Set(shareQuotes).size, shareQuotes.length, 'share quotes unique');
       for (const q of shareQuotes) assert.ok(typeof q === 'string' && q.length > 0 && p.transcript!.includes(q), `share quote verbatim: ${q}`);
 
       const phaseA = asRecord(p.phase_a_json)!;
@@ -925,24 +1113,23 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       assert.ok(typeof followup.target_gap === 'string' && followup.target_gap.length > 0);
       const notebookTitle = String(phaseA.notebook_title ?? '');
       assert.ok(notebookTitle.length >= 1 && notebookTitle.length <= 60);
-      assert.equal(notebookTitle, def.notebookTitles[d], `${def.displayName} D${d + 1} notebook title`);
+      assert.equal(notebookTitle, def.notebookTitles[d], `${def.displayName} ${date} notebook title`);
 
-      // source_proof_ids: Day 3 (From Memory) references earlier scored proofs; Day 5 (Before & After) references Day 1.
       const expectedSources: string[] = [];
-      if (event === 'from_memory') {
-        for (let j = 0; j < d; j += 1) {
-          const candidate = proofByUserDate.get(`${user.userId}|${SEASON_DATES[j]}`)!;
+      if (!isHistory && event === 'from_memory') {
+        for (let j = HISTORY_OFFSET; j < d; j += 1) {
+          const candidate = proofByUserDate.get(`${user.userId}|${ALL_DATES[j]}`)!;
           if (candidate.status === 'scored') expectedSources.push(candidate.id);
         }
-      } else if (event === 'before_after') {
-        expectedSources.push(proofByUserDate.get(`${user.userId}|${SEASON_DATES[0]}`)!.id);
+      } else if (!isHistory && event === 'before_after') {
+        expectedSources.push(proofByUserDate.get(`${user.userId}|${SEASON_START}`)!.id);
       }
-      assert.deepEqual(p.source_proof_ids ?? [], expectedSources, `${def.displayName} D${d + 1} source_proof_ids`);
+      assert.deepEqual(p.source_proof_ids ?? [], expectedSources, `${def.displayName} ${date} source_proof_ids`);
       if (event === 'before_after') {
         const note = String(phaseA.comparison_note ?? '');
-        assert.ok(note.length > 0 && wordCount(note) <= 20, 'Before & After has a ≤20-word comparison note');
+        assert.ok(note.length > 0 && wordCount(note) <= 20, 'Before & After has a <=20-word comparison note');
       } else {
-        assert.equal(phaseA.comparison_note, null);
+        assert.equal(phaseA.comparison_note, null, `${def.displayName} ${date} must not have a comparison note`);
       }
 
       if (isNeeds) {
@@ -981,8 +1168,13 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       // Scored proof.
       assert.equal(p.status, 'scored');
       assert.equal(Date.parse(p.scored_at ?? ''), Date.parse(`${date}T13:30:00.000Z`), 'scored_at = created_at = 19:00 IST');
-      assert.equal(Number(p.performance_score), target, `${def.displayName} D${d + 1} performance_score`);
-      assert.equal(p.is_baseline, date === firstScoredDate, `${def.displayName} D${d + 1} baseline flag`);
+      assert.equal(Number(p.performance_score), target, `${def.displayName} ${date} performance_score`);
+      if (isHistory) {
+        assert.equal(p.is_baseline, false, `${def.displayName} history day must not be baseline`);
+        assert.equal(target, 5.0, 'history day score 5.0');
+      } else {
+        assert.equal(p.is_baseline, date === firstSeasonScoredDate, `${def.displayName} ${date} baseline flag`);
+      }
       const checks = asRecord(p.checks_json)!;
       const values: Tier3 = [
         tierOf(asRecord(checks.evidence)?.value),
@@ -1000,13 +1192,17 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       assert.deepEqual(p.uncertain_json, { evidence: false, explain: false, struggle: false });
 
       const grid = asRecord(p.grid_json)!;
-      assert.deepEqual(grid, {
-        showUp: showUpTile('full', def.minutes[d], MINUTES_TARGET),
-        evidence: combo[0],
-        explain: combo[1],
-        struggle: combo[2],
-        growth: growthById.get(p.id),
-      }, `${def.displayName} D${d + 1} stored grid incl. derived growth`);
+      assert.deepEqual(
+        grid,
+        {
+          showUp: showUpTile('full', def.minutes[d], MINUTES_TARGET),
+          evidence: combo[0],
+          explain: combo[1],
+          struggle: combo[2],
+          growth: isHistory ? growthAllById.get(p.id) : growthSeasonById.get(p.id),
+        },
+        `${def.displayName} ${date} stored grid incl. derived growth`,
+      );
 
       const feedback = asRecord(p.feedback_json)!;
       assert.ok(typeof feedback.ollieLine === 'string' && feedback.ollieLine.length > 10, 'ollieLine');
@@ -1016,7 +1212,9 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       else assert.equal(feedback.beforeAfterNote, null);
     }
   }
-  console.log('✓ Proofs: 20 (19 scored + 1 needs_witness for Tanvi on the current Proof Day). Scores, checks, quotes, grids/growth, baseline flags, source ids, Prism tiers all verified');
+  console.log(
+    '✓ Proofs: 56 (55 scored + 1 needs_witness for Tanvi on the current Proof Day). History (Dec 23-24, teach_it, issue 1, non-baseline, 5.0/30) + Season (Dec 25-29) transcripts, quotes, grids/growth, baseline flags, source ids, Prism tiers all verified',
+  );
   console.log(`  Vouch demo proof id: ${needsProof.id} · ${needsProof.proof_date} (${eventForProofDate(needsProof.proof_date)}) · ${appUrl}${PAGES.vouch(needsProof.id)}`);
 
   /* ---------- Notebook ---------- */
@@ -1025,11 +1223,14 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     admin.from('notebook_entries').select('id, user_id, proof_id, title, status, created_at').in('user_id', users.map((u) => u.userId)),
   );
   const scoredProofs = proofs.filter((p) => p.status === 'scored');
-  assert.equal(notebook.length, scoredProofs.length, 'Notebook entries = scored proofs (19)');
+  assert.equal(notebook.length, 55, '55 Notebook entries = scored proofs (56 - 1 needs_witness)');
+  assert.equal(notebook.length, scoredProofs.length, 'Notebook entries = scored proofs (55)');
   assert.deepEqual(new Set(notebook.map((n) => n.proof_id)), new Set(scoredProofs.map((p) => p.id)), 'one Notebook entry per scored proof, none for needs_witness');
   for (const user of users) {
     const userEntries = notebook.filter((n) => n.user_id === user.userId);
     const userScored = scoredProofs.filter((p) => p.user_id === user.userId);
+    const expectedEntries = ALL_DATES.length - (user.def.key === 'tanvi' ? 1 : 0);
+    assert.equal(userEntries.length, expectedEntries, `${user.def.displayName} Notebook entries`);
     const entryInputs = userEntries.map((e) => {
       const p = proofs.find((row) => row.id === e.proof_id)!;
       return { proofId: e.proof_id, proofDate: p.proof_date, sequence: Date.parse(p.created_at), event: p.event_type, title: e.title };
@@ -1047,46 +1248,101 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
       const p = proofs.find((row) => row.id === e.proof_id)!;
       const expected = deriveNotebookStatus(e.proof_id, entryInputs, transitions);
       assert.equal(e.status, expected, `${user.def.displayName} Notebook status for "${e.title}" must equal deriveNotebookStatus`);
-      assert.equal(e.title, user.def.notebookTitles[SEASON_DATES.indexOf(p.proof_date)]);
+      const dateIndex = ALL_DATES.indexOf(p.proof_date);
+      assert.ok(dateIndex >= 0, 'notebook proof date inside Dec 23-29');
+      assert.equal(e.title, user.def.notebookTitles[dateIndex], `${user.def.displayName} ${p.proof_date} notebook title`);
       assert.equal(e.title, String(asRecord(p.phase_a_json)?.notebook_title ?? ''));
       statuses.push(`${e.title} [${e.status}]`);
     }
     console.log(`✓ Notebook ${user.def.displayName} (${userEntries.length}): ${statuses.join(' · ')}`);
   }
 
-  /* ---------- Share card + public landing ---------- */
-  const cards = await must<Array<{ id: string; proof_id: string; user_id: string; issue_no: number; proof_date: string; event_type: string; proof_score: number | string; card_quote: string; sharer_name: string; skill_name: string | null; streak: number; beat_k: number | null; beat_of: number | null }>>(
+  /* ---------- Share cards + public landing (2) ---------- */
+  const cards = await must<
+    Array<{
+      id: string;
+      proof_id: string;
+      user_id: string;
+      issue_no: number;
+      proof_date: string;
+      event_type: string;
+      proof_score: number | string;
+      card_quote: string;
+      sharer_name: string;
+      skill_name: string | null;
+      streak: number;
+      beat_k: number | null;
+      beat_of: number | null;
+    }>
+  >(
     'share cards',
-    admin.from('share_cards').select('id, proof_id, user_id, issue_no, proof_date, event_type, proof_score, card_quote, sharer_name, skill_name, streak, beat_k, beat_of').in('user_id', users.map((u) => u.userId)),
+    admin
+      .from('share_cards')
+      .select('id, proof_id, user_id, issue_no, proof_date, event_type, proof_score, card_quote, sharer_name, skill_name, streak, beat_k, beat_of')
+      .in('user_id', users.map((u) => u.userId)),
   );
-  assert.equal(cards.length, 1, 'exactly 1 share card for demo users');
-  const cardRow = cards[0];
+  assert.equal(cards.length, 2, 'exactly 2 share cards for demo users');
   const riyaDay2Proof = proofByUserDate.get(`${riya.userId}|2026-12-26`)!;
-  assert.equal(cardRow.proof_id, riyaDay2Proof.id, 'card belongs to Riya Day 2 (tricky_bit, 6.7)');
-  assert.equal(cardRow.user_id, riya.userId);
-  assert.match(cardRow.id, SHARE_CARD_ID_PATTERN);
-  assert.equal(cardRow.issue_no, 2);
-  assert.equal(cardRow.event_type, 'tricky_bit');
-  assert.equal(Number(cardRow.proof_score), 6.7);
-  assert.equal(cardRow.card_quote, RIYA_DAY2_QUOTE);
-  assert.equal(cardRow.sharer_name, 'Riya');
-  assert.equal(cardRow.skill_name, 'Guitar');
-  assert.equal(cardRow.streak, 2);
-  const publicCard = await getPublicShareCard(cardRow.id, admin);
-  assert.ok(publicCard, 'public share card must resolve');
-  assert.equal(publicCard!.cardId, cardRow.id);
-  assert.equal(publicCard!.quote, RIYA_DAY2_QUOTE);
-  assert.equal(publicCard!.sharerName, 'Riya');
-  assert.equal(publicCard!.skillName, 'Guitar');
-  assert.equal(publicCard!.proofScore, 6.7);
-  assert.equal(publicCard!.issueNo, 2);
-  assert.equal(publicCard!.event, 'tricky_bit');
-  assert.equal(publicCard!.capped, false);
-  assert.equal(publicCard!.isRescue, false);
-  assert.ok(publicCard!.practicePhotoUrl, 'public card must carry a signed practice photo URL');
-  assert.ok(publicCard!.practicePhotoUrl!.includes(PRACTICE_PHOTO_BUCKET) || publicCard!.practicePhotoUrl!.startsWith('http'), 'signed URL present');
-  const cardUrl = `${appUrl}${PAGES.share(cardRow.id)}`;
-  console.log(`✓ Share card: ${cardUrl} · cardId=${cardRow.id} · "Clean F chord today. My pinky still drags on the C change." · skill Guitar · streak 2 · beat ${cardRow.beat_k}/${cardRow.beat_of} · signed photo yes`);
+  const aishaDay2Proof = proofByUserDate.get(`${aisha.userId}|2026-12-26`)!;
+  const aishaDay2Quote = AISHA_DAY2_QUOTE;
+  const riyaCardRow = cards.find((c) => c.user_id === riya.userId);
+  const aishaCardRow = cards.find((c) => c.user_id === aisha.userId);
+  assert.ok(riyaCardRow, 'Riya share card exists');
+  assert.ok(aishaCardRow, 'Aisha share card exists');
+  assert.notEqual(riyaCardRow!.id, aishaCardRow!.id, 'two distinct card ids');
+  for (const row of [riyaCardRow!, aishaCardRow!]) {
+    assert.match(row.id, SHARE_CARD_ID_PATTERN);
+    assert.equal(row.proof_date, '2026-12-26');
+    assert.equal(row.issue_no, 2);
+    assert.equal(row.event_type, 'tricky_bit');
+    assert.equal(Number(row.proof_score), 6.7);
+    assert.equal(row.streak, 4, 'streak on Dec 26 includes Dec 23-26');
+    assert.equal(row.beat_k, 5, 'Riya/Aisha beat 5 of 7 crewmates on Dec 26');
+    assert.equal(row.beat_of, 7, 'crew size 8 => beat of 7');
+  }
+  assert.equal(riyaCardRow!.proof_id, riyaDay2Proof.id, 'Riya card belongs to Season Day 2 (tricky_bit, 6.7)');
+  assert.equal(riyaCardRow!.user_id, riya.userId);
+  assert.equal(riyaCardRow!.card_quote, RIYA_DAY2_QUOTE);
+  assert.equal(riyaCardRow!.sharer_name, 'Riya');
+  assert.equal(riyaCardRow!.skill_name, 'Guitar');
+  assert.equal(aishaCardRow!.proof_id, aishaDay2Proof.id, 'Aisha card belongs to Season Day 2 (tricky_bit, 6.7)');
+  assert.equal(aishaCardRow!.user_id, aisha.userId);
+  assert.equal(aishaCardRow!.card_quote, aishaDay2Quote);
+  assert.equal(aishaCardRow!.sharer_name, 'Aisha');
+  assert.equal(aishaCardRow!.skill_name, 'Python');
+
+  const riyaPublicCard = await getPublicShareCard(riyaCardRow!.id, admin);
+  assert.ok(riyaPublicCard, 'Riya public share card must resolve');
+  assert.equal(riyaPublicCard!.cardId, riyaCardRow!.id);
+  assert.equal(riyaPublicCard!.quote, RIYA_DAY2_QUOTE);
+  assert.equal(riyaPublicCard!.sharerName, 'Riya');
+  assert.equal(riyaPublicCard!.skillName, 'Guitar');
+  assert.equal(riyaPublicCard!.proofScore, 6.7);
+  assert.equal(riyaPublicCard!.issueNo, 2);
+  assert.equal(riyaPublicCard!.event, 'tricky_bit');
+  assert.equal(riyaPublicCard!.capped, false);
+  assert.equal(riyaPublicCard!.isRescue, false);
+  assert.ok(riyaPublicCard!.practicePhotoUrl, 'Riya public card must carry a signed practice photo URL');
+  assert.ok(riyaPublicCard!.practicePhotoUrl!.includes(PRACTICE_PHOTO_BUCKET) || riyaPublicCard!.practicePhotoUrl!.startsWith('http'), 'Riya signed URL present');
+
+  const aishaPublicCard = await getPublicShareCard(aishaCardRow!.id, admin);
+  assert.ok(aishaPublicCard, 'Aisha public share card must resolve');
+  assert.equal(aishaPublicCard!.cardId, aishaCardRow!.id);
+  assert.equal(aishaPublicCard!.quote, aishaDay2Quote);
+  assert.equal(aishaPublicCard!.sharerName, 'Aisha');
+  assert.equal(aishaPublicCard!.skillName, 'Python');
+  assert.equal(aishaPublicCard!.proofScore, 6.7);
+  assert.equal(aishaPublicCard!.issueNo, 2);
+  assert.equal(aishaPublicCard!.event, 'tricky_bit');
+  assert.equal(aishaPublicCard!.capped, false);
+  assert.equal(aishaPublicCard!.isRescue, false);
+  assert.ok(aishaPublicCard!.practicePhotoUrl, 'Aisha public card must carry a signed practice photo URL');
+  assert.ok(aishaPublicCard!.practicePhotoUrl!.includes(PRACTICE_PHOTO_BUCKET) || aishaPublicCard!.practicePhotoUrl!.startsWith('http'), 'Aisha signed URL present');
+
+  const riyaCardUrl = `${appUrl}${PAGES.share(riyaCardRow!.id)}`;
+  const aishaCardUrl = `${appUrl}${PAGES.share(aishaCardRow!.id)}`;
+  console.log(`✓ Share card 1 (Riya): ${riyaCardUrl} · cardId=${riyaCardRow!.id} · "${RIYA_DAY2_QUOTE}" · skill Guitar · streak 4 · beat ${riyaCardRow!.beat_k}/${riyaCardRow!.beat_of} · signed photo yes`);
+  console.log(`✓ Share card 2 (Aisha): ${aishaCardUrl} · cardId=${aishaCardRow!.id} · "${aishaDay2Quote}" · skill Python · streak 4 · beat ${aishaCardRow!.beat_k}/${aishaCardRow!.beat_of} · signed photo yes`);
 
   /* ---------- Witnesses / reactions / audio / storage ---------- */
   const proofIds = proofs.map((p) => p.id);
@@ -1097,38 +1353,45 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   const counterCount = (await must<Array<{ user_id: string }>>('upload counters', admin.from('upload_counters').select('user_id').in('user_id', users.map((u) => u.userId)))).length;
   assert.equal(counterCount, 0, 'no audio upload counters');
 
-  const riyaPhotoPaths = RIYA_PHOTO_DAYS.map((d) => {
-    const c = checkinByUserDate.get(`${riya.userId}|${SEASON_DATES[d]}`)!;
-    return practicePhotoPath(riya.userId, SEASON_DATES[d], c.id, 'jpg');
-  });
-  const riyaObjects = await listObjectsRecursive(admin, PRACTICE_PHOTO_BUCKET, riya.userId);
-  assert.equal(riyaObjects.length, riyaPhotoPaths.length, 'exactly Riya Day-2 & Day-5 practice photo objects exist');
-  for (const p of riyaPhotoPaths) assert.ok(riyaObjects.includes(p), `photo object exists: ${p}`);
-  for (const user of users.filter((u) => u.def.key !== 'riya')) {
-    assert.equal((await listObjectsRecursive(admin, PRACTICE_PHOTO_BUCKET, user.userId)).length, 0, `${user.def.displayName} has no photo objects`);
+  let totalPhotoObjects = 0;
+  for (const user of users) {
+    const expectedPaths = photoDatesFor(user.def.key).map((date) => {
+      const c = checkinByUserDate.get(`${user.userId}|${date}`)!;
+      return practicePhotoPath(user.userId, date, c.id, 'jpg');
+    });
+    const objects = await listObjectsRecursive(admin, PRACTICE_PHOTO_BUCKET, user.userId);
+    assert.equal(objects.length, expectedPaths.length, `${user.def.displayName} must have exactly ${expectedPaths.length} practice photo object(s)`);
+    for (const expectedPath of expectedPaths) assert.ok(objects.includes(expectedPath), `photo object exists: ${expectedPath}`);
+    totalPhotoObjects += objects.length;
   }
+  assert.equal(totalPhotoObjects, 18, 'exactly 18 practice photo objects across all 8 members');
   for (const bucket of CLEANUP_BUCKETS.filter((b) => b !== PRACTICE_PHOTO_BUCKET)) {
     for (const user of users) {
       assert.equal((await listObjectsRecursive(admin, bucket, user.userId)).length, 0, `${bucket} has no objects for ${user.def.displayName}`);
     }
   }
-  console.log(`✓ Storage: ${PRACTICE_PHOTO_BUCKET} has exactly ${riyaPhotoPaths.length} Riya objects (Day 2 & Day 5); no audio/TTS objects; no witnesses/reactions/upload counters`);
+  console.log('✓ Storage: practice-photos has exactly 18 objects across 8 members (Dec 24 + Dec 29 all; Dec 26 Riya + Aisha); no audio/TTS objects; no witnesses/reactions/upload counters');
 
   /* ---------- Live reads ---------- */
   const overview = await getCrewOverview(riya.userId, admin, now);
   assert.equal(overview.crew.name, CREW_NAME);
-  assert.equal(overview.crew.memberCount, 4);
+  assert.equal(overview.crew.id, crew.id);
+  assert.equal(crew.code, 'CREW26', 'Crew code is CREW26');
+  assert.equal(overview.crew.memberCount, 8);
   assert.equal(overview.crew.role, 'admin');
   assert.ok(overview.crew.invite && overview.crew.invite.url === `${appUrl}/join/${crew.code}`);
-  assert.equal(overview.members.length, 4);
+  assert.equal(overview.members.length, 8);
   assert.equal(overview.members.find((m) => m.isMe)?.displayName, 'Riya');
-  assert.deepEqual(overview.members.map((m) => m.displayName).sort(), ['Aisha', 'Riya', 'Rohan', 'Tanvi']);
-  const inSeasonNow = currentProofDay === vouchDate;
+  assert.deepEqual(
+    overview.members.map((m) => m.displayName).sort(),
+    ['Aisha', 'Arjun', 'Isha', 'Kabir', 'Meera', 'Riya', 'Rohan', 'Tanvi'].sort(),
+  );
+  assert.deepEqual(overview.members.filter((m) => m.role === 'admin').map((m) => m.displayName), ['Riya']);
   if (inSeasonNow) {
-    assert.equal(overview.feedLocked, false, 'Riya has submitted today → feed unlocked');
-    assert.equal(overview.feed?.length, 4, 'feed shows 4 current-day proofs');
+    assert.equal(overview.feedLocked, false, 'Riya has submitted today -> feed unlocked');
+    assert.equal(overview.feed?.length, 8, 'feed shows 8 current-day proofs');
     const tanviFeed = overview.feed?.find((item) => item.userId === tanvi.userId);
-    assert.ok(tanviFeed, 'Tanvi needs_witness proof is visible in today’s feed');
+    assert.ok(tanviFeed, 'Tanvi needs_witness proof is visible in today feed');
     assert.equal(tanviFeed!.status, 'needs_witness');
     assert.equal(tanviFeed!.proofScore, null);
     assert.equal(tanviFeed!.canVouch, true, 'Riya can Vouch for Tanvi');
@@ -1138,6 +1401,16 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     const riyaFeed = overview.feed?.find((item) => item.userId === riya.userId);
     assert.equal(riyaFeed?.isMe, true);
     assert.equal(riyaFeed?.status, 'scored');
+    const kabirFeed = overview.feed?.find((item) => item.userId === userByKey.get('kabir')!.userId);
+    assert.ok(kabirFeed, 'new member Kabir is visible in today feed');
+    assert.equal(kabirFeed!.skillName, 'Cooking');
+    for (const item of overview.feed ?? []) {
+      const user = users.find((u) => u.userId === item.userId)!;
+      if (photoDatesFor(user.def.key).includes(currentProofDay)) {
+        assert.ok(item.photoUrl, `${user.def.displayName} feed photo signed on ${currentProofDay}`);
+      }
+    }
+    assert.equal(overview.practiceFeed?.length ?? 0, 0, 'all today check-ins are represented by feed proofs (no duplicate practiceFeed rows)');
   } else {
     console.log(`  note: actual Proof Day ${currentProofDay} is not the seeded Vouch day ${vouchDate}; live feed/today board checks are limited.`);
   }
@@ -1160,16 +1433,21 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   assert.equal(skillDay5.stats.proofsFull, 5);
   assert.equal(skillDay5.stats.proofsRescue, 0);
   assert.equal(skillDay5.stats.totalMinutes, 120);
-  assert.equal(skillDay5.stats.currentStreak, 5);
+  assert.equal(skillDay5.stats.currentStreak, 7);
   assert.equal(skillDay5.stats.growthIndex, 0.5167);
   assert.equal(skillDay5.stats.consistency, 0.875);
-  assert.equal(skillDay5.practiceLog.length, 5);
-  assert.equal(skillDay5.notebook.length, 5);
+  assert.equal(skillDay5.practiceLog.length, 5, 'Season practice log stays 5 days (history excluded)');
+  assert.equal(skillDay5.notebook.length, 7, 'Notebook includes 2 history + 5 Season entries');
+  assert.ok(skillDay5.notebook.some((n) => n.title === 'First open-chord session before the Season'), 'history notebook entry visible');
   const photoLogs = skillDay5.practiceLog.filter((e) => e.photoUrl);
-  assert.equal(photoLogs.length, RIYA_PHOTO_DAYS.length, 'Day-2 and Day-5 logs carry signed photos');
+  assert.equal(photoLogs.length, 2, 'Season Day-2 and Day-5 logs carry signed photos');
   const day2Log = skillDay5.practiceLog.find((e) => e.proofDate === '2026-12-26')!;
   assert.ok(day2Log.photoUrl, 'Day-2 practice log photo URL is signed');
-  assert.equal(day2Log.shareCard?.cardId, cardRow.id, 'Day-2 log shows the share card');
+  assert.equal(day2Log.shareCard?.cardId, riyaCardRow!.id, 'Day-2 log shows the Riya share card');
+  const aishaSkillDay5 = await getSkillOverview(aisha.userId, admin, DAY5_NOW);
+  const aishaDay2Log = aishaSkillDay5.practiceLog.find((e) => e.proofDate === '2026-12-26')!;
+  assert.equal(aishaDay2Log.shareCard?.cardId, aishaCardRow!.id, 'Aisha Day-2 log shows the Aisha share card');
+  assert.ok(aishaDay2Log.photoUrl, 'Aisha Day-2 photo URL is signed');
   console.log(
     `\nLive getSkillOverview(Riya, as of 2026-12-29): quality ${skillDay5.stats.proofQuality} · growth ${skillDay5.stats.growthIndex} · consistency ${skillDay5.stats.consistency} · ` +
       `minutes ${skillDay5.stats.totalMinutes} · logs ${skillDay5.practiceLog.length} · notebook ${skillDay5.notebook.length} · signed photos ${photoLogs.length} (Day 2 & Day 5) · Day-2 card ${day2Log.shareCard?.cardId}`,
@@ -1182,7 +1460,7 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   assert.equal(boot.profile.ollieLang, OLLIE_LANG);
   assert.equal(boot.needsOnboarding, false);
   assert.equal(boot.crew?.name, CREW_NAME);
-  assert.equal(boot.crew?.memberCount, 4);
+  assert.equal(boot.crew?.memberCount, 8);
   assert.ok(boot.today, 'Today state present');
   assert.equal(boot.today?.skillName, 'Guitar');
   assert.equal(boot.skills?.length, 1);
@@ -1195,6 +1473,7 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     const b = await getBootstrap(user.userId, now, admin);
     assert.equal(b.needsOnboarding, false, `${user.def.displayName} onboarded`);
     assert.equal(b.crew?.name, CREW_NAME);
+    assert.equal(b.crew?.memberCount, 8);
     assert.ok(b.today, `${user.def.displayName} Today state`);
     assert.equal(b.today?.skillName, user.def.skill);
     if (user.def.key === 'tanvi' && currentProofDay === vouchDate) {
@@ -1203,17 +1482,18 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
     }
   }
   console.log(`Live getBootstrap(Riya, now): crew=${boot.crew?.name} (${boot.crew?.memberCount}) · needsOnboarding=${boot.needsOnboarding} · today.cta=${boot.today?.cta} · proof=${boot.today?.proof?.status} (${boot.today?.proof?.id}) · skills=${boot.skills?.length}`);
-  if (inSeasonNow) console.log('  All four accounts return a live Today state; Tanvi’s today.proof.status = needs_witness, cta = waiting_for_crewmate');
+  if (inSeasonNow) console.log("  All eight accounts return a live Today state; Tanvi's today.proof.status = needs_witness, cta = waiting_for_crewmate");
 
   /* ---------- Full-season worked example ---------- */
   const rows = await fullSeasonLeagueFromDb(admin, crew.id, users, 'treat-needs-as-vouched');
   console.log('');
   printLeagueRows(rows, 'Full-season worked example (DB rows, Tanvi needs_witness treated as Vouched; asOf 2026-12-29, includeAsOfDay=true):');
   assertWorkedExample(rows, 'final-state full-season worked example');
-  console.log('✓ Worked example exact: Aisha 85.3 (#1, Most Improved) · Rohan 78.5 (#2) · Tanvi 75.3 (#3) · Riya 69.5 (#4)');
+  console.log('✓ Worked example exact: Aisha 85.3 (#1, Most Improved) · Rohan 78.5 (#2) · Tanvi 75.3 (#3) · Riya 69.5 (#4) · Kabir 66.9 (#5) · Meera 66.4 (#6) · Arjun 65.0 (#7) · Isha 61.9 (#8)');
   const asIs = await fullSeasonLeagueFromDb(admin, crew.id, users, 'as-is');
   const tanviAsIs = asIs.find((r) => r.displayName === 'Tanvi')!;
-  console.log(`  Clean unvouched state: Tanvi is NOT yet credited for the pending proof (full-season League ${tanviAsIs.leagueScore ?? '—'}, proofs ${tanviAsIs.proofsCounted}) until a Crewmate Vouches`);
+  console.log(`  Clean unvouched state: Tanvi is NOT yet credited for the pending proof (full-season League ${tanviAsIs.leagueScore ?? '-'}, proofs ${tanviAsIs.proofsCounted}) until a Crewmate Vouches`);
+  console.log('  History days (Dec 23-24) stay outside the League; all Season League values above match the worked example.');
 
   /* ---------- Other data untouched ---------- */
   const demoEmails = new Set(DEMO.map((d) => d.email));
@@ -1223,24 +1503,27 @@ async function runFinal(admin: SupabaseClient): Promise<void> {
   const otherCrews = allCrews.filter((c) => c.id !== crew.id);
   assert.equal(allCrews.filter((c) => c.name === CREW_NAME).length, 1, 'exactly one Hostel Crew');
   assert.ok(allUsers.every((u) => demoIds.has(u.id) || !DEMO.some((d) => d.email === u.email)));
-  console.log(`\nOther data (not created by the seed): auth users=${otherUsers.length} · crews=${otherCrews.length} · demo rows are isolated to the four @elo.app emails and Crew ${crew.code}`);
+  console.log(`\nOther data (not created by the seed): auth users=${otherUsers.length} · crews=${otherCrews.length} · demo rows are isolated to the eight @elo.app emails and Crew ${crew.code}`);
 
   /* ---------- Summary ---------- */
   console.log('');
-  line('═');
+  line('=');
   console.log('FINAL DEMO STATE VERIFIED (clean, unvouched)');
-  line('═');
+  line('=');
   console.log(`Crew:        ${CREW_NAME} · code ${crew.code} · invite ${invite.url}`);
   console.log(`Primary login: riya.demo@elo.app / ${DEMO_PASSWORD}  (admin)`);
-  console.log(`Also:        aisha.demo@elo.app · rohan.demo@elo.app · tanvi.demo@elo.app (same password)`);
-  console.log(`Share card:  ${cardUrl}`);
-  console.log(`  cardId ${cardRow.id} · "${RIYA_DAY2_QUOTE}" · Guitar · 6.7/10 · streak 2 · beat ${cardRow.beat_k}/${cardRow.beat_of} · signed practice photo attached`);
+  console.log('Also:        aisha.demo@elo.app · rohan.demo@elo.app · tanvi.demo@elo.app · kabir.demo@elo.app · meera.demo@elo.app · arjun.demo@elo.app · isha.demo@elo.app (same password)');
+  console.log(`Share card 1 (Riya):  ${riyaCardUrl}`);
+  console.log(`  cardId ${riyaCardRow!.id} · "${RIYA_DAY2_QUOTE}" · Guitar · 6.7/10 · streak 4 · beat ${riyaCardRow!.beat_k}/${riyaCardRow!.beat_of} · signed practice photo attached`);
+  console.log(`Share card 2 (Aisha): ${aishaCardUrl}`);
+  console.log(`  cardId ${aishaCardRow!.id} · "${aishaDay2Quote}" · Python · 6.7/10 · streak 4 · beat ${aishaCardRow!.beat_k}/${aishaCardRow!.beat_of} · signed practice photo attached`);
   console.log(`Vouch demo:  Tanvi ${needsProof.proof_date} (${eventForProofDate(needsProof.proof_date)}) · proof ${needsProof.id}`);
   console.log(`  ${appUrl}${PAGES.vouch(needsProof.id)}`);
   console.log(`Riya Day-2 receipt: ${appUrl}${PAGES.receipt(riyaDay2Proof.id)}`);
-  console.log('Counts: 4 users · 1 crew (4 active) · 4 skills · 4 plans · 20 check-ins · 20 proofs (19 scored + 1 needs_witness) · 19 Notebook entries · 1 share card · 0 witnesses · 2 practice photos · 0 audio objects');
-  console.log('Next: bun scripts/verify-demo-seed.ts --vouch   → live Vouch as Riya, asserts Tanvi 75.3 and 85.3/78.5/75.3/69.5');
-  console.log('      bun scripts/seed-demo.ts --apply          → restore this clean unvouched state afterwards');
+  console.log('Counts: 8 users · 1 crew (8 active = 8/8) · 8 skills · 8 plans · 56 check-ins · 56 proofs (55 scored + 1 needs_witness) · 55 Notebook entries · 2 share cards · 0 witnesses · 18 practice photos · 0 audio objects');
+  console.log('Proof dates per member: 7 (2026-12-23, 24 history + 2026-12-25..29 Season 1); history excluded from League');
+  console.log('Next: bun scripts/verify-demo-seed.ts --vouch   -> live Vouch as Riya, asserts Tanvi 75.3 and all eight League rows');
+  console.log('      bun scripts/seed-demo.ts --apply          -> restore this clean unvouched state afterwards');
 }
 
 /* ------------------------------------------------------------------ */

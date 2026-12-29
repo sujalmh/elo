@@ -18,7 +18,7 @@ Built for the **Sarvam AI Year-End Hackathon 2026**, Track T4: Learn a New Skill
 
 ## Watch the demo
 
-https://github.com/user-attachments/assets/35959873-fb8e-4223-80f8-c842ab8acc8f
+https://github.com/user-attachments/assets/ea372c35-c46e-4fdb-bf84-9ec27bf85cbe
 
 Onboarding, practice, a voice proof, the Proof Card, Crew and Ollie in under 90 seconds. Prefer YouTube? [Watch the 1080p version](https://youtu.be/Ht_jIOx7erQ).
 

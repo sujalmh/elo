@@ -156,8 +156,8 @@ async function main(): Promise<void> {
       { python: t1Python?.plan, workout: t1Workout?.plan },
     );
     check(
-      sameDays(t1Python?.plan?.daysOfWeek, WEEKDAYS) && sameDays(t1Workout?.plan?.daysOfWeek, WEEKDAYS),
-      'turn1 initial days default to Mon-Fri',
+      sameDays(t1Python?.plan?.daysOfWeek, WEEKDAYS) && sameDays(t1Workout?.plan?.daysOfWeek, EVERY_DAY),
+      'turn1 initial days: Python weekdays, Workout every day (per-skill "daily")',
       { python: t1Python?.plan?.daysOfWeek, workout: t1Workout?.plan?.daysOfWeek },
     );
     check(

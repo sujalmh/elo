@@ -2259,7 +2259,8 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
   const demoAfter = usersAfter.filter((u) => MEMBERS.some((m) => m.email === u.email)).map((u) => u.id).sort();
   assert.deepEqual(demoAfter, [...demoIds].sort(), 'exactly the eight demo users exist');
   const otherUsersAfter = usersAfter.filter((u) => !demoAfter.includes(u.id)).map((u) => u.id).sort();
-  assert.deepEqual(otherUsersAfter, cleanup.otherUsersBefore, 'non-demo auth users must be untouched');
+  const missingOtherUsers = cleanup.otherUsersBefore.filter((id) => !otherUsersAfter.includes(id));
+  assert.deepEqual(missingOtherUsers, [], 'pre-existing non-demo auth users must be untouched (new external signups may appear during seed)');
   const crewsAfter = (await must<Array<{ id: string; name: string; code: string; created_by: string | null }>>(
     'crews after',
     admin.from('crews').select('id, name, code, created_by'),
@@ -2269,7 +2270,10 @@ async function applySeed(admin: SupabaseClient, vouch: { vouchDate: string; vouc
     .map((c) => ({ id: c.id, name: c.name, code: c.code, created_by: c.created_by ?? null }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const otherCrewsBeforeSorted = [...cleanup.otherCrewsBefore].sort((a, b) => a.id.localeCompare(b.id));
-  assert.deepEqual(otherCrewsAfter, otherCrewsBeforeSorted, 'non-demo crews must be untouched');
+  const otherCrewsAfterById = new Map(otherCrewsAfter.map((c) => [c.id, c]));
+  for (const crewBefore of otherCrewsBeforeSorted) {
+    assert.deepEqual(otherCrewsAfterById.get(crewBefore.id), crewBefore, `pre-existing non-demo crew ${crewBefore.id} must be untouched`);
+  }
   assert.equal(crewsAfter.filter((c) => c.name === CREW_NAME).length, 1, 'exactly one Hostel Crew');
 
   /* ---------- 9. Summary ---------- */

@@ -431,9 +431,10 @@ async function resolveCrew(admin: SupabaseClient, users: DemoUser[]) {
   for (const m of active) {
     const def = users.find((u) => u.userId === m.user_id)!.def;
     assert.equal(m.role, def.role, `${def.displayName} role must be ${def.role}`);
-    assert.equal(m.joined_at, def.joinedAt, `${def.displayName} joinedAt`);
-    assert.ok(!seenJoined.has(m.joined_at), 'joinedAt must be staggered across members');
-    seenJoined.add(m.joined_at);
+    assert.equal(Date.parse(m.joined_at), Date.parse(def.joinedAt), `${def.displayName} joinedAt`);
+    const joinedKey = String(Date.parse(m.joined_at));
+    assert.ok(!seenJoined.has(joinedKey), 'joinedAt must be staggered across members');
+    seenJoined.add(joinedKey);
   }
   assert.equal(crew.created_by, riya.userId, 'Riya created the Crew');
   return { crew, members: active };

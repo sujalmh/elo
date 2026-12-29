@@ -521,6 +521,19 @@ export function focusIdeasPrompt(skillName: string): string {
 }
 
 /**
+ * Rotate ladder can-dos so repeated "Ask Ollie for ideas" taps surface a fresh spread.
+ * Pure: returns a new array, normalises negative/fractional offsets, and leaves the input untouched.
+ */
+export function rotatedFocusCanDos(canDos: string[], offset: number): string[] {
+  const items = Array.isArray(canDos) ? [...canDos] : [];
+  if (items.length <= 1) return items;
+  const step = Number.isFinite(offset) ? Math.trunc(offset) : 0;
+  const shift = ((step % items.length) + items.length) % items.length;
+  if (shift === 0) return items;
+  return [...items.slice(shift), ...items.slice(0, shift)];
+}
+
+/**
  * Turns an Ollie chat reply + suggestions into up to 3 varied, tappable focus ideas.
  * Numbered/bulleted lines in the reply win; otherwise short suggestions; if Ollie is
  * unavailable or terse, spreads picks across the ladder. Ideas that echo `currentFocus`
@@ -610,6 +623,7 @@ function splitIdeaSentences(line: string): string[] {
 /** Slightly warmer copy for a chat error, keeping rate-limit guidance from the server. */
 export function ollieErrorReply(message?: string | null): string {
   const clean = (message ?? '').trim();
+  if (/today[’']?s .*limit|daily limit|try again tomorrow/i.test(clean)) return clean;
   if (/too many|rate/i.test(clean)) return 'Too many requests. Try again shortly.';
   if (/credits|unavailable/i.test(clean)) return 'Voice unavailable. Try again or type.';
   return clean.length > 0 && clean.length <= 160 ? clean : OLLIE_ERROR_LINE;

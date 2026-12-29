@@ -323,10 +323,11 @@ export function getOllieBrief(): Promise<OllieBriefResponse> {
   return apiRequest<OllieBriefResponse>(API.ollie.brief, { timeoutMs: 25_000 });
 }
 
-/** POST /api/voice/transcribe - Saaras STT for a short Ollie voice message (multipart `audio`). */
+/** POST /api/voice/transcribe - Saaras STT for a short Ollie voice message (multipart `audio` + `durationMs`). */
 export function transcribeVoice(audio: RecordedAudio): Promise<VoiceTranscribeResponse> {
   const form = new FormData();
   form.append('audio', audioPart(audio));
+  form.append('durationMs', String(Math.max(0, Math.round(audio.durationMs))));
   return apiRequest<VoiceTranscribeResponse>(API.voice.transcribe, {
     method: 'POST',
     form,

@@ -265,7 +265,7 @@ export function LogPracticeSheet({
     let cancelled = false;
     const lookup = (async (): Promise<string | null> => {
       try {
-        const res = await fetch(`${API.readingOverview}?skillId=${encodeURIComponent(skill.id)}`, {
+        const res = await fetch(`${API.readingOverview}?skillId=${encodeURIComponent(skill.id)}&recommendations=0`, {
           credentials: 'same-origin',
           cache: 'no-store',
           signal: controller.signal,

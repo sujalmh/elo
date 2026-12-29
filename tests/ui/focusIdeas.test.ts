@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   extractFocusIdeas,
   focusIdeasPrompt,
+  ollieErrorReply,
+  rotatedFocusCanDos,
 } from '../../mobile/src/lib/ollie';
 
 const LADDER = [
@@ -85,5 +87,46 @@ describe('extractFocusIdeas quality filters', () => {
     const ideas = extractFocusIdeas(reply, ['Add a strum variation'], LADDER, CURRENT);
     expect(ideas.some((idea) => /ten slow breaths/i.test(idea))).toBe(false);
     expect(ideas[0]).toBe('Add a strum variation');
+  });
+});
+
+describe('rotatedFocusCanDos', () => {
+  it('rotates without mutating the input and normalises offsets', () => {
+    const canDos = ['a', 'b', 'c', 'd'];
+    expect(rotatedFocusCanDos(canDos, 0)).toEqual(['a', 'b', 'c', 'd']);
+    expect(rotatedFocusCanDos(canDos, 1)).toEqual(['b', 'c', 'd', 'a']);
+    expect(rotatedFocusCanDos(canDos, -1)).toEqual(['d', 'a', 'b', 'c']);
+    expect(rotatedFocusCanDos(canDos, 6)).toEqual(['c', 'd', 'a', 'b']);
+    expect(rotatedFocusCanDos(canDos, 1.9)).toEqual(['b', 'c', 'd', 'a']);
+    expect(canDos).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('handles empty and single-item ladders', () => {
+    expect(rotatedFocusCanDos([], 3)).toEqual([]);
+    expect(rotatedFocusCanDos(['Only one'], 3)).toEqual(['Only one']);
+    expect(rotatedFocusCanDos(['Only one'], Number.NaN)).toEqual(['Only one']);
+  });
+
+  it('gives consecutive taps a different spread of ladder picks', () => {
+    const ladder = [
+      'Hold the guitar correctly and name its parts.',
+      'Play open strings with a steady downstroke.',
+      'Tune your guitar with a tuner or reference pitch.',
+      'Strum four downstrokes on each open string.',
+      'Change chords cleanly without looking.',
+      'Play a full chord progression slowly.',
+    ];
+    const first = extractFocusIdeas('', [], rotatedFocusCanDos(ladder, 1), ladder[0]);
+    const second = extractFocusIdeas('', [], rotatedFocusCanDos(ladder, 2), ladder[0]);
+    expect(first).toHaveLength(3);
+    expect(second).toHaveLength(3);
+    expect(second).not.toEqual(first);
+  });
+});
+
+describe('ollieErrorReply', () => {
+  it('passes daily-limit guard messages through unchanged', () => {
+    const message = "You've reached today's Ollie limit. Try again tomorrow.";
+    expect(ollieErrorReply(message)).toBe(message);
   });
 });

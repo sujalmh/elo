@@ -10,7 +10,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/state/auth';
 import { useSkillOverview } from '@/state/skillOverview';
 import { errorMessage } from '@/api/client';
-import { ollieChat, selectSkill, updateSkillFocus } from '@/api/endpoints';
+import { selectSkill, updateSkillFocus } from '@/api/endpoints';
 import { colors, fonts, layout, shadows } from '@/theme/tokens';
 import {
   Btn,
@@ -26,8 +26,7 @@ import {
 } from '@/components/ui';
 import { CheckIcon, LeafCheck } from '@/components/icons';
 import { OllieStamp } from '@/components/painted/Ollie';
-import { FluidBars, SkeletonPulse, ThinkingOrbit } from '@/components/painted/Motion';
-import { extractFocusIdeas, focusIdeasPrompt } from '@/lib/ollie';
+import { extractFocusIdeas, rotatedFocusCanDos } from '@/lib/ollie';
 import { rebaseTwoMinPlan } from '@/lib/twoMinPlan';
 
 export default function SkillFocusScreen() {
@@ -44,8 +43,8 @@ export default function SkillFocusScreen() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const [focusIdeas, setFocusIdeas] = useState<string[]>([]);
-  const [focusIdeasBusy, setFocusIdeasBusy] = useState(false);
   const [focusIdeasError, setFocusIdeasError] = useState<string | null>(null);
+  const focusIdeasTapRef = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -145,35 +144,22 @@ export default function SkillFocusScreen() {
     }
   };
 
-  const askOllieForFocusIdeas = async () => {
-    if (!overview || focusIdeasBusy) return;
-    setFocusIdeasError(null);
-    setFocusIdeas([]);
-    setFocusIdeasBusy(true);
+  const askOllieForFocusIdeas = () => {
+    if (!overview) return;
     const skillForIdeas = overview.skill;
     const canDos = skillForIdeas.ladder.levels.flatMap((level) => level.canDo);
-    try {
-      const res = await ollieChat({
-        surface: 'coach',
-        skillId: skillForIdeas.id,
-        skipAudio: true,
-        messages: [{ role: 'user', content: focusIdeasPrompt(skillForIdeas.name) }],
-      });
-      const ideas = extractFocusIdeas(res.reply, res.suggestions, canDos, skillForIdeas.focusMilestone);
-      setFocusIdeas(ideas);
-      if (ideas.length === 0) {
-        setFocusIdeasError("Couldn't load ideas. Try again.");
-      }
-    } catch (err) {
-      // Keep the ideas useful offline: varied ladder picks (never the current focus).
-      const fallback = extractFocusIdeas('', [], canDos, skillForIdeas.focusMilestone);
-      setFocusIdeas(fallback);
-      setFocusIdeasError(
-        fallback.length > 0 ? 'Offline. Showing ladder picks.' : errorMessage(err),
-      );
-    } finally {
-      setFocusIdeasBusy(false);
-    }
+    focusIdeasTapRef.current += 1;
+    const offset = focusIdeasTapRef.current;
+    /* Local only: rotate the ladder by the tap count so each tap surfaces a fresh spread,
+       never the current focus. */
+    const ideas = extractFocusIdeas(
+      '',
+      [],
+      rotatedFocusCanDos(canDos, offset),
+      skillForIdeas.focusMilestone,
+    );
+    setFocusIdeas(ideas);
+    setFocusIdeasError(ideas.length === 0 ? "Couldn't load ideas. Try again." : null);
   };
 
   if (!overview && loadState !== 'error') {
@@ -283,45 +269,14 @@ export default function SkillFocusScreen() {
         testID="skill-focus-ideas"
         accessibilityRole="button"
         accessibilityLabel="Ask Ollie for focus ideas"
-        onPress={() => void askOllieForFocusIdeas()}
-        disabled={focusIdeasBusy}
+        onPress={askOllieForFocusIdeas}
         style={({ pressed }) => [styles.ideasBtn, pressed && { opacity: 0.88 }]}
       >
         <View style={styles.ideasOrb}>
           <OllieStamp size={27} />
         </View>
-        <Text style={styles.ideasBtnTitle}>
-          {focusIdeasBusy ? 'Asking Ollie…' : 'Ask Ollie for ideas'}
-        </Text>
-        {focusIdeasBusy ? (
-          <ThinkingOrbit size={24} color={colors.vermilion} accent={colors.marigold} />
-        ) : null}
+        <Text style={styles.ideasBtnTitle}>Ask Ollie for ideas</Text>
       </Pressable>
-      {focusIdeasBusy ? (
-        <View style={styles.ideasLoading} testID="skill-focus-ideas-loading">
-          <View style={styles.ideasLoadingHead}>
-            <ThinkingOrbit size={22} color={colors.vermilion} accent={colors.marigold} />
-            <View style={styles.flex}>
-              <Text style={styles.ideasLoadingTitle}>Drafting three ideas…</Text>
-            </View>
-            <FluidBars
-              active
-              bars={8}
-              height={18}
-              barWidth={2.5}
-              gap={2}
-              color={colors.inkMuted}
-              activeColor={colors.vermilion}
-              seed={11}
-            />
-          </View>
-          <SkeletonPulse style={styles.ideasSkeletonWrap}>
-            <View style={[styles.ideaSkeleton, { width: '94%' }]} />
-            <View style={[styles.ideaSkeleton, { width: '86%' }]} />
-            <View style={[styles.ideaSkeleton, { width: '90%' }]} />
-          </SkeletonPulse>
-        </View>
-      ) : null}
       {focusIdeasError ? (
         <Txt variant="small" color={colors.vermilionDeep} style={{ marginTop: 6 }}>
           {focusIdeasError}
@@ -549,17 +504,4 @@ const styles = StyleSheet.create({
   },
   ideaNumText: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.white },
   ideaPlus: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 20, color: colors.indigoDeep },
-  ideasLoading: {
-    marginTop: 8,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
-    borderRadius: 14,
-    backgroundColor: colors.paper,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-  },
-  ideasLoadingHead: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  ideasLoadingTitle: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 17, color: colors.ink },
-  ideasSkeletonWrap: { marginTop: 10, gap: 6 },
-  ideaSkeleton: { height: 34, borderRadius: 11, backgroundColor: 'rgba(27,26,47,0.12)' },
 });

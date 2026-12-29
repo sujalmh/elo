@@ -252,6 +252,7 @@ export function OllieAnswerScreen({
         if (kind === 'voice' && recorder.clip) {
           const form = new FormData();
           form.append('audio', recorder.clip.blob, `answer${extensionForAudioMime(recorder.clip.mime)}`);
+          form.append('durationMs', String(Math.max(0, Math.round(recorder.clip.durationMs))));
           res = await fetch(API.proofs.answer(proofId), {
             method: 'POST',
             credentials: 'same-origin',

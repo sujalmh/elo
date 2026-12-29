@@ -385,6 +385,7 @@ export function RecorderScreen({
   const [recallNotice, setRecallNotice] = useState<string | null>(null);
   const [recallAcked, setRecallAcked] = useState(false);
   const idempotencyRef = useRef<string | null>(null);
+  const submittedRef = useRef(false);
   const takeBoxRef = useRef<HTMLDivElement | null>(null);
 
   const storageKey = draftKey(checkinId);
@@ -579,6 +580,7 @@ export function RecorderScreen({
   useEffect(() => {
     if (!typedMode) return undefined;
     const handle = window.setTimeout(() => {
+      if (submittedRef.current) return;
       if (typedText.trim().length > 0) {
         void saveDraft(storageKey, {
           kind: 'typed',
@@ -671,7 +673,15 @@ export function RecorderScreen({
       setSubmitError(NETWORK_ERROR);
       return false;
     }
+    submittedRef.current = true;
     await deleteDraft(storageKey);
+    /* Clear the take/player and typed draft state before navigating so a pending debounce
+       cannot re-save the submitted draft and the audio element stops playback. */
+    reset();
+    setTypedText('');
+    setTypedMode(false);
+    setRecovery(null);
+    idempotencyRef.current = null;
     if (data.outcome === 'awaiting_answer') {
       const answerPath = data.next?.answerPath;
       const target =

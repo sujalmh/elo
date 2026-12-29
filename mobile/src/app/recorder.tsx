@@ -498,11 +498,18 @@ export default function RecorderScreen() {
   };
 
   const routeAfterSubmit = (res: ProofSubmitResponse) => {
-    if (res.outcome === 'awaiting_answer') {
-      router.replace(`/ollie/${encodeURIComponent(res.proof.id)}` as never);
-    } else {
-      router.replace(`/receipt/${encodeURIComponent(res.receipt.proof.id)}` as never);
-    }
+    const target =
+      res.outcome === 'awaiting_answer'
+        ? `/ollie/${encodeURIComponent(res.proof.id)}`
+        : `/receipt/${encodeURIComponent(res.receipt.proof.id)}`;
+    /* Typed proofs resolve straight to the receipt; clear local take/player state first. */
+    voice.stop();
+    setTake(null);
+    setTypedText('');
+    setTypedMode(false);
+    setSubmitError(null);
+    setPhase('idle');
+    router.replace(target as never);
   };
 
   const submitVoice = async () => {

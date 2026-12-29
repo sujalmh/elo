@@ -254,11 +254,19 @@ export default function OnboardingScreen() {
       messagesRef.current = withReply;
       setMessages(withReply);
       setSuggestions(fallbackSuggestions(fallback.added, fallback.proposal.skills.length));
-      setFallbackNote(
-        isApiError(err) && err.code === 'rate_limited'
-          ? 'Ollie is busy. Try again.'
-          : "Ollie's voice is offline.",
-      );
+      let note = "Ollie's voice is offline.";
+      if (isApiError(err)) {
+        if (
+          err.code === 'user_quota_guard' ||
+          err.code === 'user_budget_guard' ||
+          err.code === 'budget_guard'
+        ) {
+          note = ollieErrorReply(err.message);
+        } else if (err.code === 'rate_limited') {
+          note = 'Ollie is busy. Try again.';
+        }
+      }
+      setFallbackNote(note);
     } finally {
       sendingRef.current = false;
       setSending(false);

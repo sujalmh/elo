@@ -85,9 +85,11 @@ export function useVoiceCapture({
       }
       let text = '';
       let ok = false;
+      let serverError: string | null = null;
       try {
         const form = new FormData();
         form.append('audio', clip.blob, `ollie${extensionForAudioMime(clip.mime)}`);
+        form.append('durationMs', String(Math.max(0, Math.round(clip.durationMs))));
         if (languageRef.current && languageRef.current !== 'auto') {
           form.append('languageCode', languageRef.current);
         }
@@ -101,6 +103,15 @@ export function useVoiceCapture({
           body = await res.json();
         } catch {
           body = null;
+        }
+        if (!res.ok && body && typeof body === 'object') {
+          const error = (body as { error?: unknown }).error;
+          if (error && typeof error === 'object') {
+            const message = (error as { message?: unknown }).message;
+            if (typeof message === 'string' && message.trim() !== '') {
+              serverError = message.trim();
+            }
+          }
         }
         if (res.ok && body && typeof body === 'object') {
           const candidate = (body as { text?: unknown }).text;
@@ -116,7 +127,7 @@ export function useVoiceCapture({
       if (ok) {
         onTextRef.current(text);
       } else {
-        fail(FRIENDLY_VOICE_ERROR);
+        fail(serverError ?? FRIENDLY_VOICE_ERROR);
       }
       // Release the clip (and revoke its object URL) after the upload settles.
       // reset() is cleared only if no upload error was recorded — so keep errors in uploadError.

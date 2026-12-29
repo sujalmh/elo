@@ -91,6 +91,14 @@ function cleanSuggestions(value: unknown): string[] {
   return out;
 }
 
+function readOllieErrorMessage(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const error = (body as { error?: unknown }).error;
+  if (!error || typeof error !== 'object') return null;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === 'string' && message.trim() !== '' ? message.trim() : null;
+}
+
 /**
  * Shared chat thread logic for Ollie (onboarding inline chat + global sheet):
  * appends the user turn, POSTs `/api/ollie/chat`, appends the reply, updates
@@ -152,7 +160,7 @@ export function useOllieThread(options: UseOllieThreadOptions): OllieThreadApi {
   }, []);
 
   const runFallback = useCallback(
-    (text: string, history: ThreadMessage[]): boolean => {
+    (text: string, history: ThreadMessage[], note?: string | null): boolean => {
       const fallback = onFallbackRef.current;
       if (!fallback) return false;
       let result: OllieFallbackResult | null = null;
@@ -169,6 +177,7 @@ export function useOllieThread(options: UseOllieThreadOptions): OllieThreadApi {
       const nextMessages: ThreadMessage[] = [
         ...history,
         { role: 'assistant', content: result.reply || OLLIE_CHAT_ERROR_LINE, audioUrl: null },
+        ...(note ? [{ role: 'assistant' as const, content: note, audioUrl: null }] : []),
       ];
       messagesRef.current = nextMessages;
       if (mountedRef.current) {
@@ -235,11 +244,12 @@ export function useOllieThread(options: UseOllieThreadOptions): OllieThreadApi {
 
         if (!res.ok || !isChatResponsePayload(body)) {
           if (!mountedRef.current) return;
-          if (!runFallback(text, history)) {
+          const serverMessage = !res.ok ? readOllieErrorMessage(body) : null;
+          if (!runFallback(text, history, serverMessage)) {
             const next: ThreadMessage[] = [
-            ...history,
-            { role: 'assistant', content: OLLIE_CHAT_ERROR_LINE, audioUrl: null },
-          ];
+              ...history,
+              { role: 'assistant', content: serverMessage ?? OLLIE_CHAT_ERROR_LINE, audioUrl: null },
+            ];
             messagesRef.current = next;
             setMessages(next);
           }

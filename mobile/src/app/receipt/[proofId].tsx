@@ -73,47 +73,58 @@ const CHECK_LABELS: Record<CheckKey, string> = {
 /* ------------------------------------------------------------------ */
 
 /**
- * Ollie's take, spoken by Bulbul: fetches /api/ollie/speak once, auto-plays once when the
- * voice arrives, and stays replayable ("Hear Ollie again" / "Stop Ollie").
+ * Ollie's take, spoken by Bulbul: looks up /api/ollie/speak only when tapped, auto-plays
+ * once when the voice arrives, and stays replayable ("Hear Ollie again" / "Stop Ollie").
  */
 function HearOllieButton({ text }: { text: string }) {
   const voice = useOllieVoice();
   const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const autoRef = useRef(false);
-  const [retryNonce, setRetryNonce] = useState(0);
+  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  const mountedRef = useRef(true);
+  const requestRef = useRef(0);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await speakOllie(text);
-        if (!alive) return;
-        const next = res?.audioUrl ?? null;
-        if (!next) {
-          setState('unavailable');
-          return;
-        }
-        setUrl(next);
-        setState('ready');
-      } catch {
-        if (alive) setState('unavailable');
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      requestRef.current += 1;
+    },
+    [],
+  );
+
+  const findAndPlay = useCallback(async () => {
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
+    setUrl(null);
+    setState('loading');
+    try {
+      const res = await speakOllie(text);
+      if (!mountedRef.current || requestRef.current !== requestId) return;
+      const next = res?.audioUrl ?? null;
+      if (!next) {
+        setState('unavailable');
+        return;
       }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [text, retryNonce]);
-
-  // Auto-play Ollie's take once, as soon as his voice is ready.
-  useEffect(() => {
-    if (!url || autoRef.current) return;
-    autoRef.current = true;
-    voice.play(url);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+      setUrl(next);
+      setState('ready');
+      voice.play(next);
+    } catch {
+      if (!mountedRef.current || requestRef.current !== requestId) return;
+      setUrl(null);
+      setState('unavailable');
+    }
+  }, [text, voice]);
 
   const speaking = Boolean(url && voice.currentUrl === url && voice.speaking);
+
+  const handlePress = () => {
+    if (state === 'loading') return;
+    if (state === 'ready' && url) {
+      if (speaking) voice.stop();
+      else voice.play(url);
+      return;
+    }
+    void findAndPlay();
+  };
 
   return (
     <View>
@@ -122,25 +133,16 @@ function HearOllieButton({ text }: { text: string }) {
         label={
           state === 'loading'
             ? 'Finding Ollie’s voice…'
-            : state === 'unavailable'
-              ? 'Hear Ollie'
-              : speaking
+            : state === 'ready'
+              ? speaking
                 ? 'Stop Ollie'
                 : 'Hear Ollie again'
+              : 'Hear Ollie'
         }
         variant="secondary"
         size="md"
         loading={state === 'loading'}
-        onPress={() => {
-          if (state === 'unavailable') {
-            setState('loading');
-            setRetryNonce((n) => n + 1);
-            return;
-          }
-          if (state !== 'ready' || !url) return;
-          if (speaking) voice.stop();
-          else voice.play(url);
-        }}
+        onPress={handlePress}
         icon={<VolumeIcon size={18} />}
       />
       {state === 'unavailable' ? (

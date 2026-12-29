@@ -31,6 +31,7 @@ import { FieldDecor, FieldFoot } from '@/components/painted/Scenes';
 import { Wordmark } from '@/components/painted/Wordmark';
 import { PlayingCardDeck } from '@/components/deck/PlayingCardDeck';
 import { WeekStatusStrip } from '@/components/today/WeekStatusStrip';
+import { EloWeekStrip } from '@/components/proof/EloWeekStrip';
 import { CrewUpdateDeck } from '@/components/crew/CrewUpdateDeck';
 import { CrewPersonSheet } from '@/components/crew/CrewPersonSheet';
 import {
@@ -444,6 +445,15 @@ export default function TodayScreen() {
                 const pending = pendingSelectId === skill.id;
                 const eloValue = eloRatingOrStart(skill.elo?.rating);
                 const eloRank = skill.elo?.rank ?? null;
+                const rawEloDelta = skill.elo?.delta;
+                const eloDelta =
+                  typeof rawEloDelta === 'number' && Number.isFinite(rawEloDelta) && rawEloDelta !== 0
+                    ? (() => {
+                        const tidy = Math.round(rawEloDelta * 10) / 10;
+                        const abs = Number.isInteger(tidy) ? String(Math.abs(tidy)) : Math.abs(tidy).toFixed(1);
+                        return tidy > 0 ? `+${abs}` : `\u2212${abs}`;
+                      })()
+                    : null;
                 const isRestCard =
                   !skill.scheduledToday && !skill.todayCheckinId && !skill.todayHasProof;
                 const statusLabel = showActive
@@ -515,7 +525,16 @@ export default function TodayScreen() {
                         <ChevronRightIcon size={22} color={colors.ink} />
                       </PressBounce>
 
-                      <WeekStatusStrip skill={skill} proofDate={today.proofDate} tint={visual.soft} />
+                      {skill.eloWeek && skill.eloWeek.length === 7 ? (
+                        <EloWeekStrip
+                          week={skill.eloWeek}
+                          tint={visual.soft}
+                          compact
+                          testID={`today-elo-${skill.id}`}
+                        />
+                      ) : (
+                        <WeekStatusStrip skill={skill} proofDate={today.proofDate} tint={visual.soft} />
+                      )}
 
                       <View style={styles.skillBody}>
                         <View style={styles.miniRow}>
@@ -547,6 +566,17 @@ export default function TodayScreen() {
                             <View style={styles.miniValRow}>
                               <Text style={styles.miniValue}>{eloValue}</Text>
                               <Text style={styles.miniUnit}>{eloRank != null ? `#${eloRank}` : 'Elo'}</Text>
+                              {eloDelta ? (
+                                <Text
+                                  testID={showActive ? 'today-elo-delta' : undefined}
+                                  style={[
+                                    styles.miniDelta,
+                                    rawEloDelta != null && rawEloDelta < 0 ? styles.miniDeltaDown : null,
+                                  ]}
+                                >
+                                  {eloDelta}
+                                </Text>
+                              ) : null}
                             </View>
                           </View>
                         </View>
@@ -792,6 +822,15 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   miniUnit: { fontFamily: fonts.semibold, fontSize: 11.5, lineHeight: 15, color: colors.inkSoft },
+  miniDelta: {
+    marginLeft: 'auto',
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    lineHeight: 15,
+    color: colors.leafDeep,
+    fontVariant: ['tabular-nums'],
+  },
+  miniDeltaDown: { color: colors.vermilionDeep },
   statusSlot: {
     height: 20,
     marginTop: 4,

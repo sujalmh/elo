@@ -21,6 +21,7 @@ import {
   CHECK_KEYS,
   MAX_CUSTOM_QUOTE_CHARS,
   type CheckKey,
+  type EloCardSummary,
   type ProofGrid,
   type ProofStatus,
   type ReceiptResponse,
@@ -46,8 +47,10 @@ import { CheckIcon, LeafCheck, MicIcon, OwlMark, VolumeIcon } from '@/components
 import { LaunchScreen } from '@/components/LaunchScreen';
 import { OllieStamp } from '@/components/painted/Ollie';
 import { Wordmark } from '@/components/painted/Wordmark';
-import { Barcode, Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
+import { RepoQr } from '@/components/painted/RepoQr';
+import { Flame, GemToken, Sunburst, WaxSeal, type GemValue } from '@/components/painted/Motifs';
 import { ConfettiBurst, CountUp, PopIn, Reveal, StampIn } from '@/components/painted/Motion';
+import { EloWeekStrip } from '@/components/proof/EloWeekStrip';
 import { eventLabel, proofFailureReason } from '@/lib/format';
 
 const PRACTICE_PLACEHOLDER = require('../../../assets/art/practice-placeholder.jpg');
@@ -176,6 +179,7 @@ interface PreviewCardProps {
   photoUrl?: string | null;
   compact?: boolean;
   dayNo?: number | null;
+  elo?: EloCardSummary | null;
 }
 
 /**
@@ -203,6 +207,7 @@ function PaintedProofCard(props: PreviewCardProps) {
     photoUrl,
     compact = false,
     dayNo,
+    elo = null,
   } = props;
   const animate = !compact;
   const [burst, setBurst] = useState(0);
@@ -322,7 +327,17 @@ function PaintedProofCard(props: PreviewCardProps) {
         </View>
       ) : null}
 
-      {/* Footer: owl stamp, issued line, barcode */}
+      {elo && elo.week.length === 7 ? (
+        <EloWeekStrip
+          week={elo.week}
+          rating={elo.rating}
+          todayDelta={elo.todayDelta}
+          label="Daily Elo"
+          testID={compact ? 'share-elo-strip' : 'receipt-elo-strip'}
+        />
+      ) : null}
+
+      {/* Footer: owl stamp, issued line, repo QR */}
       <View style={styles.cardFoot}>
         <OllieStamp size={compact ? 30 : 38} />
         <View style={styles.flex}>
@@ -334,7 +349,7 @@ function PaintedProofCard(props: PreviewCardProps) {
             {beat ? ` · Beat ${beat.k} of ${beat.of}` : ''}
           </Text>
         </View>
-        <Barcode width={compact ? 64 : 78} height={26} seed={`${sharerName}-${issueNo}-${score}`} />
+        <RepoQr size={compact ? 44 : 54} />
       </View>
       <View style={styles.streakFoot}>
         <Flame size={13} color={colors.marigold} inner={colors.marigoldLight} />
@@ -344,6 +359,9 @@ function PaintedProofCard(props: PreviewCardProps) {
             {url.replace(/^https?:\/\//, '')}
           </Text>
         ) : null}
+      </View>
+      <View style={styles.cardBrandRow}>
+        <Wordmark size={compact ? 20 : 23} color={colors.ink} dot={colors.marigold} />
       </View>
 
       {animate ? (
@@ -783,6 +801,7 @@ export default function ReceiptScreen() {
         url={card?.url ?? null}
         photoUrl={receipt.practicePhotoUrl ?? null}
         dayNo={tracker.seasonDay}
+        elo={receipt.elo ?? card?.preview.elo ?? null}
       />
 
       {/* Tracker strip: plain marks, no pills */}
@@ -1013,11 +1032,8 @@ export default function ReceiptScreen() {
             url={card?.url ?? null}
             photoUrl={receipt.practicePhotoUrl ?? null}
             dayNo={tracker.seasonDay}
+            elo={receipt.elo ?? card?.preview.elo ?? null}
           />
-          <View testID="share-watermark" style={styles.shareWatermark}>
-            <Wordmark size={25} color={colors.ink} dot={colors.marigold} />
-            <Text style={styles.shareWatermarkLink}>elo-lyart-ten.vercel.app</Text>
-          </View>
         </View>
 
         <Txt variant="label" style={{ marginTop: 16, marginBottom: 8 }}>
@@ -1318,6 +1334,10 @@ const styles = StyleSheet.create({
     color: colors.indigo,
     marginLeft: 'auto',
     maxWidth: 160,
+  },
+  cardBrandRow: {
+    alignItems: 'center',
+    marginTop: 10,
   },
   burstOrigin: { position: 'absolute', top: 66, right: 34, width: 1, height: 1 },
 

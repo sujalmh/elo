@@ -426,6 +426,23 @@ export interface SkillElo {
   proofsRated?: number;
 }
 
+/** One day of the daily Elo strip: signed rating change for scored proof days. */
+export type EloWeekState = 'rated' | 'flat' | 'today' | 'missed' | 'rest' | 'upcoming';
+
+export interface EloWeekDay {
+  dayIndex: number;
+  state: EloWeekState;
+  delta: number | null;
+  today?: boolean;
+}
+
+/** Skill Elo summary on Proof Cards: rating, today's change and Mon to Sun deltas. */
+export interface EloCardSummary {
+  rating: number;
+  todayDelta: number | null;
+  week: EloWeekDay[];
+}
+
 export interface GlobalLeaderboardEntry {
   rank: number;
   displayName: string;
@@ -465,6 +482,8 @@ export interface SkillSummary {
   todayCheckinId: string | null;
   todayHasProof: boolean;
   elo?: SkillElo | null;
+  /** Calendar week Mon to Sun with each rated proof's Elo delta or day status. */
+  eloWeek?: EloWeekDay[];
   /** Signed URL of the latest practice photo for this skill. */
   photoUrl?: string | null;
 }
@@ -883,6 +902,8 @@ export interface ShareCardPreview {
   sharerName: string;
   skillName: string | null;
   beat: { k: number; of: number } | null;
+  /** Elo rating + daily changes for the Proof Day's week, when available. */
+  elo?: EloCardSummary | null;
   url: string;
   text: string;
 }
@@ -919,6 +940,8 @@ export interface ReceiptResponse {
   skillName?: string | null;
   practicePhotoUrl?: string | null;
   checkinNote?: string | null;
+  /** Elo rating + daily changes for the Proof Day's week. */
+  elo?: EloCardSummary | null;
   next: { todayPath: string; shareCardPath?: string };
 }
 
